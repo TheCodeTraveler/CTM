@@ -5,7 +5,7 @@ namespace CommunityToolkit.Maui.Media;
 /// </summary>
 static class AudioTemporaryFile
 {
-	// Returns the path of the new file. A seekable stream is copied from its start, as Android reads it.
+	// A seekable stream is copied from its start, as Android reads it
 	public static async Task<string> CreateFromStreamAsync(Stream stream, string directory, CancellationToken cancellationToken)
 	{
 		if (stream.CanSeek)
@@ -42,7 +42,7 @@ static class AudioTemporaryFile
 		}
 		catch (IOException)
 		{
-			// A file that is still open (Windows) stays in the temporary folder, which the system cleans up
+			// Cleanup is best effort: a file that another handle still holds cannot be deleted yet, and that must not replace the recognition's result or exception
 		}
 		catch (UnauthorizedAccessException)
 		{
