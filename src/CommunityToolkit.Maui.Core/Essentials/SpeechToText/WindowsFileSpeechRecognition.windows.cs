@@ -71,8 +71,12 @@ static class WindowsFileSpeechRecognition
 		var profile = MediaEncodingProfile.CreateWav(AudioEncodingQuality.Low);
 		profile.Audio = AudioEncodingProperties.CreatePcm(targetSampleRate, targetChannelCount, targetBitsPerSample);
 
+		// Streams that this code disposes before the working directory is deleted: PrepareFileTranscodeAsync left the copied MP3 open in Media Foundation
+		using var audioStream = await RunToEndAsync(audioFile.OpenReadAsync(), cancellationToken).ConfigureAwait(false);
+		using var waveStream = await RunToEndAsync(waveFile.OpenAsync(FileAccessMode.ReadWrite), cancellationToken).ConfigureAwait(false);
+
 		var transcoder = new MediaTranscoder();
-		var preparedTranscode = await RunToEndAsync(transcoder.PrepareFileTranscodeAsync(audioFile, waveFile, profile), cancellationToken).ConfigureAwait(false);
+		var preparedTranscode = await RunToEndAsync(transcoder.PrepareStreamTranscodeAsync(audioStream, waveStream, profile), cancellationToken).ConfigureAwait(false);
 		if (!preparedTranscode.CanTranscode)
 		{
 			throw new NotSupportedException($"The audio format of the stream is not supported ({preparedTranscode.FailureReason})");
