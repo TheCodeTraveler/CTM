@@ -152,10 +152,21 @@ public sealed class SpeechToTextFromStreamTests
 		Assert.Equal(temporaryFilesBefore, ListTemporaryFiles());
 	}
 
-	[Fact]
-	public async Task OfflineRecognizeAsyncTranscribesAFileLongerThanAMinuteOrReportsThatTheDeviceCannotRecognizeOnDevice()
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task OfflineRecognizeAsyncTranscribesAFileLongerThanAMinuteOrReportsThatTheDeviceCannotRecognizeOnDevice(bool shouldReportPartialResults)
 	{
 		await using var speech = new OfflineSpeechToTextImplementation();
+		var recognitionOptions = new SpeechToTextOptions { Culture = englishUnitedStates, ShouldReportPartialResults = shouldReportPartialResults };
+		var partialResults = new List<string>();
+		speech.RecognitionResultUpdated += (_, args) =>
+		{
+			lock (partialResults)
+			{
+				partialResults.Add(args.RecognitionResult);
+			}
+		};
 		using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(4));
 		await using var stream = await OpenAssetAsync("speech/long-speech-aac.m4a", isStreamSeekable: false);
 
@@ -163,7 +174,7 @@ public sealed class SpeechToTextFromStreamTests
 		{
 			// An assertion, not a skip: offline recognition must refuse instead of sending the audio to a server
 			Log($"on-device recognition for {englishUnitedStates.Name} is not supported here, asserting FeatureNotSupportedException");
-			await Assert.ThrowsAsync<FeatureNotSupportedException>(() => speech.RecognizeAsync(stream, options, cancellation.Token));
+			await Assert.ThrowsAsync<FeatureNotSupportedException>(() => speech.RecognizeAsync(stream, recognitionOptions, cancellation.Token));
 			return;
 		}
 
@@ -171,13 +182,43 @@ public sealed class SpeechToTextFromStreamTests
 		SkipWhenRecognizerIsUnavailable();
 		var stopwatch = Stopwatch.StartNew();
 
-		var result = await speech.RecognizeAsync(stream, options, cancellation.Token);
+		var result = await speech.RecognizeAsync(stream, recognitionOptions, cancellation.Token);
 
 		SkipWhenThePlatformCannotRecognize(result);
-		Log($"offline long audio (about 80 s) elapsed={stopwatch.Elapsed.TotalSeconds:F1}s successful={result.IsSuccessful} text='{(result.IsSuccessful ? result.Text : result.Exception.Message)}'");
+		string[] partialResultsAtReturn;
+		lock (partialResults)
+		{
+			partialResultsAtReturn = [.. partialResults];
+		}
+
+		Log($"offline long audio (about 80 s) partialResults={shouldReportPartialResults} partialEvents={partialResultsAtReturn.Length} lastPartialResult='{(partialResultsAtReturn.Length > 0 ? partialResultsAtReturn[^1] : string.Empty)}' elapsed={stopwatch.Elapsed.TotalSeconds:F1}s successful={result.IsSuccessful} text='{(result.IsSuccessful ? result.Text : result.Exception.Message)}'");
 		result.EnsureSuccess();
+
+		await Task.Delay(TimeSpan.FromSeconds(1));
+		lock (partialResults)
+		{
+			Assert.Equal(partialResultsAtReturn.Length, partialResults.Count);
+		}
+
+		if (shouldReportPartialResults)
+		{
+			Assert.NotEmpty(partialResultsAtReturn);
+
+			// The last utterance starts at 75 s, so the first sentence in the last partial result proves that partial results carry the whole transcript so far
+			Assert.Contains("public domain", partialResultsAtReturn[^1], StringComparison.OrdinalIgnoreCase);
+		}
+		else
+		{
+			Assert.Empty(partialResultsAtReturn);
+		}
+
 		Assert.Contains("public domain", result.Text, StringComparison.OrdinalIgnoreCase);
 		Assert.Contains("end of chapter", result.Text, StringComparison.OrdinalIgnoreCase);
+
+		// Each phrase occurs once in the audio, so a second occurrence means that an utterance was added twice
+		Assert.Equal(1, CountOccurrences(result.Text, "public domain"));
+		Assert.Equal(1, CountOccurrences(result.Text, "end of chapter"));
+		Assert.DoesNotContain("  ", result.Text, StringComparison.Ordinal);
 	}
 
 	[Fact]
@@ -634,5 +675,18 @@ public sealed class SpeechToTextFromStreamTests
 
 			base.Dispose(disposing);
 		}
+	}
+
+	static int CountOccurrences(string text, string phrase)
+	{
+		var count = 0;
+		var index = text.IndexOf(phrase, StringComparison.OrdinalIgnoreCase);
+		while (index >= 0)
+		{
+			count++;
+			index = text.IndexOf(phrase, index + phrase.Length, StringComparison.OrdinalIgnoreCase);
+		}
+
+		return count;
 	}
 }
