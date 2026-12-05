@@ -391,8 +391,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 			return;
 		}
 
-		SkipWhenTheServiceHasNoNetwork(result);
 		Log($"long audio offline={isOffline} outcome={(result.IsSuccessful ? "success" : "failed")} elapsed={Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds:F1}s words={(result.IsSuccessful ? result.Text.Split(' ').Length : 0)} text='{(result.IsSuccessful ? result.Text : result.Exception.Message)}'");
+		SkipWhenTheServiceHasNoNetwork(result);
 		result.EnsureSuccess();
 		Assert.Contains(firstPhraseOfLongAudio, result.Text, StringComparison.OrdinalIgnoreCase);
 		Assert.Contains(lastPhraseOfLongAudio, result.Text, StringComparison.OrdinalIgnoreCase);
@@ -565,9 +565,18 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		}
 	}
 
-	// The Google service needs the network, and the emulators of this repository need -dns-server to have it
+	// The Google service needs the network, and the emulators of this repository need -dns-server to have it.
+	// A network error on a validated network is the service failing, so the test must fail then.
 	static void SkipWhenTheServiceHasNoNetwork(SpeechToTextResult result) =>
-		Skip.If(!result.IsSuccessful && result.Exception.Message.Contains("Network", StringComparison.Ordinal), "The recognition service has no network on this device.");
+		Skip.If(!result.IsSuccessful && result.Exception.Message.Contains("Network", StringComparison.Ordinal) && !HasValidatedInternet(), "The recognition service has no network on this device.");
+
+	// MAUI's Connectivity reports Internet for any connected network; only Android's validation tells that DNS and the internet work
+	static bool HasValidatedInternet()
+	{
+		var connectivityManager = Android.App.Application.Context.GetSystemService(Android.Content.Context.ConnectivityService) as Android.Net.ConnectivityManager;
+		var activeNetworkCapabilities = connectivityManager?.GetNetworkCapabilities(connectivityManager.ActiveNetwork);
+		return activeNetworkCapabilities?.HasCapability(Android.Net.NetCapability.Validated) is true;
+	}
 
 	static void AssertContainsExpectedPhrase(SpeechToTextResult result, string assetName, bool isStreamSeekable, bool isOffline)
 	{
