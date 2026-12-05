@@ -1,8 +1,15 @@
-﻿using Microsoft.UI.Xaml.Controls;
+﻿using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml.Controls;
 namespace CommunityToolkit.Maui.Primitives;
 
 sealed partial class CustomTransportControls : MediaTransportControls
 {
+	// WinUI 3 compiles out the code that names this button (DISABLE_FULL_WINDOW in MediaTransportControls_partial.cpp), so the toolkit loads the strings that
+	// code used (UIA_MEDIA_FULLSCREEN and UIA_MEDIA_EXIT_FULLSCREEN in WinUI's localizedResource.h), in the language WinUI speaks for the other buttons.
+	const string winUIModuleName = "Microsoft.ui.xaml.dll";
+	const uint enterFullScreenStringId = 5275;
+	const uint exitFullScreenStringId = 5276;
+
 	public AppBarButton FullScreenButton = new();
 
 	public CustomTransportControls()
@@ -19,6 +26,23 @@ sealed partial class CustomTransportControls : MediaTransportControls
 			? new SymbolIcon(Symbol.BackToWindow)
 			: new FontIcon { Glyph = "\uE740" };
 
+	internal static string LoadEnterFullScreenText() => LoadStringOrDefault(winUIModuleName, enterFullScreenStringId, "Full Screen");
+
+	internal static string LoadExitFullScreenText() => LoadStringOrDefault(winUIModuleName, exitFullScreenStringId, "Exit Full Screen");
+
+	internal static string LoadStringOrDefault(string moduleName, uint stringId, string defaultText)
+	{
+		var module = GetModuleHandle(moduleName);
+		if (module == IntPtr.Zero)
+		{
+			return defaultText;
+		}
+
+		// A buffer size of 0 returns a read-only pointer into the string table of the module's MUI file for the preferred UI language
+		var length = LoadString(module, stringId, out var text, 0);
+		return length > 0 ? Marshal.PtrToStringUni(text, length) : defaultText;
+	}
+
 	protected override void OnApplyTemplate()
 	{
 		base.OnApplyTemplate();
@@ -30,4 +54,9 @@ sealed partial class CustomTransportControls : MediaTransportControls
 			OnTemplateLoaded?.Invoke(this, EventArgs.Empty);
 		}
 	}
+	[LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
+	private static partial IntPtr GetModuleHandle(string moduleName);
+
+	[LibraryImport("user32.dll", EntryPoint = "LoadStringW")]
+	private static partial int LoadString(IntPtr module, uint stringId, out IntPtr text, int bufferSize);
 }
