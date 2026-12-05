@@ -232,7 +232,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		var filesBefore = GetTemporaryAudioFiles();
 		using var stream = new MemoryStream(Encoding.UTF8.GetBytes("This is text, not audio."));
 
-		await Assert.ThrowsAsync<NotSupportedException>(() => SpeechToText.Default.RecognizeAsync(stream, options));
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
+		await Assert.ThrowsAsync<NotSupportedException>(() => SpeechToText.Default.RecognizeAsync(stream, options, cancellation.Token));
 
 		Assert.Empty(GetTemporaryAudioFiles().Except(filesBefore, StringComparer.OrdinalIgnoreCase));
 	}
@@ -251,7 +252,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		await completeStream.ReadExactlyAsync(truncatedBytes);
 		using var truncatedStream = new MemoryStream(truncatedBytes);
 
-		await Assert.ThrowsAsync<NotSupportedException>(() => GetSpeech(isOffline).RecognizeAsync(truncatedStream, options));
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
+		await Assert.ThrowsAsync<NotSupportedException>(() => GetSpeech(isOffline).RecognizeAsync(truncatedStream, options, cancellation.Token));
 
 		Assert.Empty(GetTemporaryAudioFiles().Except(filesBefore, StringComparer.OrdinalIgnoreCase));
 	}
@@ -264,7 +266,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		Skip.If(HasInstalledRecognizerForLanguage("sw"), $"This machine has a recognizer for the language of {languageWithoutRecognizer}, so the culture is supported here.");
 		using var stream = new MemoryStream();
 
-		var result = await SpeechToText.Default.RecognizeAsync(stream, new SpeechToTextOptions { Culture = new CultureInfo(languageWithoutRecognizer) });
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
+		var result = await SpeechToText.Default.RecognizeAsync(stream, new SpeechToTextOptions { Culture = new CultureInfo(languageWithoutRecognizer) }, cancellation.Token);
 
 		Assert.False(result.IsSuccessful);
 		var exception = Assert.IsType<NotSupportedException>(result.Exception);
@@ -292,7 +295,7 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 	{
 		SetupBuilder();
 		Skip.IfNot(HasInstalledRecognizer(installedLanguage), $"Needs a System.Speech recognizer for {installedLanguage} (a Windows desktop recognizer; the speech language packs in Settings are not used by System.Speech).");
-		using var cancellation = new CancellationTokenSource();
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
 		await using var stream = await OpenAssetAsync(wavAssetName, isStreamSeekable: true);
 		var speech = SpeechToText.Default;
 		var partialOptions = new SpeechToTextOptions { Culture = options.Culture, ShouldReportPartialResults = true };
@@ -318,7 +321,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		}
 
 		stream.Position = 0;
-		var result = await speech.RecognizeAsync(stream, options);
+		using var nextRecognitionCancellation = new CancellationTokenSource(recognitionTimeout);
+		var result = await speech.RecognizeAsync(stream, options, nextRecognitionCancellation.Token);
 		AssertContainsExpectedPhrase(result, wavAssetName, isStreamSeekable: true);
 	}
 
@@ -342,7 +346,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		Assert.Empty(GetTemporaryAudioFiles().Except(filesBefore, StringComparer.OrdinalIgnoreCase));
 
 		stream.Position = 0;
-		var result = await speech.RecognizeAsync(stream, options);
+		using var nextRecognitionCancellation = new CancellationTokenSource(recognitionTimeout);
+		var result = await speech.RecognizeAsync(stream, options, nextRecognitionCancellation.Token);
 		AssertContainsExpectedPhrase(result, wavAssetName, isStreamSeekable: true);
 	}
 
@@ -353,7 +358,7 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 	{
 		SetupBuilder();
 		Skip.IfNot(HasInstalledRecognizer(installedLanguage), $"Needs a System.Speech recognizer for {installedLanguage} (a Windows desktop recognizer; the speech language packs in Settings are not used by System.Speech).");
-		using var cancellation = new CancellationTokenSource();
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
 		await using var firstStream = await OpenAssetAsync(wavAssetName, isStreamSeekable: true);
 		await using var secondStream = await OpenAssetAsync(wavAssetName, isStreamSeekable: true);
 		var speech = GetSpeech(isOffline);
@@ -361,7 +366,7 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 
 		try
 		{
-			await Assert.ThrowsAsync<InvalidOperationException>(() => speech.RecognizeAsync(secondStream, options));
+			await Assert.ThrowsAsync<InvalidOperationException>(() => speech.RecognizeAsync(secondStream, options, cancellation.Token));
 		}
 		finally
 		{
@@ -377,7 +382,7 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 	{
 		SetupBuilder();
 		Skip.IfNot(HasInstalledRecognizer(installedLanguage), $"Needs a System.Speech recognizer for {installedLanguage} (a Windows desktop recognizer; the speech language packs in Settings are not used by System.Speech).");
-		using var cancellation = new CancellationTokenSource();
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
 		await using var stream = await OpenAssetAsync(wavAssetName, isStreamSeekable: true);
 		var speech = GetSpeech(isOffline);
 		var recognitionTask = speech.RecognizeAsync(stream, options, cancellation.Token);
@@ -400,7 +405,7 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		Skip.IfNot(HasInstalledRecognizer(installedLanguage), $"Needs a System.Speech recognizer for {installedLanguage} (a Windows desktop recognizer; the speech language packs in Settings are not used by System.Speech).");
 		var filesBefore = GetTemporaryAudioFiles();
 		var foldersBefore = GetTemporaryWorkingFolders();
-		using var cancellation = new CancellationTokenSource();
+		using var cancellation = new CancellationTokenSource(recognitionTimeout);
 		await using var stream = new LongStereoWaveStream();
 		var speech = SpeechToText.Default;
 
@@ -415,7 +420,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 		Assert.Empty(GetTemporaryAudioFiles().Except(filesBefore, StringComparer.OrdinalIgnoreCase));
 
 		await using var shortSpeechStream = await OpenAssetAsync(wavAssetName, isStreamSeekable: true);
-		var result = await speech.RecognizeAsync(shortSpeechStream, options);
+		using var nextRecognitionCancellation = new CancellationTokenSource(recognitionTimeout);
+		var result = await speech.RecognizeAsync(shortSpeechStream, options, nextRecognitionCancellation.Token);
 		AssertContainsExpectedPhrase(result, wavAssetName, isStreamSeekable: true);
 	}
 
