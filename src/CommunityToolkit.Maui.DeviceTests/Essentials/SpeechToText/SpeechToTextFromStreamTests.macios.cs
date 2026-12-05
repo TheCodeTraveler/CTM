@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using AVFoundation;
 using CommunityToolkit.Maui.Media;
@@ -39,15 +40,24 @@ public sealed class SpeechToTextFromStreamTests
 		SkipWhenRecognizerIsUnavailable();
 		var temporaryFilesBefore = ListTemporaryFiles();
 		using var cancellation = new CancellationTokenSource(recognitionTimeout);
-		await using var stream = await OpenAssetAsync(assetName, isStreamSeekable);
-		Assert.Equal(isStreamSeekable, stream.CanSeek);
 
-		var result = await speech.RecognizeAsync(stream, options, cancellation.Token);
+		var result = await RecognizeWithOneRetryOnASimulatorAsync(
+			async () =>
+			{
+				var openedStream = await OpenAssetAsync(assetName, isStreamSeekable);
+				Assert.Equal(isStreamSeekable, openedStream.CanSeek);
+				return openedStream;
+			},
+			async stream =>
+			{
+				var recognitionResult = await speech.RecognizeAsync(stream, options, cancellation.Token);
+				Assert.True(stream.CanRead, "The caller's stream must stay open.");
+				return recognitionResult;
+			});
 
 		SkipWhenThePlatformCannotRecognize(result);
 		AssertContainsExpectedPhrase(result, assetName, isStreamSeekable, isOffline: false);
 		Assert.Equal(temporaryFilesBefore, ListTemporaryFiles());
-		Assert.True(stream.CanRead, "The caller's stream must stay open.");
 	}
 
 	[Theory]
@@ -93,9 +103,18 @@ public sealed class SpeechToTextFromStreamTests
 			}
 		};
 		using var cancellation = new CancellationTokenSource(recognitionTimeout);
-		await using var stream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
 
-		var result = await speech.RecognizeAsync(stream, new SpeechToTextOptions { Culture = englishUnitedStates, ShouldReportPartialResults = shouldReportPartialResults }, cancellation.Token);
+		var result = await RecognizeWithOneRetryOnASimulatorAsync(
+			async () =>
+			{
+				lock (partialResults)
+				{
+					partialResults.Clear();
+				}
+
+				return await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
+			},
+			stream => speech.RecognizeAsync(stream, new SpeechToTextOptions { Culture = englishUnitedStates, ShouldReportPartialResults = shouldReportPartialResults }, cancellation.Token));
 
 		SkipWhenThePlatformCannotRecognize(result);
 		result.EnsureSuccess();
@@ -178,9 +197,10 @@ public sealed class SpeechToTextFromStreamTests
 				_ = Task.Run(cancellation.Cancel);
 			}
 		};
-		await using var stream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
 
-		var recognitionTask = speech.RecognizeAsync(stream, new SpeechToTextOptions { Culture = englishUnitedStates, ShouldReportPartialResults = true }, cancellation.Token);
+		var recognitionTask = RecognizeWithOneRetryOnASimulatorAsync(
+			() => OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true),
+			stream => speech.RecognizeAsync(stream, new SpeechToTextOptions { Culture = englishUnitedStates, ShouldReportPartialResults = true }, cancellation.Token));
 		await Task.WhenAny(recognitionTask, cancelTimestampSource.Task);
 		if (!cancelTimestampSource.Task.IsCompleted)
 		{
@@ -329,12 +349,13 @@ public sealed class SpeechToTextFromStreamTests
 		var originalCulture = CultureInfo.CurrentCulture;
 		var originalUiCulture = CultureInfo.CurrentUICulture;
 		using var cancellation = new CancellationTokenSource(recognitionTimeout);
-		await using var stream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
 		try
 		{
 			CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
 
-			var result = await speech.RecognizeAsync(stream, options, cancellation.Token);
+			var result = await RecognizeWithOneRetryOnASimulatorAsync(
+				() => OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true),
+				stream => speech.RecognizeAsync(stream, options, cancellation.Token));
 
 			SkipWhenThePlatformCannotRecognize(result);
 			AssertContainsExpectedPhrase(result, "speech/short-speech-16k-mono.wav", isStreamSeekable: true, isOffline: false);
@@ -377,9 +398,10 @@ public sealed class SpeechToTextFromStreamTests
 		await using var speech = new SpeechToTextImplementation();
 		SkipWhenRecognizerIsUnavailable();
 		using var cancellation = new CancellationTokenSource(recognitionTimeout);
-		await using var stream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
 
-		var result = await speech.RecognizeAsync(stream, new SpeechToTextOptions { Culture = new CultureInfo(cultureName) }, cancellation.Token);
+		var result = await RecognizeWithOneRetryOnASimulatorAsync(
+			() => OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true),
+			stream => speech.RecognizeAsync(stream, new SpeechToTextOptions { Culture = new CultureInfo(cultureName) }, cancellation.Token));
 
 		SkipWhenThePlatformCannotRecognize(result);
 		AssertContainsExpectedPhrase(result, "speech/short-speech-16k-mono.wav", isStreamSeekable: true, isOffline: false);
@@ -392,14 +414,23 @@ public sealed class SpeechToTextFromStreamTests
 		await using var speech = new SpeechToTextImplementation();
 		SkipWhenRecognizerIsUnavailable();
 		using var cancellation = new CancellationTokenSource(recognitionTimeout);
-		await using var stream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
-		stream.Position = stream.Length / 2;
 
-		var result = await speech.RecognizeAsync(stream, options, cancellation.Token);
+		var result = await RecognizeWithOneRetryOnASimulatorAsync(
+			async () =>
+			{
+				var openedStream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: true);
+				openedStream.Position = openedStream.Length / 2;
+				return openedStream;
+			},
+			async stream =>
+			{
+				var recognitionResult = await speech.RecognizeAsync(stream, options, cancellation.Token);
+				Assert.True(stream.CanRead, "The caller's stream must stay open.");
+				return recognitionResult;
+			});
 
 		SkipWhenThePlatformCannotRecognize(result);
 		AssertContainsExpectedPhrase(result, "speech/short-speech-16k-mono.wav", isStreamSeekable: true, isOffline: false);
-		Assert.True(stream.CanRead, "The caller's stream must stay open.");
 	}
 
 	[Theory]
@@ -408,21 +439,30 @@ public sealed class SpeechToTextFromStreamTests
 	{
 		SkipWhenRecognizerIsUnavailable();
 		using var cancellation = new CancellationTokenSource(recognitionTimeout);
-		await using var stream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: false);
 
 		if (isOffline && !SupportsOnDeviceRecognition())
 		{
+			await using var unsupportedStream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: false);
 			// An assertion, not a skip: offline recognition must refuse instead of sending the audio to a server
 			Log($"on-device recognition for {englishUnitedStates.Name} is not supported here, asserting FeatureNotSupportedException");
-			await Assert.ThrowsAsync<FeatureNotSupportedException>(() => OfflineSpeechToText.RecognizeAsync(stream, options, cancellation.Token));
+			await Assert.ThrowsAsync<FeatureNotSupportedException>(() => OfflineSpeechToText.RecognizeAsync(unsupportedStream, options, cancellation.Token));
 			return;
 		}
 
 		RequireAuthorization();
 
-		var result = isOffline
-			? await OfflineSpeechToText.RecognizeAsync(stream, options, cancellation.Token)
-			: await SpeechToText.RecognizeAsync(stream, options, cancellation.Token);
+		SpeechToTextResult result;
+		if (isOffline)
+		{
+			await using var offlineStream = await OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: false);
+			result = await OfflineSpeechToText.RecognizeAsync(offlineStream, options, cancellation.Token);
+		}
+		else
+		{
+			result = await RecognizeWithOneRetryOnASimulatorAsync(
+				() => OpenAssetAsync("speech/short-speech-16k-mono.wav", isStreamSeekable: false),
+				stream => SpeechToText.RecognizeAsync(stream, options, cancellation.Token));
+		}
 
 		SkipWhenThePlatformCannotRecognize(result);
 		AssertContainsExpectedPhrase(result, "speech/short-speech-16k-mono.wav", isStreamSeekable: false, isOffline);
@@ -449,8 +489,37 @@ public sealed class SpeechToTextFromStreamTests
 		return recognizer.SupportsOnDeviceRecognition;
 	}
 
-	// The implementation names its temporary file with a GUID and no fixed prefix, so the whole cache folder is compared
-	static string[] ListTemporaryFiles() => [.. Directory.GetFiles(FileSystem.CacheDirectory).Order(StringComparer.Ordinal)];
+	// On a Mac Catalyst app without the App Sandbox the cache folder is the user's shared ~/Library/Caches, where system daemons write during a test, so only the toolkit's files are compared
+	static string[] ListTemporaryFiles() =>
+		[.. Directory.GetFiles(FileSystem.CacheDirectory)
+			.Where(static path => Path.GetFileName(path).StartsWith(AudioTemporaryFile.FileNamePrefix, StringComparison.Ordinal))
+			.Order(StringComparer.Ordinal)];
+
+	// A fresh simulator's assistantd blocks its queue for about a minute after its first dictation request, and a request in that window fails with kAFAssistantErrorDomain 1; a real device never retries
+	static async Task<SpeechToTextResult> RecognizeWithOneRetryOnASimulatorAsync(Func<Task<Stream>> openStreamAsync, Func<Stream, Task<SpeechToTextResult>> recognizeAsync, [CallerMemberName] string testName = "")
+	{
+		SpeechToTextResult result;
+		await using (var stream = await openStreamAsync())
+		{
+			result = await recognizeAsync(stream);
+		}
+
+		if (!IsBlockedAssistantFailureOnASimulator(result))
+		{
+			return result;
+		}
+
+		Log($"{testName}: retrying once after kAFAssistantErrorDomain 1 on the simulator");
+		await using var retryStream = await openStreamAsync();
+		return await recognizeAsync(retryStream);
+	}
+
+	static bool IsBlockedAssistantFailureOnASimulator(SpeechToTextResult result) =>
+		DeviceInfo.Current.DeviceType is DeviceType.Virtual
+		&& !result.IsSuccessful
+		&& result.Exception is NSErrorException exception
+		&& string.Equals(exception.Error.Domain, "kAFAssistantErrorDomain", StringComparison.Ordinal)
+		&& exception.Error.Code == 1;
 
 	static async Task<Stream> OpenAssetAsync(string assetName, bool isStreamSeekable)
 	{
