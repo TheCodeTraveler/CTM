@@ -2,7 +2,7 @@ namespace CommunityToolkit.Maui.Media;
 
 /// <summary>
 /// Names the file extension of an audio container from the first bytes of its data.
-/// A stream has no file name, so the extension of the temporary file is a hint for the platform decoders on iOS, Mac Catalyst and Windows.
+/// A stream has no file name, so the extension of the temporary file is a hint for the platform decoders on iOS and Mac Catalyst.
 /// </summary>
 static class AudioFileExtension
 {
