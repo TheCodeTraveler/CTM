@@ -26,7 +26,7 @@ sealed class SpeechUtteranceTranscript
 		currentUtteranceText = string.Empty;
 	}
 
-	// The empty final result after the last utterance must not erase the last partial result
+	// An empty final result must not erase partial text that no finished utterance kept, for a recognizer that ends without finishing its last utterance
 	public void AddFinalResult(string text)
 	{
 		if (!string.IsNullOrWhiteSpace(text))
