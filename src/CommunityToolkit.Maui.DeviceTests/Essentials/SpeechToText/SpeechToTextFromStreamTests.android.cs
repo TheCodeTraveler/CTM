@@ -23,7 +23,8 @@ public sealed class SpeechToTextFromStreamTests : CommunityToolkitHandlerTestBas
 	// The on-device recognizer loses this second sentence when the audio is fed faster than the speech
 	const string secondSentencePhrase = "Henry David";
 	const string firstPhraseOfLongAudio = "public domain";
-	const string lastPhraseOfLongAudio = "end of chapter";
+	// The last sentence, "End of chapter one, part five": Android 14's on-device recognizer writes its first word as "and", and "of chapter" occurs nowhere else in the clip
+	const string lastPhraseOfLongAudio = "of chapter";
 	const string onDeviceLanguage = "en-US";
 	const string logTag = "SpeechToTextFromStream";
 
