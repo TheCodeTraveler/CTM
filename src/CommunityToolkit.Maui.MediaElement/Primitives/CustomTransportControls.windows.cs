@@ -21,10 +21,14 @@ sealed partial class CustomTransportControls : MediaTransportControls
 
 	// The icon follows the element, not the window: the window can also enter or leave full screen without the button (F11, the app),
 	// and only MauiMediaElement knows whether the element is shown full screen.
-	public void UpdateFullScreenButtonIcon(bool isElementShownFullScreen) =>
+	public void UpdateFullScreenButtonIcon(bool isElementShownFullScreen)
+	{
 		FullScreenButton.Icon = isElementShownFullScreen
 			? new SymbolIcon(Symbol.BackToWindow)
 			: new FontIcon { Glyph = "\uE740" };
+
+		DescribeFullScreenButton(isElementShownFullScreen);
+	}
 
 	internal static string LoadEnterFullScreenText() => LoadStringOrDefault(winUIModuleName, enterFullScreenStringId, "Full Screen");
 
@@ -51,6 +55,9 @@ sealed partial class CustomTransportControls : MediaTransportControls
 		{
 			FullScreenButton = appBarButton;
 			FullScreenButton.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
+
+			// Not UpdateFullScreenButtonIcon: the template's own icon stays until the element is first shown full screen
+			DescribeFullScreenButton(isElementShownFullScreen: false);
 			OnTemplateLoaded?.Invoke(this, EventArgs.Empty);
 		}
 	}
@@ -59,4 +66,12 @@ sealed partial class CustomTransportControls : MediaTransportControls
 
 	[LibraryImport("user32.dll", EntryPoint = "LoadStringW")]
 	private static partial int LoadString(IntPtr module, uint stringId, out IntPtr text, int bufferSize);
+
+	void DescribeFullScreenButton(bool isElementShownFullScreen)
+	{
+		var description = isElementShownFullScreen ? LoadExitFullScreenText() : LoadEnterFullScreenText();
+
+		Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(FullScreenButton, description);
+		ToolTipService.SetToolTip(FullScreenButton, description);
+	}
 }
