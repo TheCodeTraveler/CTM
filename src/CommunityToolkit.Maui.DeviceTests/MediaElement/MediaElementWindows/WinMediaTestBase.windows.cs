@@ -245,7 +245,12 @@ public abstract class WinMediaTestBase : MediaElementHandlerTestBase
 
 	protected static Task FlushDispatcherAsync() => InvokeOnMainThreadAsync(static () => { });
 
-	protected static WinMediaFailureRecorder RecordFailures(MediaElement view) => new(view);
+	protected static ConcurrentQueue<MediaFailedEventArgs> RecordFailures(MediaElement view)
+	{
+		var failures = new ConcurrentQueue<MediaFailedEventArgs>();
+		view.MediaFailed += (_, e) => failures.Enqueue(e);
+		return failures;
+	}
 
 	protected static void AssertReportsTheExceptionOfTheHandler(IEnumerable<MediaFailedEventArgs> failures, WinMediaLoggerFactory loggerFactory, Exception handlerException)
 	{
