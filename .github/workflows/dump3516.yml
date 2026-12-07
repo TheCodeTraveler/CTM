@@ -1,0 +1,50 @@
+name: dump3516
+on:
+  push:
+    branches: ['pr3516-dump-*']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  analyze:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: device-tests-windows-packaged-1
+          run-id: 47935634905
+          github-token: ${{ github.token }}
+          repository: TheCodeTraveler/CTM
+          path: art
+      - name: Find dump and cdb
+        shell: pwsh
+        run: |
+          $dmp = Get-ChildItem art -Recurse -Filter *.dmp | Select-Object -First 1
+          "DMP=$($dmp.FullName)" | Out-File $env:GITHUB_ENV -Append
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          if (-not (Test-Path $cdb)) {
+            Invoke-WebRequest https://go.microsoft.com/fwlink/?linkid=2272610 -OutFile winsdksetup.exe
+            Start-Process .\winsdksetup.exe -ArgumentList '/features','OptionId.WindowsDesktopDebuggers','/quiet','/norestart' -Wait
+          }
+          Test-Path $cdb
+          "CDB=$cdb" | Out-File $env:GITHUB_ENV -Append
+      - name: cdb
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          New-Item -ItemType Directory -Force c:\symbols | Out-Null
+          & $env:CDB -z $env:DMP -c ".symfix c:\symbols; .reload; !analyze -v; .ecxr; kb 60; ~*kb 40; .loadby sos coreclr; !clrstack -all; q" *> dump-analysis.txt
+          Get-Content dump-analysis.txt -TotalCount 3000
+      - name: dotnet-dump
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          dotnet tool install -g dotnet-dump
+          dotnet-dump analyze $env:DMP -c "clrthreads" -c "clrstack -all" -c "pe -nested" -c "exit" *> dump-analysis-dotnet-dump.txt
+          Get-Content dump-analysis-dotnet-dump.txt -TotalCount 1500
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dump-analysis
+          path: dump-analysis*.txt
