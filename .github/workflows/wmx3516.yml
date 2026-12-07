@@ -1,8 +1,8 @@
-name: Windows media session experiment
+name: Windows AutoSuggestBox crash experiment
 
 on:
     push:
-        branches: [ 'pr3516-wmx-*' ]
+        branches: [ 'pr3516-wcx-*' ]
 
 permissions:
     contents: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
     device_tests_windows:
-        name: Windows ${{ matrix.packaging }} repeat ${{ matrix.repeat }}
+        name: Windows ${{ matrix.packaging }} ${{ matrix.variant }} repeat ${{ matrix.repeat }}
         permissions:
             contents: read
         # Pinned, not windows-latest: a new Windows Server reaches this job only through the nightly bump pull request, whose CI tests it first.
@@ -27,11 +27,13 @@ jobs:
                 # Trimmed: full only (NativeAOT does not work for .NET MAUI on Windows, https://github.com/dotnet/maui/issues/39053) and
                 # unpackaged only (the trimmer treats both packagings alike, and it needs no signing certificate).
                 packaging: [ packaged, unpackaged ]
-                repeat: [ 1, 2, 3 ]
+                variant: [ WcxPullRequestRow, WcxWithoutBehavior, WcxSettledBeforeRelease, WcxPlainAutoSuggestBox, WcxTextChangedBeforeRelease ]
+                repeat: [ 1, 2 ]
                 trimming: [ none ]
         env:
             # As device_tests_android: a manual run and a trimmed leg collect no coverage.
             DEVICE_TEST_COVERAGE: 'false'
+            TEST_FILTER: Category=${{ matrix.variant }}
             # VideoRendering: the runner has no GPU (Direct3D on WARP), and no run has shown its MediaPlayer rendering the H.264 test clip, so the
             # 48 MediaElement tests that need rendering are skipped here; local runs keep them. Delete it when a run-everything run shows them
             # passing. Camera: the runner has none; delete it if the job gains one (for example a virtual camera).
@@ -142,7 +144,7 @@ jobs:
                 if: always()
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
                 with:
-                    name: ${{ matrix.trimming == 'none' && format('device-tests-windows-{0}-{1}', matrix.packaging, matrix.repeat) || format('device-tests-trimmed-windows-{0}-{1}', matrix.packaging, matrix.trimming) }}
+                    name: ${{ matrix.trimming == 'none' && format('device-tests-windows-{0}-{1}-{2}', matrix.packaging, matrix.variant, matrix.repeat) || format('device-tests-trimmed-windows-{0}-{1}', matrix.packaging, matrix.trimming) }}
                     path: |
                         artifacts/device-tests/
                         artifacts/logs/
