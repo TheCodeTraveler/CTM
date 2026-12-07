@@ -3,6 +3,7 @@ name: Device Tests
 # dotnet-build.yml calls this workflow, so the device tests are part of the Build run and its jobs can wait for them.
 # It calls it twice: the call with `trimming` is the "Trimmed Device Tests" check.
 on:
+    push:
     workflow_call:
         inputs:
             trimming:
@@ -44,7 +45,7 @@ permissions:
 env:
     DOTNET_NOLOGO: true
     DOTNET_CLI_TELEMETRY_OPTOUT: true
-    TEST_FILTER: ${{ inputs.test-filter }}
+    TEST_FILTER: ''
     # Release, the configuration that apps ship in (eng/devices/README.md, "CI"). Both steps of a job pass it: the test step looks for the
     # app that the build step made for that configuration.
     DEVICE_TEST_CONFIGURATION: ${{ inputs.configuration || 'Release' }}
@@ -81,7 +82,7 @@ jobs:
                 # above 4 GB ("pc_memory_init: above 4g") and the Android 7 guest never finishes booting (adb stays offline); with 2048M it
                 # boots in about 2 minutes (fork probe, 2026-11-13).
                 # Trimmed: Android NativeAOT is experimental in .NET 11; full trimming also covers CoreCLR, the runtime Android apps use by default.
-                include: ${{ fromJSON(inputs.trimming == 'none' && '[{"trimming":"none","api-level":"36"},{"trimming":"none","api-level":"25","ram-size":"2048M"}]' || '[{"trimming":"full"},{"trimming":"nativeaot"}]') }}
+                include: ${{ fromJSON((inputs.trimming || 'none') == 'none' && '[{"trimming":"none","api-level":"36"},{"trimming":"none","api-level":"25","ram-size":"2048M"}]' || '[{"trimming":"full"},{"trimming":"nativeaot"}]') }}
         env:
             # Two Android levels are enough for the merged coverage report: the newest one and API 25, which takes the other side of the OS version checks
             # (API 25 added 25 lines and 7 branches over API 36). Not API 30: Android 11 blocks adb pull of the app's external files folder (eng/devices/README.md, "Code coverage").
@@ -258,7 +259,7 @@ jobs:
     # coverage, so it builds an instrumented app in its test step.
     device_tests_android_app:
         name: Device Tests (Android app for the other API levels)
-        if: ${{ inputs.trimming == 'none' }}
+        if: ${{ (inputs.trimming || 'none') == 'none' }}
         permissions:
             contents: read
         # Pinned, not ubuntu-latest: a new Ubuntu reaches this job only through the nightly bump pull request, whose CI tests it first.
@@ -374,7 +375,7 @@ jobs:
     # No coverage: device_tests_android collects the Android coverage.
     device_tests_android_runtime:
         name: Device Tests (Android API ${{ matrix.api-level }})
-        if: ${{ inputs.trimming == 'none' }}
+        if: ${{ (inputs.trimming || 'none') == 'none' }}
         needs: [ device_tests_android_app ]
         permissions:
             contents: read
@@ -560,7 +561,7 @@ jobs:
             matrix:
                 # NativeAOT only: it is how iOS apps are meant to ship, it trims fully, and the untrimmed iOS job does not trim at all. Mac Catalyst
                 # NativeAOT passed by hand too, but would add a second macOS runner and has hung at launch once.
-                trimming: ${{ fromJSON(inputs.trimming == 'none' && '["none"]' || '["nativeaot"]') }}
+                trimming: ${{ fromJSON((inputs.trimming || 'none') == 'none' && '["none"]' || '["nativeaot"]') }}
         env:
             # Trimmed legs never collect coverage: coverlet rewrites the toolkit assemblies, and the trimming guard fails such a build.
             DEVICE_TEST_COVERAGE: ${{ matrix.trimming == 'none' && github.event_name != 'workflow_dispatch' }}
@@ -673,7 +674,7 @@ jobs:
     # coverage, so it builds an instrumented app in its test step.
     device_tests_ios_app:
         name: Device Tests (iOS app for older iOS versions)
-        if: ${{ inputs.trimming == 'none' }}
+        if: ${{ (inputs.trimming || 'none') == 'none' }}
         permissions:
             contents: read
         runs-on: xcode-27
@@ -769,7 +770,7 @@ jobs:
     #   - 17.5, 16.4, 15.5: no runner image has them, so the install step downloads the runtime. They run on macos-15 like 18.6.
     device_tests_ios_runtime:
         name: Device Tests (iOS ${{ matrix.ios-version }} Simulator)
-        if: ${{ inputs.trimming == 'none' }}
+        if: ${{ (inputs.trimming || 'none') == 'none' }}
         needs: [ device_tests_ios_app ]
         permissions:
             contents: read
@@ -908,7 +909,7 @@ jobs:
 
     device_tests_maccatalyst:
         name: Device Tests (Mac Catalyst)
-        if: ${{ inputs.trimming == 'none' }}
+        if: ${{ (inputs.trimming || 'none') == 'none' }}
         permissions:
             contents: read
         runs-on: xcode-27
@@ -1068,8 +1069,8 @@ jobs:
             matrix:
                 # Trimmed: full only (NativeAOT does not work for .NET MAUI on Windows, https://github.com/dotnet/maui/issues/39053) and
                 # unpackaged only (the trimmer treats both packagings alike, and it needs no signing certificate).
-                packaging: ${{ fromJSON(inputs.trimming == 'none' && '["packaged","unpackaged"]' || '["unpackaged"]') }}
-                trimming: ${{ fromJSON(inputs.trimming == 'none' && '["none"]' || '["full"]') }}
+                packaging: ${{ fromJSON((inputs.trimming || 'none') == 'none' && '["packaged","unpackaged"]' || '["unpackaged"]') }}
+                trimming: ${{ fromJSON((inputs.trimming || 'none') == 'none' && '["none"]' || '["full"]') }}
         env:
             # As device_tests_android: a manual run and a trimmed leg collect no coverage.
             DEVICE_TEST_COVERAGE: ${{ matrix.trimming == 'none' && github.event_name != 'workflow_dispatch' }}
@@ -1199,7 +1200,7 @@ jobs:
     # The single status check to require in branch protection: "Device Tests / Device Tests" in a Build run, and
     # "Trimmed Device Tests / Trimmed Device Tests" for the call with `trimming`.
     device_tests:
-        name: ${{ inputs.trimming == 'none' && 'Device Tests' || 'Trimmed Device Tests' }}
+        name: ${{ (inputs.trimming || 'none') == 'none' && 'Device Tests' || 'Trimmed Device Tests' }}
         if: ${{ always() }}
         # A failed app build skips device_tests_ios_runtime or device_tests_android_runtime, and the check below counts a skipped job as not succeeded.
         needs: [ device_tests_android, device_tests_android_app, device_tests_android_runtime, device_tests_ios, device_tests_ios_app, device_tests_ios_runtime, device_tests_maccatalyst, device_tests_windows ]
@@ -1211,7 +1212,7 @@ jobs:
                 env:
                     NEEDS: ${{ toJSON(needs) }}
                     # A trimmed run skips the untrimmed-only jobs on purpose, so there only the three jobs that run in both modes must succeed.
-                    ANY_JOB_NOT_SUCCEEDED: ${{ needs.device_tests_android.result != 'success' || needs.device_tests_ios.result != 'success' || needs.device_tests_windows.result != 'success' || (inputs.trimming == 'none' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped'))) }}
+                    ANY_JOB_NOT_SUCCEEDED: ${{ needs.device_tests_android.result != 'success' || needs.device_tests_ios.result != 'success' || needs.device_tests_windows.result != 'success' || ((inputs.trimming || 'none') == 'none' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped'))) }}
                 run: |
                     echo "$NEEDS"
                     if [ "$ANY_JOB_NOT_SUCCEEDED" = "true" ]; then
