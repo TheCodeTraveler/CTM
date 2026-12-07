@@ -462,6 +462,65 @@ public class MediaManagerNetworkWindowsTests : WinMediaTestBase
 		});
 	}
 
+	// FORK ONLY experiment E2b: isolated from the manager, does removing a DownloadRequested handler on the UI thread pump messages?
+	[Fact]
+	public async Task ForkOnlyRemovingAHandlerAddedOnTheThreadPoolPumpsNoMessages()
+	{
+		SetupWindowsBuilder();
+		await RequireMediaPlayerAsync();
+		await using var server = StartHlsServer(DummySegment);
+		var playlistUri = server.UriFor(WinMediaHls.PlaylistPath);
+		await RequireAdaptiveManifestAsync(playlistUri);
+
+		var adaptive = await Task.Run(async () =>
+		{
+			var result = await AdaptiveMediaSource.CreateFromUriAsync(playlistUri).AsTask().ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+			result.MediaSource.DownloadRequested += ForkOnlyIgnoreDownloadRequested;
+			return result.MediaSource;
+		});
+
+		Assert.False(await DoesRemovingTheHandlerPumpMessagesAsync(adaptive), "E2b: removing a DownloadRequested handler added on the thread pool pumped messages.");
+	}
+
+	[Fact]
+	public async Task ForkOnlyRemovingAHandlerAddedOnTheUIThreadPumpsNoMessages()
+	{
+		SetupWindowsBuilder();
+		await RequireMediaPlayerAsync();
+		await using var server = StartHlsServer(DummySegment);
+		var playlistUri = server.UriFor(WinMediaHls.PlaylistPath);
+		await RequireAdaptiveManifestAsync(playlistUri);
+
+		var adaptive = await Task.Run(async () =>
+		{
+			var result = await AdaptiveMediaSource.CreateFromUriAsync(playlistUri).AsTask().ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+			return result.MediaSource;
+		});
+		await InvokeOnMainThreadAsync(() => adaptive.DownloadRequested += ForkOnlyIgnoreDownloadRequested);
+
+		Assert.False(await DoesRemovingTheHandlerPumpMessagesAsync(adaptive), "E2b control: removing a DownloadRequested handler added on the UI thread pumped messages.");
+	}
+
+	static async Task<bool> DoesRemovingTheHandlerPumpMessagesAsync(AdaptiveMediaSource adaptive)
+	{
+		var probe = await InvokeOnMainThreadAsync(() => WinMessagePumpProbe.Create());
+		try
+		{
+			var doesRemovePumpMessages = await InvokeOnMainThreadAsync(() => probe.DoesCallPumpMessages(() => adaptive.DownloadRequested -= ForkOnlyIgnoreDownloadRequested));
+			await probe.SendTask.WaitAsync(TimeSpan.FromMilliseconds(decodeTimeoutMilliseconds));
+			return doesRemovePumpMessages;
+		}
+		finally
+		{
+			await InvokeOnMainThreadAsync(probe.Dispose);
+			await InvokeOnMainThreadAsync(adaptive.Dispose);
+		}
+	}
+
+	static void ForkOnlyIgnoreDownloadRequested(AdaptiveMediaSource sender, AdaptiveMediaSourceDownloadRequestedEventArgs args)
+	{
+	}
+
 	static bool HoldsAnAdaptiveMediaSource(Microsoft.UI.Xaml.Controls.MediaPlayerElement element) =>
 		element.Source is WinMediaSource source && source.AdaptiveMediaSource is not null;
 
