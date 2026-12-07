@@ -8,19 +8,6 @@ namespace CommunityToolkit.Maui.DeviceTests;
 // FORK ONLY (TheCodeTraveler/CTM, pr3516-wcx-*): crash experiments for CommunityToolkit/Maui#3516. Never push this file to the PR.
 // The app dies in AutoSuggestBox::OnTextChangedEventTimerTick when an AutoSuggestBox is destroyed less than 150 ms after its
 // TextChanged timer started. Each class releases AutoSuggestBoxes one way, 30 times, so a job either crashes or proves that way safe.
-public static partial class TestCategory
-{
-	public const string WcxPullRequestRow = nameof(WcxPullRequestRow);
-
-	public const string WcxWithoutBehavior = nameof(WcxWithoutBehavior);
-
-	public const string WcxSettledBeforeRelease = nameof(WcxSettledBeforeRelease);
-
-	public const string WcxPlainAutoSuggestBox = nameof(WcxPlainAutoSuggestBox);
-
-	public const string WcxTextChangedBeforeRelease = nameof(WcxTextChangedBeforeRelease);
-}
-
 public abstract class WcxAutoSuggestBoxReleaseTestBase : CommunityToolkitHandlerTestBase
 {
 	const int rounds = 30;
