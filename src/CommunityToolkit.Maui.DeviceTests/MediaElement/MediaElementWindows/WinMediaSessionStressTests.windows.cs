@@ -61,7 +61,8 @@ public class WinMediaSessionStressTests : WinMediaTestBase
 				else
 				{
 					oldRuns++;
-					if (await PublishTheOldWayAsync(fixture, token))
+					var (isFound, oldManager) = await PublishTheOldWayAsync(fixture, token);
+					if (isFound)
 					{
 						oldSlowest = Math.Max(oldSlowest, stopwatch.ElapsedMilliseconds);
 					}
@@ -70,9 +71,8 @@ public class WinMediaSessionStressTests : WinMediaTestBase
 						oldMisses++;
 						var missedAfter = stopwatch.ElapsedMilliseconds;
 						var sessions = await WinMediaMediaSessions.DescribeSessionsAsync();
-						var isFoundByANewManager = await WinMediaMediaSessions.FindAsync(token, timeoutMilliseconds: 2000) is not null;
-						var isFoundAfterPublishingAgain = isFoundByANewManager || await PublishAgainTheOldWayAsync(fixture, token);
-						Log(iteration, false, $"MISS after {missedAfter} ms; a new manager finds it without publishing again: {isFoundByANewManager}; found after publishing again: {isFoundAfterPublishingAgain}", sessions);
+						var whoFindsIt = await DescribeWhoFindsItAsync(fixture, token, oldManager);
+						Log(iteration, false, $"MISS after {missedAfter} ms; {whoFindsIt}", sessions);
 					}
 				}
 			}
@@ -147,8 +147,34 @@ public class WinMediaSessionStressTests : WinMediaTestBase
 		}
 	}
 
+	// Tells a stale manager (another object, listed by the new manager and not by the old one right after), a late delivery (listed by both) and a lost
+	// publication (listed by neither until it is published again) apart.
+	static async Task<string> DescribeWhoFindsItAsync(WinMediaManagerFixture fixture, string token, GlobalSystemMediaTransportControlsSessionManager? oldManager)
+	{
+		GlobalSystemMediaTransportControlsSessionManager? newManager = null;
+		try
+		{
+			newManager = await WinMediaMediaSessions.Bounded(GlobalSystemMediaTransportControlsSessionManager.RequestAsync(), 5000);
+		}
+		catch (Exception)
+		{
+		}
+
+		var isListedByTheNewManager = newManager is not null && await FindWithManagerAsync(newManager, token, 2000) is not null;
+		var isListedByTheOldManagerNow = oldManager is not null && await FindWithManagerAsync(oldManager, token, 0) is not null;
+		var foundAfterPublishingAgain = isListedByTheNewManager ? "not tried" : (await PublishAgainTheOldWayAsync(fixture, token)).IsFound.ToString();
+		var managers = (oldManager, newManager) switch
+		{
+			(null, _) => "the old manager was none",
+			(_, null) => "no new manager",
+			_ => ReferenceEquals(oldManager, newManager) ? "the old and the new manager are the same object" : "the old and the new manager are different objects",
+		};
+
+		return $"{managers}; listed by the new manager: {isListedByTheNewManager}; listed by the old manager now: {isListedByTheOldManagerNow}; found after publishing again: {foundAfterPublishingAgain}";
+	}
+
 	// PublishSystemMediaSessionAsync at 0597a826, before CTM#3519.
-	static async Task<bool> PublishTheOldWayAsync(WinMediaManagerFixture fixture, string token, int timeoutMilliseconds = 15000)
+	static async Task<(bool IsFound, GlobalSystemMediaTransportControlsSessionManager? Manager)> PublishTheOldWayAsync(WinMediaManagerFixture fixture, string token, int timeoutMilliseconds = 15000)
 	{
 		await InvokeOnMainThreadAsync(async () =>
 		{
@@ -163,10 +189,11 @@ public class WinMediaSessionStressTests : WinMediaTestBase
 			await (ValueTask)WinMediaReflection.Invoke(fixture.Manager, "UpdateMetadata")!;
 		});
 
-		return await FindWithOneManagerAsync(token, timeoutMilliseconds) is not null;
+		var manager = await RequestManagerAsync(timeoutMilliseconds);
+		return (manager is not null && await FindWithManagerAsync(manager, token, timeoutMilliseconds) is not null, manager);
 	}
 
-	static async Task<bool> PublishAgainTheOldWayAsync(WinMediaManagerFixture fixture, string token)
+	static async Task<(bool IsFound, GlobalSystemMediaTransportControlsSessionManager? Manager)> PublishAgainTheOldWayAsync(WinMediaManagerFixture fixture, string token)
 	{
 		await InvokeOnMainThreadAsync(() =>
 		{
@@ -179,16 +206,25 @@ public class WinMediaSessionStressTests : WinMediaTestBase
 	// WinMediaMediaSessions.FindAsync at 0597a826, before CTM#3519: one session manager for the whole lookup.
 	static async Task<GlobalSystemMediaTransportControlsSession?> FindWithOneManagerAsync(string title, int timeoutMilliseconds)
 	{
-		GlobalSystemMediaTransportControlsSessionManager manager;
+		var manager = await RequestManagerAsync(timeoutMilliseconds);
+		return manager is null ? null : await FindWithManagerAsync(manager, title, timeoutMilliseconds);
+	}
+
+	static async Task<GlobalSystemMediaTransportControlsSessionManager?> RequestManagerAsync(int timeoutMilliseconds)
+	{
 		try
 		{
-			manager = await WinMediaMediaSessions.Bounded(GlobalSystemMediaTransportControlsSessionManager.RequestAsync(), timeoutMilliseconds);
+			return await WinMediaMediaSessions.Bounded(GlobalSystemMediaTransportControlsSessionManager.RequestAsync(), timeoutMilliseconds);
 		}
 		catch (Exception)
 		{
 			return null;
 		}
+	}
 
+	// A timeout of 0 ms is exactly one pass over the sessions.
+	static async Task<GlobalSystemMediaTransportControlsSession?> FindWithManagerAsync(GlobalSystemMediaTransportControlsSessionManager manager, string title, int timeoutMilliseconds)
+	{
 		var stopwatch = Stopwatch.StartNew();
 		do
 		{
