@@ -1,9 +1,9 @@
-name: Build
+name: Build (sg-memory bc, FORK ONLY)
 
 on:
     push:
         branches:
-            - main
+            - 'sg-memory-*'
         tags:
             - '*'
         paths-ignore:
@@ -48,60 +48,13 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    build_sample:
-        name: Build Sample App using Latest .NET SDK
-        runs-on: ${{ matrix.os }}
-        strategy:
-            fail-fast: false
-            matrix:
-                # Required checks are named after this xcode-NN label (and build_library's), so
-                # ensure-ci-always-tests-latest-operating-systems.yml doesn't move it to the next Xcode major itself: it puts a ready patch in
-                # its issue for a person.
-                os: [ windows-latest, xcode-27 ]
-        steps:
-            -   name: Checkout code
-                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-            -   name: Load shared environment variables
-                uses: ./.github/actions/load-shared-env
-
-            -   name: Set Latest Xcode Version
-                if: runner.os == 'macOS'
-                uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1
-                with:
-                    xcode-version: ${{ env.CommunityToolkitSample_Xcode_Version }}
-
-            -   name: Install Latest .NET SDK, v${{ env.LATEST_NET_VERSION }}
-                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-                with:
-                    dotnet-version: ${{ env.LATEST_NET_VERSION }}
-                    dotnet-quality: 'ga'
-
-            -   uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-                with:
-                    distribution: 'microsoft'
-                    java-version: '21'
-
-            -   name: Install .NET MAUI Workload
-                run: |
-                    dotnet workload install maui
-                    dotnet workload update
-
-            -   name: Display dotnet info
-                run: dotnet --info
-
-            # MauiPackageVersion=* builds the sample and the libraries it references with the latest .NET MAUI release. They must share one
-            # version: two Microsoft.Maui.Core versions in one Windows app fail PRI generation (PRI277).
-            -   name: Build Community Toolkit Sample
-                run: dotnet build -c Release ${{ env.PathToCommunityToolkitSampleCsproj }} -p:MauiPackageVersion="*"
-    
     build_library:
         name: Build Library
         runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
             matrix:
-                os: [ windows-latest, xcode-27 ]
+                os: [ ubuntu-latest, windows-latest, xcode-27 ]
         outputs:
             toolkit-net-version: ${{ steps.sdk.outputs.toolkit-net-version }}
         steps:
@@ -207,10 +160,42 @@ jobs:
                     cd ${{ env.PathToCommunityToolkitAnalyzersUnitTestProjectDirectory }}
                     dotnet test -c Release --report-gh -report-xunit-trx --report-xunit-trx-filename "ut-analyzers.trx" --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/ut-analyzers.cobertura.xml" --coverage-output-format cobertura
                     
+            -   name: Install GNU time for peak memory
+                if: runner.os == 'Linux'
+                shell: bash
+                run: sudo apt-get install -y time
+
             -   name: Run CommunityToolkit Source Generators UnitTests
+                if: always() && runner.os == 'Linux'
+                shell: bash
                 run: |
                     cd ${{ env.PathToCommunityToolkitSourceGeneratorsUnitTestDirectory }}
-                    dotnet test -c Release --report-gh -report-xunit-trx --report-xunit-trx-filename "ut-sourcegenerators.trx" --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/ut-sourcegenerators.cobertura.xml" --coverage-output-format cobertura
+                    set +e
+                    /usr/bin/time -v -o "$RUNNER_TEMP/sg-peak.txt" dotnet test -c Release --report-gh -report-xunit-trx --report-xunit-trx-filename "ut-sourcegenerators.trx" --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/ut-sourcegenerators.cobertura.xml" --coverage-output-format cobertura
+                    rc=$?
+                    echo "SG_PEAK_MEMORY_LINE $(grep -i 'maximum resident' "$RUNNER_TEMP/sg-peak.txt")"
+                    exit $rc
+
+            -   name: Run CommunityToolkit Source Generators UnitTests
+                if: always() && runner.os == 'macOS'
+                shell: bash
+                run: |
+                    cd ${{ env.PathToCommunityToolkitSourceGeneratorsUnitTestDirectory }}
+                    set +e
+                    /usr/bin/time -l -o "$RUNNER_TEMP/sg-peak.txt" dotnet test -c Release --report-gh -report-xunit-trx --report-xunit-trx-filename "ut-sourcegenerators.trx" --results-directory "${{ runner.temp }}" --coverage --coverage-output "${{ runner.temp }}/ut-sourcegenerators.cobertura.xml" --coverage-output-format cobertura
+                    rc=$?
+                    echo "SG_PEAK_MEMORY_LINE $(grep -i 'maximum resident' "$RUNNER_TEMP/sg-peak.txt")"
+                    exit $rc
+
+            -   name: Run CommunityToolkit Source Generators UnitTests
+                if: always() && runner.os == 'Windows'
+                shell: pwsh
+                run: |
+                    Set-Location "${{ env.PathToCommunityToolkitSourceGeneratorsUnitTestDirectory }}"
+                    $arguments = @('test', '-c', 'Release', '--report-gh', '-report-xunit-trx', '--report-xunit-trx-filename', 'ut-sourcegenerators.trx', '--results-directory', "${{ runner.temp }}", '--coverage', '--coverage-output', "${{ runner.temp }}/ut-sourcegenerators.cobertura.xml", '--coverage-output-format', 'cobertura')
+                    $process = Start-Process -FilePath dotnet -ArgumentList $arguments -NoNewWindow -PassThru -Wait
+                    Write-Output "SG_PEAK_MEMORY_LINE peakWorkingSetMB=$([math]::Round($process.PeakWorkingSet64 / 1MB, 1))"
+                    exit $process.ExitCode
 
             -   name: Run CommunityToolkit MediaElement Source Generators UnitTests
                 run: |
@@ -325,194 +310,3 @@ jobs:
                     retention-days: 14
     
     # Tag builds only build, sign and publish the packages, so they skip the device tests.
-    device_tests:
-        name: Device Tests
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: ./.github/workflows/device-tests.yml
-
-    # The same device tests fully trimmed and with NativeAOT, as a separate check so a trimming break does not hide the untrimmed results.
-    device_tests_trimmed:
-        name: Trimmed Device Tests
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: ./.github/workflows/device-tests.yml
-        with:
-            trimming: full-and-nativeaot
-
-    # Runs whatever the tests' results, and on tag builds, which skip the device tests. What a called workflow uploads belongs to the run
-    # of the workflow that called it, so this job waits for the whole device_tests job, the Windows jobs too.
-    code_coverage:
-        name: Code Coverage
-        if: ${{ !cancelled() }}
-        needs: [ build_library, device_tests ]
-        runs-on: ubuntu-latest
-        permissions:
-            contents: read
-        timeout-minutes: 15
-        steps:
-            -   name: Checkout code
-                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-            -   name: Load shared environment variables
-                uses: ./.github/actions/load-shared-env
-
-            -   name: Install .NET SDK v${{ env.TOOLKIT_NET_VERSION }}
-                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-                with:
-                    dotnet-version: ${{ env.TOOLKIT_NET_VERSION }}
-                    dotnet-quality: 'ga'
-
-            -   name: Download coverage
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-                with:
-                    pattern: coverage-*
-                    path: artifacts/coverage
-                    merge-multiple: true
-
-            -   name: Merge coverage
-                shell: pwsh
-                run: |
-                    ./eng/coverage-report.ps1 -Report artifacts/coverage -Output artifacts/coverage-report -Note @(
-                        'Reports: `ut` is the toolkit''s unit tests (Release), `ut-*` the analyzer and source generator unit tests; the others are the device tests of Windows (packaged and unpackaged), Android API 36 and 25, the iOS simulator and Mac Catalyst.',
-                        'Not included: CsWinRT generated code, and the device tests of the other Android API levels and iOS versions (only Android API 36 and 25 and the newest iOS simulator collect coverage).',
-                        'Branches of one line are not added up across reports (the best report counts), so an OS version check that two legs take both ways still shows half its branches.')
-
-            -   name: Upload coverage report
-                if: ${{ !cancelled() }}
-                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-                with:
-                    name: code-coverage-report
-                    path: artifacts/coverage-report/
-                    if-no-files-found: warn
-
-    sign:
-        needs: [ build_library ]
-        if: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name != 'pull_request') }}
-        runs-on: windows-latest
-        permissions:
-            id-token: write # Required for requesting the JWT
-        
-        steps:
-            -   name: Install .NET SDK v${{ needs.build_library.outputs.toolkit-net-version }}
-                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-                with:
-                    dotnet-version: ${{ needs.build_library.outputs.toolkit-net-version }}
-                    dotnet-quality: 'ga'
-
-            -   name: Download NuGet List
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-                with:
-                    name: nuget-list
-                    path: ./
-
-            -   name: Download Package List
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-                with:
-                    name: packages
-                    path: ./packages
-
-            -   name: Remove packages for MediaElement-only release
-                if: startsWith(github.ref, 'refs/tags/') && endsWith(github.ref, '-mediaelement')
-                run: |
-                    Get-ChildItem -Path "${{ github.workspace }}/packages" -Recurse -Filter "*.nupkg" | Where-Object { $_.Name -notmatch "CommunityToolkit\.Maui\.MediaElement" } | Remove-Item -Force
-
-            -   name: Remove packages for Camera-only release
-                if: startsWith(github.ref, 'refs/tags/') && endsWith(github.ref, '-camera')
-                run: |
-                    Get-ChildItem -Path "${{ github.workspace }}/packages" -Recurse -Filter "*.nupkg" | Where-Object { $_.Name -notmatch "CommunityToolkit\.Maui\.Camera" } | Remove-Item -Force
-
-            -   name: Remove packages for Core & Main release
-                if: startsWith(github.ref, 'refs/tags/') && (!endsWith(github.ref, '-mediaelement') && !endsWith(github.ref, '-camera'))
-                run: |
-                    Get-ChildItem -Path "${{ github.workspace }}/packages" -Recurse -Filter "*.nupkg" | Where-Object { $_.Name -match "CommunityToolkit\.Maui\.(Camera|MediaElement)" } | Remove-Item -Force
-
-            -   name: Install Signing Tool
-                run: dotnet tool install --tool-path ./tools sign --version 0.9.1-beta.23356.1
-
-            -   name: Sign Packages
-                run: >
-                    ./tools/sign code azure-key-vault
-                    **/*.nupkg
-                    --base-directory "${{ github.workspace }}/packages"
-                    --file-list "${{ github.workspace }}/SignClientFileList.txt"
-                    --timestamp-url "http://timestamp.digicert.com"
-                    --publisher-name ".NET Foundation"
-                    --description ".NET MAUI Community Toolkit"
-                    --description-url "https://github.com/CommunityToolkit/Maui"
-                    --azure-key-vault-url "${{ secrets.SIGN_KEY_VAULT_URL }}"
-                    --azure-key-vault-client-id ${{ secrets.SIGN_CLIENT_ID }}
-                    --azure-key-vault-client-secret "${{ secrets.SIGN_CLIENT_SECRET }}"
-                    --azure-key-vault-tenant-id ${{ secrets.SIGN_TENANT_ID }}
-                    --azure-key-vault-certificate "${{ secrets.SIGN_CERTIFICATE }}"
-                    --verbosity Information
-
-            -   name: Publish Packages
-                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-                with:
-                    name: signed-packages
-                    if-no-files-found: error
-                    path: |
-                        ${{ github.workspace }}/packages/**/*.nupkg
-    
-    release-main:
-        if: ${{ github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/') }}
-        needs: [ sign, build_library ]
-        runs-on: ubuntu-latest
-        
-        steps:
-            -   name: Install .NET SDK
-                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-                with:
-                    dotnet-version: ${{ needs.build_library.outputs.toolkit-net-version }}
-                    dotnet-quality: 'ga'
-
-            -   name: Download signed packages
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-                with:
-                    name: signed-packages
-                    path: ./packages
-
-            -   name: Upload artifact
-                if: github.event_name != 'pull_request'
-                run: >
-                    dotnet nuget push
-                    **/*.nupkg
-                    --source "https://nuget.pkg.github.com/CommunityToolkit/index.json"
-                    --api-key ${{ secrets.GITHUB_TOKEN }}
-                    --skip-duplicate
-    
-    release-nuget:
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
-        needs: [ sign, build_library ]
-        environment: nuget-release-gate # This gates this job until manually approved
-        permissions:
-            id-token: write
-            contents: read
-            actions: read
-        runs-on: ubuntu-latest
-        
-        steps:
-            -   name: Install .NET SDK
-                uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-                with:
-                    dotnet-version: ${{ needs.build_library.outputs.toolkit-net-version }}
-                    dotnet-quality: 'ga'
-
-            -   name: Download signed packages
-                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-                with:
-                    name: signed-packages
-                    path: ./packages
-
-            -   name: NuGet login (OIDC)
-                id: login
-                uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
-                with:
-                    user: jfversluis_MSFT
-
-            -   name: Push to NuGet.org
-                run: >
-                    dotnet nuget push
-                    **/*.nupkg
-                    --source https://api.nuget.org/v3/index.json
-                    --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
-                    --skip-duplicate
