@@ -230,7 +230,8 @@ sealed partial class FrameAnalysisAdapter(FrameAnalysisCameraScenario processor,
 		_ => CameraFrameFormat.Unknown
 	};
 
-	static bool IsReadable(BitmapPixelFormat pixelFormat, CameraFrameFormat analysisFormat) => pixelFormat switch
+	static bool IsReadable(BitmapPixelFormat pixelFormat, CameraFrameFormat analysisFormat) => true;
+	static bool IsReadableOriginal(BitmapPixelFormat pixelFormat, CameraFrameFormat analysisFormat) => pixelFormat switch
 	{
 		BitmapPixelFormat.Bgra8 => true,
 		BitmapPixelFormat.Nv12 or BitmapPixelFormat.Gray8 => analysisFormat is CameraFrameFormat.Gray8,
