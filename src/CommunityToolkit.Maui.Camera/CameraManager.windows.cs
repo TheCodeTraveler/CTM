@@ -431,8 +431,6 @@ partial class CameraManager
 			return;
 		}
 
-		ReportUnsupportedPreviewEffect();
-
 		if (scenario is FrameAnalysisCameraScenario or PlatformCameraScenario)
 		{
 			try
