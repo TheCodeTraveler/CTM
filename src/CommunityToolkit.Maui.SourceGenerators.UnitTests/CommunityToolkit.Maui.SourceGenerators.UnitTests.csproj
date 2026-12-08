@@ -8,6 +8,8 @@
     <IsTestProject>true</IsTestProject>
     <OutputType>Exe</OutputType>
     <RootNamespace>CommunityToolkit.Maui.SourceGenerators.UnitTests</RootNamespace>
+    <!-- Workstation GC paused all test threads for 199 s of a 373 s run; Server GC collects concurrently per core. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   
