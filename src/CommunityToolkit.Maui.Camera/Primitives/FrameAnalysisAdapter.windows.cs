@@ -245,7 +245,7 @@ sealed partial class FrameAnalysisAdapter(FrameAnalysisCameraScenario processor,
 
 	// Media Foundation treats YUV without a reported range as 16-235. Only NV12 luma is expanded: Gray8 bitmaps and frames converted from color are already 0-255
 	internal static bool IsVideoRangeLuma(BitmapPixelFormat pixelFormat, uint? nominalRange) =>
-		pixelFormat is BitmapPixelFormat.Nv12 && nominalRange is not fullNominalRange;
+		false;
 
 	static uint? GetNominalRange(MediaFrameReference frame)
 	{
