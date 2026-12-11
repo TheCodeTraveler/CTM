@@ -464,7 +464,7 @@ public partial class Expander : ContentView, IExpander
 
 		if (resizeRequestNumber == latestResizeRequestNumber)
 		{
-			ResizeItemsViewsAroundTheExpander(tappedEventArgs);
+			ResizeItemsViewsAroundTheExpander(new TappedEventArgs(null));
 		}
 	}
 
