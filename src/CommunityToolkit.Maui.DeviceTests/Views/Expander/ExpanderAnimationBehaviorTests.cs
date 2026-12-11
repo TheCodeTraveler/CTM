@@ -548,15 +548,15 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		return references;
 	}
 
-	static VisualElement GetAnimatedView(Expander expander) => expander.ContentGrid;
+	static VisualElement GetAnimatedView(Expander expander) => expander.ContentHost!;
 
-	static BindableProperty ShownFractionProperty => Expander.ExpanderLayout.ShownContentFractionProperty;
+	static BindableProperty ShownFractionProperty => VisualElement.HeightRequestProperty;
 
-	static double GetShownFraction(Expander expander) => expander.ContentGrid.ShownContentFraction;
+	static double GetShownFraction(Expander expander) => expander.ContentHost!.HeightRequest < 0 ? 1 : expander.ContentHost.HeightRequest / contentHeight;
 
-	static bool IsShownFractionUnset(Expander expander) => !expander.ContentGrid.IsSet(ShownFractionProperty);
+	static bool IsShownFractionUnset(Expander expander) => expander.ContentHost!.HeightRequest is -1 or 0;
 
-	static bool IsInTransition(Expander expander) => expander.ContentGrid.IsInTransition;
+	static bool IsInTransition(Expander expander) => expander.ContentHost!.HeightRequest > 0;
 
 	static Grid GetGrid(Expander expander) => (Grid)((ContentView)expander).Content!;
 
