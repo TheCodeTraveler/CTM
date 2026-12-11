@@ -419,6 +419,8 @@ public class MauiMediaElementWindowsTests : WinMediaTestBase
 
 		public MediaPlayerElement Element => element;
 
+		public Microsoft.UI.Xaml.Window PlatformWindow => platformWindow;
+
 		public ContentPage Page => page;
 
 		public AppWindow AppWindow => appWindow;
@@ -884,6 +886,93 @@ public class MauiMediaElementWindowsTests : WinMediaTestBase
 				{
 					window.Close();
 				}
+			}
+		});
+	}
+
+	// Takes the element out of the live tree the way a page pop removes the page's content, while its window stays open.
+	static async Task DetachTheElementFromTheTreeAsync(FullScreenContext context)
+	{
+		context.PlatformWindow.Content = new WinGrid();
+		await AssertionExtensions.AssertEventually(() => !context.View.IsLoaded, 5000, 50, "The element is still loaded after it left the tree.");
+	}
+
+	static ulong GetAppWindowIdValue(Microsoft.UI.Xaml.XamlRoot? xamlRoot)
+	{
+		var environment = xamlRoot?.ContentIslandEnvironment;
+		return environment is null ? 0 : environment.AppWindowId.Value;
+	}
+
+	// Dispose reads the element's XamlRoot to find its window. After a page pop the element has left the tree, so this isolates whether the
+	// XamlRoot survives that.
+	[Fact]
+	public async Task DiagnoseTheElementKeepsItsXamlRootAfterLeavingTheTreeWhileShownFullScreen()
+	{
+		await RunFullScreenScenarioAsync(async context =>
+		{
+			var originalContent = context.PlatformWindow.Content;
+			Shell.SetNavBarIsVisible(context.Page, true);
+			context.Click();
+			await context.WaitForPresenterAsync(kind => kind is AppWindowPresenterKind.FullScreen, "The window did not enter full screen.");
+
+			try
+			{
+				await DetachTheElementFromTheTreeAsync(context);
+
+				var viewXamlRoot = context.View.XamlRoot;
+				var viewXamlRootWasNull = viewXamlRoot is null;
+				var viewAppWindowId = GetAppWindowIdValue(viewXamlRoot);
+				var popupXamlRootWasNull = context.Popup.XamlRoot is null;
+				var summary = $"view.XamlRoot null: {viewXamlRootWasNull}, view AppWindowId: {viewAppWindowId}, popup.XamlRoot null: {popupXamlRootWasNull}";
+
+				Assert.False(viewXamlRootWasNull, $"The element lost its XamlRoot after leaving the tree ({summary}).");
+				Assert.NotEqual(0UL, viewAppWindowId);
+			}
+			finally
+			{
+				context.PlatformWindow.Content = originalContent;
+			}
+		});
+	}
+
+	// Reproduces MediaElementHandler.UnloadPlatformView: the handler disposes the element from its Unloaded event, which a page pop raises after
+	// the element left the tree.
+	[Fact]
+	public async Task DisposingTheElementFromItsUnloadedEventWhileShownFullScreenLeavesFullScreen()
+	{
+		await RunFullScreenScenarioAsync(async context =>
+		{
+			var windowedKind = context.AppWindow.Presenter.Kind;
+			var originalContent = context.PlatformWindow.Content;
+			Shell.SetNavBarIsVisible(context.Page, true);
+			context.Click();
+			await context.WaitForPresenterAsync(kind => kind is AppWindowPresenterKind.FullScreen, "The window did not enter full screen.");
+			Assert.Single(context.OpenPopups);
+
+			var xamlRootWasNull = false;
+			var unloadedHandlerRan = false;
+			void OnViewUnloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+			{
+				context.View.Unloaded -= OnViewUnloaded;
+				xamlRootWasNull = context.View.XamlRoot is null;
+				context.View.Dispose();
+				unloadedHandlerRan = true;
+			}
+
+			context.View.Unloaded += OnViewUnloaded;
+			try
+			{
+				context.PlatformWindow.Content = new WinGrid();
+				await AssertionExtensions.AssertEventually(() => unloadedHandlerRan, 5000, 50, "The Unloaded event of the element never fired.");
+
+				await context.WaitForPresenterAsync(kind => kind == windowedKind, $"Disposing the element from its Unloaded event left the window in full screen. XamlRoot at unload was {(xamlRootWasNull ? "null" : "set")}.");
+				Assert.Empty(context.OpenPopups);
+				Assert.True(Shell.GetNavBarIsVisible(context.Page), "Disposing the element left the navigation bar hidden.");
+			}
+			finally
+			{
+				context.View.Unloaded -= OnViewUnloaded;
+				context.PlatformWindow.Content = originalContent;
 			}
 		});
 	}
