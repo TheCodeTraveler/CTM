@@ -257,6 +257,50 @@ public partial class ExpanderTests
 		});
 	}
 
+	// FORK ONLY: report row for F4e. It fails on purpose, so that the numbers reach the test result file.
+	[Fact]
+	public async Task ForkOnlyReportWhatTheGridFallbackShowsOnScreen()
+	{
+		SetupBuilder();
+		var (collectionView, expanders) = CreateCollectionView(new GridItemsLayout(2, ItemsLayoutOrientation.Vertical), itemCount: 4);
+		var report = new System.Text.StringBuilder();
+
+		await AttachAndRun(collectionView, async handler =>
+		{
+			var native = Assert.IsType<WGridView>(handler.PlatformView, exactMatch: false);
+			await WaitForRealizedItemsAsync(native, expanders, 4);
+			AppendReport(report, "before any tap", native);
+
+			GetExpanderOfItem(native, expanders, 0).HandleHeaderTap(new PositionedTappedEventArgs(CenterOf(GetGridItemContainer(native, 0), native)));
+			await WaitForTheScreenToSettleAsync();
+			AppendReport(report, "after tapping item 0 (row 0)", native);
+
+			GetExpanderOfItem(native, expanders, 3).HandleHeaderTap(new PositionedTappedEventArgs(CenterOf(GetGridItemContainer(native, 3), native)));
+			await WaitForTheScreenToSettleAsync();
+			AppendReport(report, "after tapping item 3 (row 1)", native);
+		});
+
+		Assert.Fail("FORK ONLY REPORT" + report);
+	}
+
+	static Task WaitForTheScreenToSettleAsync() => Task.Delay(1500);
+
+	static void AppendReport(System.Text.StringBuilder report, string moment, WGridView native)
+	{
+		report.AppendLine().Append("## ").Append(moment).AppendLine();
+		for (var index = 0; index < 4; index++)
+		{
+			var container = GetGridItemContainer(native, index);
+			var slot = Microsoft.UI.Xaml.Controls.Primitives.LayoutInformation.GetLayoutSlot(container);
+			report.Append("item ").Append(index)
+				.Append(": Height=").Append(container.Height)
+				.Append(" ActualHeight=").Append(container.ActualHeight)
+				.Append(" LayoutSlotHeight=").Append(slot.Height)
+				.Append(" Top=").Append(GetTop(container, native))
+				.AppendLine();
+		}
+	}
+
 	[Fact]
 	public async Task HeaderTapInAGridCollectionViewResizesEveryContainerOfTheTappedRow()
 	{
