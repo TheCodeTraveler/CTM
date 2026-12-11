@@ -354,7 +354,6 @@ public partial class Expander : ContentView, IExpander
 	{
 		// Before the cancel: the replaced transition's code after its await runs inside the cancel and must already see that it was replaced
 		var transitionNumber = ++latestTransitionNumber;
-		StopTheReplacedTransition();
 
 		var cancellationSource = new CancellationTokenSource();
 		cancelTheLatestTransition = () =>
