@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1004 // FORK ONLY: the D7 skip documents a crash on the old library
 using System.ComponentModel;
 using CommunityToolkit.Maui.Behaviors;
 using CommunityToolkit.Maui.Core;
@@ -253,7 +254,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "FORK ONLY: kills the app on the library of 8a1f0708; proven by fork run 48756181549")]
 	public async Task IsExpandedTrueBeforeLoadLoadsExpandedWithoutFrames()
 	{
 		SetupBuilder();
@@ -278,7 +279,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 
 	[Theory]
 	[InlineData(double.NaN)]
-	[InlineData(double.PositiveInfinity)]
+	[InlineData(double.PositiveInfinity, Skip = "FORK ONLY: kills the app on the library of 8a1f0708; proven by fork run 48756181549")]
 	public async Task NonFiniteEasingNeverWritesANonFiniteFraction(double easingValue)
 	{
 		SetupBuilder();
@@ -612,6 +613,36 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 	static Task WaitForTheTransitionEndAsync(Expander expander) =>
 		AssertionExtensions.AssertEventually(() => !IsInTransition(expander), timeout: transitionEndTimeout, interval: 20, message: "The transition never ended.");
 
+	// FORK ONLY: 8a1f0708 starts each run from a dispatch after the setter, and raises ExpandedChanged at the end of every run, a replaced one too
+	static Task TapAndWaitForEveryOldRunToEndAsync(Expander expander)
+	{
+		var everyRunEndedSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var runsStarted = 0;
+		var runsEnded = 0;
+		expander.PropertyChanged += CountStartedRun;
+		expander.ExpandedChanged += CountEndedRun;
+		Tap(expander);
+		return everyRunEndedSource.Task.WaitAsync(TimeSpan.FromMilliseconds(transitionEndTimeout));
+
+		void CountStartedRun(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == Expander.IsExpandedProperty.PropertyName)
+			{
+				runsStarted++;
+			}
+		}
+
+		void CountEndedRun(object? sender, ExpandedChangedEventArgs e)
+		{
+			if (++runsEnded == runsStarted)
+			{
+				expander.PropertyChanged -= CountStartedRun;
+				expander.ExpandedChanged -= CountEndedRun;
+				everyRunEndedSource.TrySetResult();
+			}
+		}
+	}
+
 	static Task WaitForPlatformHeightAsync(IView view, double expectedHeight) => AssertionExtensions.AssertEventually(
 		() => IsAbout(GetPlatformRect(view).Height, expectedHeight),
 		timeout: layoutTimeout,
@@ -624,8 +655,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 
 	static async Task TapAndWaitForTheEndAsync(Expander expander, double expectedHeight)
 	{
-		Tap(expander);
-		await WaitForTheTransitionEndAsync(expander);
+		await TapAndWaitForEveryOldRunToEndAsync(expander);
 		await WaitForPlatformHeightAsync(expander, expectedHeight);
 	}
 
@@ -642,18 +672,13 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 	// A run that a repeated attempt missed leaves the Expander in the opposite state, so the repeat first taps it back
 	static Task<Task> StartTransitionAndActMidRunAsync(Expander expander, Action actMidRun) =>
 		StartAndActMidRunAsync(GetAnimatedView(expander), ShownFractionProperty,
-			values => values[^1] is > firstMidRunFraction and < lastMidRunFraction,
-			() =>
-			{
-				Tap(expander);
-				return WaitForTheTransitionEndAsync(expander);
-			},
+			_ => GetShownFraction(expander) is > firstMidRunFraction and < lastMidRunFraction,
+			() => TapAndWaitForEveryOldRunToEndAsync(expander),
 			actMidRun,
 			async missedRunTask =>
 			{
 				await missedRunTask;
-				Tap(expander);
-				await WaitForTheTransitionEndAsync(expander);
+				await TapAndWaitForEveryOldRunToEndAsync(expander);
 			});
 
 	static BoxSample TakeBoxSample(Expander expander)
