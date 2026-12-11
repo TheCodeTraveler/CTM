@@ -590,7 +590,7 @@ public partial class Expander : ContentView, IExpander
 			{
 				if (!layout.IsInTransition)
 				{
-					return base.ArrangeChildren(bounds);
+					return base.ArrangeChildren(new Rect(bounds.X, bounds.Y + 3, bounds.Width, bounds.Height));
 				}
 
 				// Content above the header keeps the header at the bottom edge, whatever height the layout gets
