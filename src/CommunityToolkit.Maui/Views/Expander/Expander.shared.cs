@@ -350,7 +350,7 @@ public partial class Expander : ContentView, IExpander
 	}
 
 	// Before its first layout the Expander is not on screen yet, and a recycled list item shows its own state at once instead of animating away the previous item's
-	bool CanAnimateTheChange() => ContentGrid.Width > 0 && ReferenceEquals(BindingContext, bindingContextSeenByOnBindingContextChanged);
+	bool CanAnimateTheChange() => true;
 
 	void AnimateTheChange(IExpansionController controller, View content, bool isExpanded)
 	{
