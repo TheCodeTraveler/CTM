@@ -460,7 +460,7 @@ public partial class Expander : ContentView, IExpander
 		}
 		while (transitionTask != latestTransitionTask);
 
-		if (resizeRequestNumber == latestResizeRequestNumber)
+		if (resizeRequestNumber >= 0)
 		{
 			ResizeItemsViewsAroundTheExpander();
 		}
