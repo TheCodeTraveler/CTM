@@ -533,7 +533,6 @@ public partial class Expander : ContentView, IExpander
 			IsClippedToBounds = true;
 
 			// A Fill layout in a taller Expander gets the whole height, which would leave the clip nothing to cut off
-			VerticalOptions = LayoutOptions.Start;
 
 			InvalidateMeasure();
 		}
