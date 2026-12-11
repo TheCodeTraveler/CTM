@@ -410,6 +410,8 @@ public class MauiMediaElementWindowsTests : WinMediaTestBase
 
 		public MediaPlayerElement Element => element;
 
+		public Microsoft.UI.Xaml.Window PlatformWindow => platformWindow;
+
 		public ContentPage Page => page;
 
 		public AppWindow AppWindow => appWindow;
@@ -810,6 +812,61 @@ public class MauiMediaElementWindowsTests : WinMediaTestBase
 			await context.WaitForPresenterAsync(kind => kind == windowedKind, "Disposing the element left the window in full screen.");
 			Assert.Empty(context.OpenPopups);
 			Assert.True(Shell.GetNavBarIsVisible(context.Page), "Disposing the element left the navigation bar hidden.");
+		});
+	}
+
+	// The handler never disposes an element that is still in the tree: a page pop disconnects it once the page has unloaded, so the handler
+	// disposes at once, and an app that disconnects it while the page is shown gets it disposed from Unloaded. Catches: Dispose no longer finding
+	// the window of an element that left the tree, which leaves the window stuck in full screen.
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task DisposingTheElementAfterItLeftTheTreeWhileShownFullScreenLeavesFullScreen(bool isDisposedFromUnloaded)
+	{
+		await RunFullScreenScenarioAsync(async context =>
+		{
+			var windowedKind = context.AppWindow.Presenter.Kind;
+			var hostedContent = context.PlatformWindow.Content;
+			Shell.SetNavBarIsVisible(context.Page, true);
+			context.Click();
+			await context.WaitForPresenterAsync(kind => kind is AppWindowPresenterKind.FullScreen, "The window did not enter full screen.");
+
+			var didUnloadedHandlerDispose = false;
+			void DisposeOnUnloaded(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+			{
+				context.View.Unloaded -= DisposeOnUnloaded;
+				context.View.Dispose();
+				didUnloadedHandlerDispose = true;
+			}
+
+			if (isDisposedFromUnloaded)
+			{
+				context.View.Unloaded += DisposeOnUnloaded;
+			}
+
+			try
+			{
+				context.PlatformWindow.Content = new WinGrid();
+				await AssertionExtensions.AssertEventually(() => !context.View.IsLoaded, 5000, 50, "The element is still loaded after it left the tree.");
+
+				if (isDisposedFromUnloaded)
+				{
+					await AssertionExtensions.AssertEventually(() => didUnloadedHandlerDispose, 5000, 50, "The Unloaded event of the element never fired.");
+				}
+				else
+				{
+					context.View.Dispose();
+				}
+
+				await context.WaitForPresenterAsync(kind => kind == windowedKind, "Disposing the element after it left the tree left the window in full screen.");
+				Assert.Empty(context.OpenPopups);
+				Assert.True(Shell.GetNavBarIsVisible(context.Page), "Disposing the element after it left the tree left the navigation bar hidden.");
+			}
+			finally
+			{
+				context.View.Unloaded -= DisposeOnUnloaded;
+				context.PlatformWindow.Content = hostedContent;
+			}
 		});
 	}
 
