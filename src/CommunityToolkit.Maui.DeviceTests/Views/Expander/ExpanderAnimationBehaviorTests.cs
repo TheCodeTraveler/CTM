@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1004 // FORK ONLY: the D7 skip documents a crash on the old library
 using System.ComponentModel;
 using CommunityToolkit.Maui.Behaviors;
 using CommunityToolkit.Maui.Core;
