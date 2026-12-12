@@ -6,7 +6,7 @@ using CommunityToolkit.Maui.Views;
 namespace CommunityToolkit.Maui.DeviceTests;
 
 // Every wait is on a state of the platform views, never on a fixed time, because emulator frames can take 100 ms.
-[Category(TestCategory.Expander)]
+[Category(TestCategory.ExpanderNotSolo)]
 [Collection(TestCollections.DisableParallelization)]
 public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 {
