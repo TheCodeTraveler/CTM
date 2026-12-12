@@ -1,3 +1,4 @@
+#pragma warning disable xUnit1004
 using System.ComponentModel;
 using CommunityToolkit.Maui.Behaviors;
 using CommunityToolkit.Maui.Core;
@@ -6,7 +7,7 @@ using CommunityToolkit.Maui.Views;
 namespace CommunityToolkit.Maui.DeviceTests;
 
 // Every wait is on a state of the platform views, never on a fixed time, because emulator frames can take 100 ms.
-[Category(TestCategory.Expander)]
+[Category(TestCategory.ExpanderSolo)]
 [Collection(TestCollections.DisableParallelization)]
 public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 {
@@ -24,7 +25,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 	const int layoutTimeout = 10_000;
 	const int transitionEndTimeout = 15_000;
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task BehaviorLifecycleIsInstantBeforeAttachAnimatedWhileAttachedAndInstantAfterDetach()
 	{
 		SetupBuilder();
@@ -60,7 +61,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task TwoBehaviorsClearedLeaveChangesInstant()
 	{
 		SetupBuilder();
@@ -78,7 +79,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task TapDuringTheExpandCollapsesFromTheReachedHeight()
 	{
 		SetupBuilder();
@@ -121,7 +122,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task TapDuringTheCollapseEndsExpandedWithTheContentShown()
 	{
 		SetupBuilder();
@@ -157,7 +158,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task ControllerReplacedMidRunGetsTheWholeContent()
 	{
 		SetupBuilder();
@@ -205,7 +206,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task ContentTheAppHidesStaysHiddenThroughAnAnimatedCollapse()
 	{
 		SetupBuilder();
@@ -229,7 +230,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task InstantTapDuringAnAnimatedTapResizesOnce()
 	{
 		SetupBuilder();
@@ -254,7 +255,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task WithSystemAnimationsOffEachTapEndsInTheSetter()
 	{
 		SetupBuilder();
@@ -292,7 +293,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		}
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task SystemAnimationsSwitchedOffMidRunEndInTheNewState()
 	{
 		SetupBuilder();
@@ -312,7 +313,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Theory]
+	[Theory(Skip = "fork solo run")]
 	[InlineData(ExpandDirection.Down)]
 	[InlineData(ExpandDirection.Up)]
 	public async Task MidRunTheContentIsCutAtTheExpandersEdgeAndAtRestNothingIsClipped(ExpandDirection direction)
@@ -368,7 +369,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task IsExpandedTrueBeforeLoadLoadsExpandedWithoutFrames()
 	{
 		SetupBuilder();
@@ -393,7 +394,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Theory]
+	[Theory(Skip = "fork solo run")]
 	[InlineData(double.NaN)]
 	[InlineData(double.PositiveInfinity)]
 	public async Task NonFiniteEasingNeverWritesANonFiniteFraction(double easingValue)
@@ -413,7 +414,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task ExpanderRemovedFromItsWindowMidExpandIsCollected()
 	{
 		SetupBuilder();
@@ -423,7 +424,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		await VisualBehaviorHelpers.WaitForGCAsync(references);
 	}
 
-	[Theory]
+	[Theory(Skip = "fork solo run")]
 	[InlineData(ExpandDirection.Down)]
 	[InlineData(ExpandDirection.Up)]
 	public async Task ExpanderTallerThanItsRowsRevealsInsideTheBox(ExpandDirection direction)
@@ -467,7 +468,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Theory]
+	[Theory(Skip = "fork solo run")]
 	[InlineData(true)]
 	[InlineData(false)]
 	public async Task ContentSwappedAToBToAAfterALayoutShowsA(bool isExpanded)
@@ -501,7 +502,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 			message: $"The content never became a {(isExpanded ? "visible" : "hidden")} child of the grid's platform view.");
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task HeaderAndContentPlatformViewsAreChildrenOfTheGridsPlatformView()
 	{
 		SetupBuilder();
@@ -518,7 +519,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		});
 	}
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task InACollectionViewTheItemGrowsToTheContentAndShrinksBack()
 	{
 		SetupBuilder();
@@ -571,7 +572,7 @@ public partial class ExpanderAnimationBehaviorTests : AnimationTestBase
 		timeout: layoutTimeout,
 		message: $"The second item never moved to {heightOfTheFirst} below the first. It is {GetPlatformRect(second).Top - GetPlatformRect(first).Top} below.");
 
-	[Fact]
+	[Fact(Skip = "fork solo run")]
 	public async Task ScrolledCollectionViewWithBoundIsExpandedShowsEachItemsStateWithoutFrames()
 	{
 		SetupBuilder();

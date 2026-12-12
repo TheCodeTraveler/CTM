@@ -5,7 +5,7 @@ using Microsoft.Maui.Handlers;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
-[Category(TestCategory.Expander)]
+[Category(TestCategory.ExpanderNotSolo)]
 [Collection(TestCollections.DisableParallelization)]
 public partial class ExpanderTests : CommunityToolkitHandlerTestBase
 {

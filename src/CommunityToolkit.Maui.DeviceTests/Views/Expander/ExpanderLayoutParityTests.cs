@@ -6,7 +6,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 // An Expander without a controller must lay out like v17's tree did: a ContentView that holds a Grid of two Auto rows. Each row of the tests puts
 // an Expander next to that tree in one kind of parent and compares what the platform draws, at the size of the whole Expander and of its parts.
-[Category(TestCategory.Expander)]
+[Category(TestCategory.ExpanderNotSolo)]
 [Collection(TestCollections.DisableParallelization)]
 public class ExpanderLayoutParityTests : CommunityToolkitHandlerTestBase
 {

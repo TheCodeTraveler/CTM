@@ -24,8 +24,8 @@
 /// <para>
 /// When the <see cref="Task"/> ends, also by failing, the <see cref="Views.Expander"/> shows the state of <see cref="Views.Expander.IsExpanded"/>:
 /// the whole content when expanded, none of it when collapsed. The next change of <see cref="Views.Expander.IsExpanded"/>, or a new
-/// <see cref="BindableObject.BindingContext"/>, first cancels the token of a <see cref="Task"/> that still runs, and only the latest change shows its state. A new
-/// <see cref="BindableObject.BindingContext"/> cancels it even when <see cref="Views.Expander.IsExpanded"/> keeps its value, and then no call follows. The <see cref="Views.Expander"/> writes an exception from either method to
+/// <see cref="BindableObject.BindingContext"/>, cancels the token first, and only the latest change shows its state. A new
+/// <see cref="BindableObject.BindingContext"/> cancels the token even when <see cref="Views.Expander.IsExpanded"/> keeps its value, and then no call follows. The <see cref="Views.Expander"/> writes an exception from either method to
 /// <see cref="System.Diagnostics.Trace"/>.
 /// </para>
 /// </remarks>
@@ -36,7 +36,7 @@ public interface IExpansionController
 	/// </summary>
 	/// <param name="expander">The <see cref="Views.Expander"/> whose <see cref="Views.Expander.IsExpanded"/> became <see langword="true"/>.</param>
 	/// <param name="token">Cancelled when <see cref="Views.Expander.IsExpanded"/> changes again, or the <see cref="BindableObject.BindingContext"/> changes, before the animation ends.</param>
-	/// <returns>A <see cref="Task"/> that ends when the animation ends, or soon after <paramref name="token"/> is cancelled.</returns>
+	/// <returns>A <see cref="Task"/> that ends when the animation ends.</returns>
 	Task ExpandContentAsync(Views.Expander expander, CancellationToken token = default);
 
 	/// <summary>
@@ -44,6 +44,6 @@ public interface IExpansionController
 	/// </summary>
 	/// <param name="expander">The <see cref="Views.Expander"/> whose <see cref="Views.Expander.IsExpanded"/> became <see langword="false"/>.</param>
 	/// <param name="token">Cancelled when <see cref="Views.Expander.IsExpanded"/> changes again, or the <see cref="BindableObject.BindingContext"/> changes, before the animation ends.</param>
-	/// <returns>A <see cref="Task"/> that ends when the animation ends, or soon after <paramref name="token"/> is cancelled.</returns>
+	/// <returns>A <see cref="Task"/> that ends when the animation ends.</returns>
 	Task CollapseContentAsync(Views.Expander expander, CancellationToken token = default);
 }
