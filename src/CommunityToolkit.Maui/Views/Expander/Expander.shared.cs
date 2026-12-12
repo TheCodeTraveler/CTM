@@ -155,8 +155,7 @@ public partial class Expander : ContentView, IExpander
 	/// <remarks>
 	/// <para>
 	/// While an <see cref="ExpansionController"/> animates the change, this <see cref="Action"/> waits for the animation to end before it
-	/// asks the row to resize. On Windows, in a grid or horizontal list of the old <see cref="CollectionView"/> handler, it finds the tapped item before it
-	/// waits, so a scroll meanwhile still resizes that item or its row.
+	/// asks the row to resize.
 	/// </para>
 	/// <para>
 	/// For an activation without a tap, <see cref="TappedEventArgs.Parameter"/> is <see langword="null"/> and
@@ -481,20 +480,17 @@ public partial class Expander : ContentView, IExpander
 	{
 		var resizeRequestNumber = ++latestResizeRequestNumber;
 
-		// During the tap, as in v17: a grid or a horizontal list can scroll before a transition ends, which moves another item under the tap's position
-		var tappedItems = FindTappedItemsOfTheCollectionViews(tappedEventArgs);
-
 		if (latestTransitionTask.IsCompleted)
 		{
-			ResizeItemsViewsAroundTheExpander(tappedItems);
+			ResizeItemsViewsAroundTheExpander(tappedEventArgs);
 		}
 		else
 		{
-			ResizeAfterTheLatestTransitionAsync(resizeRequestNumber, tappedItems).SafeFireAndForget(static exception => Trace.WriteLine(exception));
+			ResizeAfterTheLatestTransitionAsync(resizeRequestNumber, tappedEventArgs).SafeFireAndForget(static exception => Trace.WriteLine(exception));
 		}
 	}
 
-	async Task ResizeAfterTheLatestTransitionAsync(int resizeRequestNumber, IReadOnlyList<TappedItem> tappedItems)
+	async Task ResizeAfterTheLatestTransitionAsync(int resizeRequestNumber, TappedEventArgs tappedEventArgs)
 	{
 		// A change made meanwhile, by a tap or a binding, moves the rows again, and a binding's change resizes nothing by itself.
 		// Forced to yield: a replaced transition completes inside the next one's start, before latestTransitionTask points at the next one
@@ -508,30 +504,11 @@ public partial class Expander : ContentView, IExpander
 
 		if (resizeRequestNumber == latestResizeRequestNumber)
 		{
-			ResizeItemsViewsAroundTheExpander(tappedItems);
+			ResizeItemsViewsAroundTheExpander(tappedEventArgs);
 		}
 	}
 
-	IReadOnlyList<TappedItem> FindTappedItemsOfTheCollectionViews(TappedEventArgs tappedEventArgs)
-	{
-#if WINDOWS
-		List<TappedItem> tappedItems = [];
-
-		for (var element = Parent; element is not null; element = element.Parent)
-		{
-			if (element is CollectionView collectionView && FindTappedItem(collectionView, tappedEventArgs.GetPosition(collectionView)) is object platformItem)
-			{
-				tappedItems.Add(new TappedItem(collectionView, platformItem));
-			}
-		}
-
-		return tappedItems;
-#else
-		return [];
-#endif
-	}
-
-	void ResizeItemsViewsAroundTheExpander(IReadOnlyList<TappedItem> tappedItems)
+	void ResizeItemsViewsAroundTheExpander(TappedEventArgs tappedEventArgs)
 	{
 		ItemsViewResizeCount++;
 
@@ -546,11 +523,6 @@ public partial class Expander : ContentView, IExpander
 		var size = IsExpanded
 					? Measure(double.PositiveInfinity, double.PositiveInfinity)
 					: Header.Measure(double.PositiveInfinity, double.PositiveInfinity);
-
-		foreach (var tappedItem in tappedItems)
-		{
-			ResizeTappedItem(tappedItem, size.Height);
-		}
 #endif
 		while (element is not null)
 		{
@@ -566,13 +538,16 @@ public partial class Expander : ContentView, IExpander
 			{
 				cell.ForceUpdateSize();
 			}
+			else if (element is CollectionView collectionView)
+			{
+				var tapLocation = tappedEventArgs.GetPosition(collectionView);
+				ForceUpdateCellSize(collectionView, size, tapLocation);
+			}
 #endif
 
 			element = element.Parent;
 		}
 	}
-
-	readonly record struct TappedItem(CollectionView CollectionView, object PlatformItem);
 
 	// An implicit Style only applies to its exact TargetType unless it sets ApplyToDerivedTypes, so the app's implicit Grid Style does not reach this subclass.
 	// The local null Background and BackgroundColor outrank any Style, so this Grid cannot paint over the Background and BackgroundColor of the Expander.
