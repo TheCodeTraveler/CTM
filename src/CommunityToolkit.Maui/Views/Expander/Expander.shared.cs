@@ -36,23 +36,17 @@ public partial class Expander : ContentView, IExpander
 	// Each IsExpanded change is a transition, and only the latest one may show the expansion state
 	int latestTransitionNumber;
 
-	// The next change, or a new BindingContext, cancels the latest transition's token, so that a controller that is still animating stops before the next state shows.
+	// The next change cancels the latest transition's token, so that a controller that is still animating stops before the next state shows.
 	// A delegate, not the CancellationTokenSource: the Expander would own a disposable field (CA1001) without being IDisposable
 	Action? cancelTheLatestTransition;
 
 	Task latestTransitionTask = Task.CompletedTask;
 
-	// The fraction that a replaced transition reached belongs to its controller: the same controller goes on from it, another one gets the whole Content
-	IExpansionController? latestTransitionController;
-
 	// The Content's IsVisible follows IsExpanded through a binding, as in v17. Only an animated collapse sets a local value on it, so that the
 	// Content stays visible while it shrinks; the end of the latest transition clears that value, and the binding applies again
 	View? contentHeldVisible;
 
-	// Read just before IsExpanded changes. Content that the app hides or keeps shown with an IsVisible value of its own ignores the binding, and a hold would overwrite that value
-	bool wasContentVisibleBeforeTheChange;
-
-	// Every tap's resize request takes a number, also one that resizes at once, so a request still waiting for a transition resizes only if no tap came after it
+	// A later resize request waits for the same transition, so only the latest request resizes
 	int latestResizeRequestNumber;
 
 	// MAUI applies the bindings of a new BindingContext before OnBindingContextChanged, so an IsExpanded change made while the two differ
@@ -163,8 +157,7 @@ public partial class Expander : ContentView, IExpander
 	/// <see cref="TappedEventArgs.GetPosition(Element)"/> returns the center of the <see cref="Header"/> on Windows and <see langword="null"/> on the other platforms.
 	/// </para>
 	/// <para>
-	/// Warning: Overriding this <see cref="Action"/> may cause <see cref="Expander"/> to work improperly when placed inside a <see cref="ListView"/>, and on Windows, in an app that sets
-	/// <c>UseWindowsCollectionView2Handler</c> to <see langword="false"/>, inside a <see cref="CollectionView"/> with a <see cref="GridItemsLayout"/> or a horizontal <see cref="LinearItemsLayout"/>.
+	/// Warning: Overriding this <see cref="Action"/> may cause <see cref="Expander"/> to work improperly when placed inside a <see cref="ListView"/>.
 	/// </para>
 	/// </remarks>
 	public Action<TappedEventArgs>? HandleHeaderTapped { get; set; }
@@ -275,7 +268,6 @@ public partial class Expander : ContentView, IExpander
 	{
 		var expander = (Expander)bindable;
 		expander.expandedChangingEventManager.HandleEvent(expander, new ExpandedChangingEventArgs((bool)oldValue, (bool)newValue), nameof(ExpandedChanging));
-		expander.wasContentVisibleBeforeTheChange = expander.Content is View { IsVisible: true };
 	}
 
 	static void OnIsExpandedPropertyChanged(BindableObject bindable, object oldValue, object newValue)
@@ -357,22 +349,14 @@ public partial class Expander : ContentView, IExpander
 		expandedChangedEventManager.HandleEvent(this, new ExpandedChangedEventArgs(isExpanded), nameof(ExpandedChanged));
 	}
 
-	// Before its first layout the Expander is not on screen yet, and a recycled list item shows its own state at once instead of animating away the previous item's.
-	// Off the UI thread the change shows at once, as in v17, because a transition changes the layout. Read last: Dispatcher throws where there is none, as in an app's unit tests
-	bool CanAnimateTheChange() => ContentGrid.Width > 0 && ReferenceEquals(BindingContext, bindingContextSeenByOnBindingContextChanged) && !Dispatcher.IsDispatchRequired;
+	// Before its first layout the Expander is not on screen yet, and a recycled list item shows its own state at once instead of animating away the previous item's
+	bool CanAnimateTheChange() => ContentGrid.Width > 0 && ReferenceEquals(BindingContext, bindingContextSeenByOnBindingContextChanged);
 
 	void AnimateTheChange(IExpansionController controller, View content, bool isExpanded)
 	{
 		// Before the cancel: the replaced transition's code after its await runs inside the cancel and must already see that it was replaced
 		var transitionNumber = ++latestTransitionNumber;
 		StopTheReplacedTransition();
-
-		if (!ReferenceEquals(controller, latestTransitionController))
-		{
-			ContentGrid.ClearValue(ExpanderLayout.ShownContentFractionProperty);
-		}
-
-		latestTransitionController = controller;
 
 		var cancellationSource = new CancellationTokenSource();
 		cancelTheLatestTransition = () =>
@@ -415,19 +399,13 @@ public partial class Expander : ContentView, IExpander
 			}
 			else
 			{
-				var didTheBindingJustHideTheContent = wasContentVisibleBeforeTheChange && !content.IsVisible;
-
-				if (didTheBindingJustHideTheContent)
-				{
-					HoldContentVisible(content);
-				}
-
+				HoldContentVisible(content);
 				await controller.CollapseContentAsync(this, token);
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested)
 		{
-			// Only the next change or a new BindingContext cancels the token, and each shows its own state
+			// Only the next change cancels the token, and it shows its own state
 		}
 		finally
 		{
@@ -442,7 +420,6 @@ public partial class Expander : ContentView, IExpander
 	// At rest the layout has no fraction, alignment or clip of its own and the binding decides whether the Content is visible, as in v17, whatever the controller did
 	void ShowExpansionState()
 	{
-		latestTransitionController = null;
 		ReleaseContentHeldVisible();
 		ContentGrid.EndTransition();
 	}
@@ -463,15 +440,13 @@ public partial class Expander : ContentView, IExpander
 
 	void ResizeExpanderInItemsView(TappedEventArgs tappedEventArgs)
 	{
-		var resizeRequestNumber = ++latestResizeRequestNumber;
-
 		if (latestTransitionTask.IsCompleted)
 		{
 			ResizeItemsViewsAroundTheExpander(tappedEventArgs);
 		}
 		else
 		{
-			ResizeAfterTheLatestTransitionAsync(resizeRequestNumber, tappedEventArgs).SafeFireAndForget(static exception => Trace.WriteLine(exception));
+			ResizeAfterTheLatestTransitionAsync(++latestResizeRequestNumber, tappedEventArgs).SafeFireAndForget(static exception => Trace.WriteLine(exception));
 		}
 	}
 
