@@ -175,6 +175,7 @@ public partial class Expander : ContentView, IExpander
 
 	internal void HandleHeaderTap(TappedEventArgs tappedEventArgs)
 	{
+		ContentGrid.Margin = new Thickness(0, 3, 0, 0);
 		IsExpanded = !IsExpanded;
 		HandleHeaderTapped?.Invoke(tappedEventArgs);
 	}
