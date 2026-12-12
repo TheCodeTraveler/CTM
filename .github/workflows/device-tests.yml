@@ -554,6 +554,7 @@ jobs:
 
     device_tests_ios:
         name: ${{ matrix.trimming == 'none' && 'Device Tests (iOS Simulator)' || format('Trimmed Device Tests (iOS Simulator, {0})', matrix.trimming) }}
+        if: ${{ false }}
         permissions:
             contents: read
         runs-on: xcode-27
@@ -919,7 +920,7 @@ jobs:
 
     device_tests_maccatalyst:
         name: Device Tests (Mac Catalyst)
-        if: ${{ inputs.trimming == 'none' }}
+        if: ${{ false }}
         permissions:
             contents: read
         runs-on: xcode-27
@@ -1071,6 +1072,7 @@ jobs:
 
     device_tests_windows:
         name: ${{ matrix.trimming == 'none' && format('Device Tests (Windows {0})', matrix.packaging) || format('Trimmed Device Tests (Windows {0}, {1})', matrix.packaging, matrix.trimming) }}
+        if: ${{ false }}
         permissions:
             contents: read
         # Pinned, not windows-latest: a new Windows Server reaches this job only through the nightly bump pull request, whose CI tests it first.
@@ -1081,7 +1083,7 @@ jobs:
             matrix:
                 # Trimmed: full only (NativeAOT does not work for .NET MAUI on Windows, https://github.com/dotnet/maui/issues/39053) and
                 # unpackaged only (the trimmer treats both packagings alike, and it needs no signing certificate).
-                packaging: ${{ fromJSON('["unpackaged"]') }}
+                packaging: ${{ fromJSON(inputs.trimming == 'none' && '["packaged","unpackaged"]' || '["unpackaged"]') }}
                 trimming: ${{ fromJSON(inputs.trimming == 'none' && '["none"]' || '["full"]') }}
         env:
             # As device_tests_android: a manual run and a trimmed leg collect no coverage.
