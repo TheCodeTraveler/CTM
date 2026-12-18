@@ -4,6 +4,7 @@ on:
     push:
         branches:
             - main
+            - ci-markup-backport
         tags:
             - '*'
         paths-ignore:
