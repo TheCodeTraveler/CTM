@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Views;
 using WApplication = Microsoft.UI.Xaml.Application;
@@ -7,6 +7,7 @@ using WFlyoutPresenter = Microsoft.UI.Xaml.Controls.FlyoutPresenter;
 using WFlyoutPlacementMode = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode;
 using WFocusManager = Microsoft.UI.Xaml.Input.FocusManager;
 using WFocusManagerGotFocusEventArgs = Microsoft.UI.Xaml.Input.FocusManagerGotFocusEventArgs;
+using WFocusManagerLostFocusEventArgs = Microsoft.UI.Xaml.Input.FocusManagerLostFocusEventArgs;
 using WFrameworkElement = Microsoft.UI.Xaml.FrameworkElement;
 using WRect = Windows.Foundation.Rect;
 using WUnhandledExceptionEventArgs = Microsoft.UI.Xaml.UnhandledExceptionEventArgs;
@@ -221,11 +222,13 @@ public partial class PopoverTests
 		PopoverPresenter? presenter = null;
 		var popover = new Popover { Content = new VerticalStackLayout { Children = { entry } }, CreatePresenter = () => presenter = new PopoverPresenter() };
 		var unhandledExceptions = new List<Exception>();
-		var didCollectionsFinish = false;
+		var wasLostFocusOfTheEntryRaisedAfterTheCollection = false;
 		var focusMovedAfterClosedSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var showTask = await ShowAndWaitUntilOpenedAsync(popover, anchor);
 		entry.Focus();
 		await AssertionExtensions.AssertEventually(() => entry.IsFocused, nativeStateTimeout, message: "The Entry of the popover did not get focus.");
+		var entryPlatformViewReference = CreateWeakReferenceToPlatformView(entry);
+		var finalizerThreadReleaseEvent = await BlockTheFinalizerThreadAsync();
 
 		WApplication.Current.UnhandledException += OnUnhandledException;
 		popover.Closed += OnClosed;
@@ -240,18 +243,31 @@ public partial class PopoverTests
 		}
 		finally
 		{
+			WFocusManager.LostFocus -= OnFocusManagerLostFocus;
 			WFocusManager.GotFocus -= OnFocusManagerGotFocus;
 			WApplication.Current.UnhandledException -= OnUnhandledException;
+			finalizerThreadReleaseEvent.Set();
 		}
 
 		// Assert
-		Assert.True(didCollectionsFinish, "The full collections did not finish while the UI thread waited.");
 		Assert.Empty(unhandledExceptions);
+		Assert.True(wasLostFocusOfTheEntryRaisedAfterTheCollection, "WinUI did not raise FocusManager.LostFocus for the Entry after the collection in Closed.");
 
 		void OnClosed(object? sender, IPopoverResult result)
 		{
+			WFocusManager.LostFocus += OnFocusManagerLostFocus;
 			WFocusManager.GotFocus += OnFocusManagerGotFocus;
-			didCollectionsFinish = TryCollectFullyWithoutPumpingMessages();
+
+			// A blocking collection pumps no messages, so WinUI raises the queued focus events only after it ends
+			GC.Collect();
+		}
+
+		void OnFocusManagerLostFocus(object? sender, WFocusManagerLostFocusEventArgs e)
+		{
+			if (entryPlatformViewReference.Target is object entryPlatformView && ReferenceEquals(e.OldFocusedElement, entryPlatformView))
+			{
+				wasLostFocusOfTheEntryRaisedAfterTheCollection = true;
+			}
 		}
 
 		void OnFocusManagerGotFocus(object? sender, WFocusManagerGotFocusEventArgs e) => focusMovedAfterClosedSource.TrySetResult();
@@ -264,31 +280,36 @@ public partial class PopoverTests
 		}
 	});
 
-	// Thread.Join and GC.WaitForPendingFinalizers pump messages on the UI thread, which could raise the queued FocusManager.LostFocus before the collections end
-	static bool TryCollectFullyWithoutPumpingMessages()
-	{
-		var collectingThread = new Thread(static () =>
-		{
-			GC.Collect();
-			GC.WaitForPendingFinalizers();
-			GC.Collect(2, GCCollectionMode.Forced, true);
-			GC.WaitForPendingFinalizers();
-			GC.Collect(2, GCCollectionMode.Forced, true);
-		})
-		{
-			IsBackground = true,
-			Name = nameof(TryCollectFullyWithoutPumpingMessages)
-		};
+	// Weak and in a method of its own, so that the test doesn't keep the Entry reachable the way the fix under test does
+	static WeakReference CreateWeakReferenceToPlatformView(View view) =>
+		new(view.Handler?.PlatformView ?? throw new InvalidOperationException("The view has no platform view."));
 
-		collectingThread.Start();
-		var stopwatch = Stopwatch.StartNew();
-		while (collectingThread.IsAlive && stopwatch.Elapsed < TimeSpan.FromSeconds(15))
+	// WinUI deletes an element, and its queued FocusManager.LostFocus can no longer fail, once the finalizer thread released the .NET wrapper that a
+	// full collection found unreachable; a busy finalizer thread leaves that window open, and blocking it makes the window certain
+	static async Task<ManualResetEventSlim> BlockTheFinalizerThreadAsync()
+	{
+		var releaseEvent = new ManualResetEventSlim();
+		var blockedSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		CreateGarbageThatBlocksTheFinalizerThread(blockedSource, releaseEvent);
+		GC.Collect(0);
+
+		try
 		{
-			Thread.Sleep(10);
+			await WaitForStepAsync(blockedSource.Task, "Blocking the finalizer thread");
+		}
+		catch
+		{
+			releaseEvent.Set();
+			throw;
 		}
 
-		return !collectingThread.IsAlive;
+		return releaseEvent;
 	}
+
+	// Created in its own method so that nothing on the caller's stack keeps it alive
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	static void CreateGarbageThatBlocksTheFinalizerThread(TaskCompletionSource blockedSource, ManualResetEventSlim releaseEvent) =>
+		_ = new FinalizerThreadBlocker(blockedSource, releaseEvent);
 
 	static Rect GetBoundsInWindow(WFrameworkElement element)
 	{
@@ -300,4 +321,16 @@ public partial class PopoverTests
 
 	Task RunInPageAsync(ContentPage page, Func<Task> scenario) =>
 		RunInWindowAsync(page, page, _ => scenario());
+
+	sealed class FinalizerThreadBlocker(TaskCompletionSource blockedSource, ManualResetEventSlim releaseEvent)
+	{
+		// Ends the block even if the test never releases it, so that the finalizers of the later tests still run
+		static readonly TimeSpan blockTimeout = TimeSpan.FromSeconds(30);
+
+		~FinalizerThreadBlocker()
+		{
+			blockedSource.TrySetResult();
+			releaseEvent.Wait(blockTimeout);
+		}
+	}
 }
