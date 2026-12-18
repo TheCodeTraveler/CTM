@@ -212,6 +212,143 @@ public partial class PopoverTests
 		return null;
 	}
 
+	[Theory]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	public Task DiagnoseTheFocusEventOrderAroundClosed(bool shouldFocusAnEntry, bool shouldCloseWithCloseAsync) => RunWithAnchorAsync(async (_, anchor) =>
+	{
+		var trace = new List<string>();
+		var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+		var entry = new Entry { Text = "Focused" };
+		View content = shouldFocusAnEntry ? new VerticalStackLayout { Children = { entry } } : new Label { Text = "Not focusable" };
+		PopoverPresenter? presenter = null;
+		var popover = new Popover { Content = content, CreatePresenter = () => presenter = new PopoverPresenter() };
+		var xamlRoot = ((WFrameworkElement)(anchor.Handler?.PlatformView ?? throw new InvalidOperationException("No anchor platform view."))).XamlRoot;
+		WeakReference? entryReference = null;
+		WeakReference? focusedBeforeCloseReference = null;
+
+		WFocusManager.GotFocus += OnGotFocus;
+		WFocusManager.LostFocus += OnLostFocus;
+		WApplication.Current.UnhandledException += OnUnhandledException;
+		popover.Closed += OnPopoverClosed;
+		var releaseEvent = new ManualResetEventSlim(true);
+
+		try
+		{
+			var showTask = await ShowAndWaitUntilOpenedAsync(popover, anchor);
+			Add($"Opened focused={DescribeFocusedElement()}");
+			if (shouldFocusAnEntry)
+			{
+				entry.Focus();
+				await AssertionExtensions.AssertEventually(() => entry.IsFocused, nativeStateTimeout, message: "The Entry did not get focus.");
+				entryReference = CreateWeakReferenceToPlatformView(entry);
+			}
+
+			if (presenter?.NativeFlyout is WFlyout nativeFlyout)
+			{
+				nativeFlyout.Closing += (_, _) => Add($"FlyoutClosing focused={DescribeFocusedElement()}");
+				nativeFlyout.Closed += (_, _) => Add($"FlyoutClosed focused={DescribeFocusedElement()}");
+			}
+
+			focusedBeforeCloseReference = CreateWeakReferenceToFocusedElement();
+			Add($"BeforeClose focused={DescribeFocusedElement()}");
+			releaseEvent = await BlockTheFinalizerThreadAsync();
+
+			if (shouldCloseWithCloseAsync)
+			{
+				var closeTask = popover.CloseAsync();
+				Add($"CloseAsyncReturned focused={DescribeFocusedElement()}");
+				await WaitForStepAsync(closeTask, "CloseAsync");
+			}
+			else
+			{
+				presenter?.NativeFlyout?.Hide();
+				Add($"HideReturned focused={DescribeFocusedElement()}");
+			}
+
+			await WaitForStepAsync(showTask, "ShowAsync after the close");
+			await Task.Delay(1000);
+		}
+		catch (Exception exception)
+		{
+			Add($"STOPPED {exception.GetType().Name}: {exception.Message}");
+		}
+		finally
+		{
+			WFocusManager.GotFocus -= OnGotFocus;
+			WFocusManager.LostFocus -= OnLostFocus;
+			WApplication.Current.UnhandledException -= OnUnhandledException;
+			releaseEvent.Set();
+		}
+
+		Assert.Fail($"DIAG focusEntry={shouldFocusAnEntry} closeAsync={shouldCloseWithCloseAsync}: {string.Join(" | ", trace)}");
+
+		void Add(string step) => trace.Add($"{stopwatch.ElapsedMilliseconds}ms {step}");
+
+		string Describe(object? element) => element is null
+			? "null"
+			: element.GetType().Name
+				+ (entryReference?.Target is object entryView && ReferenceEquals(element, entryView) ? "[Entry]" : string.Empty)
+				+ (focusedBeforeCloseReference?.Target is object focusedView && ReferenceEquals(element, focusedView) ? "[FocusedBeforeClose]" : string.Empty);
+
+		// In a method of its own, so that no frame that is still running during the collection in Closed keeps the focused element reachable;
+		// after that collection, reading the focused element can fail like reading OldFocusedElement does
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		string DescribeFocusedElement()
+		{
+			try
+			{
+				return Describe(WFocusManager.GetFocusedElement(xamlRoot));
+			}
+			catch (Exception exception)
+			{
+				return $"THREW {exception.GetType().Name} 0x{exception.HResult:X8}";
+			}
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		WeakReference CreateWeakReferenceToFocusedElement() => new(WFocusManager.GetFocusedElement(xamlRoot) ?? new object());
+
+		void OnGotFocus(object? sender, WFocusManagerGotFocusEventArgs e)
+		{
+			try
+			{
+				Add($"GotFocus {Describe(e.NewFocusedElement)}");
+			}
+			catch (Exception exception)
+			{
+				Add($"GotFocus THREW {exception.GetType().Name} 0x{exception.HResult:X8}");
+			}
+		}
+
+		void OnLostFocus(object? sender, WFocusManagerLostFocusEventArgs e)
+		{
+			try
+			{
+				Add($"LostFocus {Describe(e.OldFocusedElement)}");
+			}
+			catch (Exception exception)
+			{
+				Add($"LostFocus THREW {exception.GetType().Name} 0x{exception.HResult:X8}");
+			}
+		}
+
+		void OnPopoverClosed(object? sender, IPopoverResult result)
+		{
+			Add($"PopoverClosed {result.CloseReason} focused={DescribeFocusedElement()}");
+			GC.Collect();
+			Add($"GcDone entryAlive={entryReference?.IsAlive} focusedBeforeCloseAlive={focusedBeforeCloseReference?.IsAlive}");
+		}
+
+		void OnUnhandledException(object sender, WUnhandledExceptionEventArgs e)
+		{
+			e.Handled = true;
+			Add($"Unhandled {e.Exception?.GetType().Name} 0x{e.Exception?.HResult:X8} {e.Message}");
+		}
+	});
+
 	// WinUI raises FocusManager.LostFocus for the Entry after Closed, and .NET MAUI's handler of it terminated the app when a full collection in
 	// between, here in the app's Closed handler, had found the Entry of the closed popover unreachable
 	[Fact]
