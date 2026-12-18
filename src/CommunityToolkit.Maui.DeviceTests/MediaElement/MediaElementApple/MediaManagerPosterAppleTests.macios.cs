@@ -37,7 +37,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			var overlay = Overlay(handler);
 			var poster = Assert.IsType<UIImageView>(Assert.Single(overlay.Subviews));
@@ -73,7 +73,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			Assert.Empty(Overlay(handler).Subviews);
 		});
@@ -88,7 +88,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			Assert.Empty(Overlay(handler).Subviews);
 		});
@@ -103,7 +103,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			Assert.Empty(Overlay(handler).Subviews);
 		});
@@ -118,10 +118,10 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 			Assert.Single(Overlay(handler).Subviews);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			Assert.Empty(Overlay(handler).Subviews);
 		});
@@ -136,10 +136,10 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 			var firstPoster = Assert.Single(Overlay(handler).Subviews);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			var poster = Assert.Single(Overlay(handler).Subviews);
 			Assert.NotSame(firstPoster, poster);
@@ -159,7 +159,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 			var controller = manager.NativePlayerViewController;
 			manager.NativePlayerViewController = null;
 
-			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(AudioResource));
+			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			manager.NativePlayerViewController = controller;
 			Assert.Null(exception);
@@ -183,7 +183,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 			var viewless = new AppleViewlessPlayerViewController();
 			manager.NativePlayerViewController = viewless;
 
-			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(AudioResource));
+			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			manager.NativePlayerViewController = controller;
 			Assert.Null(exception);
@@ -208,7 +208,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 			var overlayless = new AppleOverlaylessPlayerViewController();
 			manager.NativePlayerViewController = overlayless;
 
-			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(AudioResource));
+			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			manager.NativePlayerViewController = controller;
 			Assert.Null(exception);
@@ -228,7 +228,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 			Overlay(handler).Subviews.Single().RemoveFromSuperview();
 			typeof(MediaManager).GetField("metaData", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(manager, null);
 
@@ -254,7 +254,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 			await HostAsync(mediaElement, async handler =>
 			{
 				// The poster is the last step of opening; the media is opened before it (UndecodableArtworkDoesNotFailTheSourceUpdate below).
-				await SetSourceAsync(mediaElement, handler, ResourceSource(AudioResource));
+				await SetSourceAsync(mediaElement, handler, ResourceSource(audioResource));
 
 				Assert.Equal(1, events.Opened);
 				Assert.Empty(events.Failures);
@@ -280,7 +280,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 			await manager.TakeSourceUpdates();
 
 			// The first update suspends while it loads the tracks; the second one removes the item before it resumes.
-			mediaElement.Source = ResourceSource(AudioResource);
+			mediaElement.Source = ResourceSource(audioResource);
 			mediaElement.Source = null;
 			await manager.TakeSourceUpdates();
 			await DrainMainQueueAsync();
@@ -303,15 +303,15 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 			// Two audio sources in one main-thread turn: the first update is still loading the tracks when the second one starts.
 			var opened = WhenOpenedOrFailedAsync(mediaElement);
-			mediaElement.Source = ResourceSource(AudioResource);
-			mediaElement.Source = ResourceSource(RootAudioResource);
+			mediaElement.Source = ResourceSource(audioResource);
+			mediaElement.Source = ResourceSource(rootAudioResource);
 			await handler.Manager.TakeSourceUpdates();
 			await WaitAsync(opened, "MediaOpened was not raised.");
 			await DrainMainQueueAsync();
 
 			Assert.Single(Overlay(handler).Subviews);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			Assert.Empty(Overlay(handler).Subviews);
 		});
@@ -326,7 +326,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(AudioResource));
+			var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(audioResource));
 
 			Assert.Null(exception);
 			AssertNothingWasLoggedAsAnError();
@@ -346,7 +346,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 		{
 			await HostAsync(mediaElement, async handler =>
 			{
-				var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(AudioResource));
+				var exception = await SetSourceAsync(mediaElement, handler, ResourceSource(audioResource));
 
 				Assert.Null(exception);
 				AssertNothingWasLoggedAsAnError();
@@ -377,7 +377,7 @@ public class MediaManagerPosterAppleTests : AppleMediaElementTestBase
 		{
 			await HostAsync(mediaElement, async handler =>
 			{
-				await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+				await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 				await DrainMainQueueAsync();
 
 				Assert.Empty(Overlay(handler).Subviews);

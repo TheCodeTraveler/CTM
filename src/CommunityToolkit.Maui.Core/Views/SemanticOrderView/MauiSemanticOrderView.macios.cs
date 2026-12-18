@@ -16,9 +16,11 @@ public class MauiSemanticOrderView : ContentView, IUIAccessibilityContainer
 
 	// The accessibility elements are built from ViewOrder whenever UIKit asks for them (GetAccessibilityElementsInViewOrder): there is
 	// nothing to apply to the native view when ViewOrder changes
+#pragma warning disable CA1822 // SemanticOrderViewHandler calls it on the instance, as on the platforms where it uses instance state
 	internal void UpdateViewOrder()
 	{
 	}
+#pragma warning restore CA1822
 
 	// UIKit asks for the accessibility elements whenever it needs them, so a view of the order that got its platform view since ViewOrder was
 	// set is listed too, also when nothing laid the container out again (adding a view below a view with a fixed size does not).

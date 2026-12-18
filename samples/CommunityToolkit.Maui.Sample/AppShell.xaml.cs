@@ -196,6 +196,7 @@ public partial class AppShell : Shell
 		return new KeyValuePair<Type, (Type GalleryPageType, Type ContentPageType)>(typeof(TViewModel), (typeof(TGalleryPage), typeof(TPage)));
 	}
 
+#pragma warning disable CA1822 // The Windows version uses Loaded and flyout
 	void SetupNavigationView()
 	{
 #if WINDOWS
@@ -209,4 +210,5 @@ public partial class AppShell : Shell
 		};
 #endif
 	}
+#pragma warning restore CA1822
 }

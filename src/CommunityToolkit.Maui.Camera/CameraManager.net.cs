@@ -16,9 +16,12 @@ sealed partial class CameraManager
 
 	public partial void UpdateZoom(float zoomLevel) => throw new NotSupportedException(notSupportedMessage);
 
+	// The partial declaration is shared with the platforms whose implementation uses instance state
+#pragma warning disable CA1822
 	public partial void UpdatePreviewEffect()
 	{
 	}
+#pragma warning restore CA1822
 
 	public partial ValueTask UpdateCaptureResolution(Size resolution, CancellationToken token) => throw new NotSupportedException(notSupportedMessage);
 
@@ -32,7 +35,7 @@ sealed partial class CameraManager
 
 	private partial Task PlatformConnectCamera(CancellationToken token) => throw new NotSupportedException(notSupportedMessage);
 
-	private partial void PlatformDisconnect() => throw new NotSupportedException(notSupportedMessage);
+	private static partial void PlatformDisconnect() => throw new NotSupportedException(notSupportedMessage);
 
 	private partial ValueTask PlatformTakePicture(CancellationToken token) => throw new NotSupportedException(notSupportedMessage);
 }

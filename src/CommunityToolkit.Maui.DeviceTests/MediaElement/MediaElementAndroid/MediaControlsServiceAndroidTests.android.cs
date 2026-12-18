@@ -1512,7 +1512,7 @@ public class MediaControlsServiceAndroidTests : MediaElementAndroidTestBase
 	{
 		var handler = (Android.OS.Handler)cancelStragglerHandlerField.GetValue(service)!;
 		var reached = new TaskCompletionSource();
-		await InvokeOnMainThreadAsync(() => handler.PostDelayed(() => reached.TrySetResult(), MediaControlsService.StragglerCancelDelayMilliseconds));
+		await InvokeOnMainThreadAsync(() => handler.PostDelayed(() => reached.TrySetResult(), MediaControlsService.stragglerCancelDelayMilliseconds));
 		await reached.Task.WaitAsync(TimeSpan.FromSeconds(10));
 	}
 

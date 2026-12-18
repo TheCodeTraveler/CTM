@@ -12,7 +12,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 {
 	static async Task<byte[]> CaptureJpegAsync(CameraView view)
 	{
-		using var cancellation = new CancellationTokenSource(CameraTimeout);
+		using var cancellation = new CancellationTokenSource(cameraTimeout);
 		var stream = await view.CaptureImage(cancellation.Token);
 		var jpeg = await ReadAllBytesAsync(stream);
 		Assert.True(IsJpeg(jpeg), "The captured stream is not a JPEG.");
@@ -40,7 +40,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			Assert.False(await IsNativelyBoundAsync(preview));
 			Assert.False(await IsNativelyBoundAsync(imageCapture));
 
-			await host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(CameraTimeout);
+			await host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(cameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(preview));
 			Assert.True(await IsNativelyBoundAsync(imageCapture));
@@ -89,7 +89,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			host.View.ZoomFactor = ratio;
 			await WaitForNativeZoomAsync(camera.DeviceId, ratio);
 
-			await RunAndWaitForANewPreviewStreamAsync(host.PreviewView, () => host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(CameraTimeout));
+			await RunAndWaitForANewPreviewStreamAsync(host.PreviewView, () => host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(cameraTimeout));
 
 			// Either the zoom is kept or the view is reset: the two must agree.
 			await WaitForNativeZoomAsync(camera.DeviceId, host.View.ZoomFactor,
@@ -109,7 +109,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			host.View.IsTorchOn = true;
 			await WaitForNativeTorchAsync(camera.DeviceId, true);
 
-			await RunAndWaitForANewPreviewStreamAsync(host.PreviewView, () => host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(CameraTimeout));
+			await RunAndWaitForANewPreviewStreamAsync(host.PreviewView, () => host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(cameraTimeout));
 
 			// Either the torch is kept or the view is reset: the two must agree.
 			await WaitForNativeTorchAsync(camera.DeviceId, host.View.IsTorchOn,
@@ -167,7 +167,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		SetupBuilder();
 		var view = new CameraView();
 
-		var cameras = await view.GetAvailableCameras(CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+		var cameras = await view.GetAvailableCameras(CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 		var nativeIds = (await GetNativeCameraProviderAsync()).AvailableCameraInfos.Select(GetNativeCameraId).ToList();
 		Assert.NotEmpty(nativeIds);
@@ -284,9 +284,9 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			EventHandler<MediaCapturedEventArgs> onCaptured = (_, e) => raised.TrySetResult(e.Media);
 			host.View.MediaCaptured += onCaptured;
 
-			var stream = await host.View.CaptureImage(CancellationToken.None).WaitAsync(CameraTimeout);
+			var stream = await host.View.CaptureImage(CancellationToken.None).WaitAsync(cameraTimeout);
 
-			Assert.Same(stream, await raised.Task.WaitAsync(CameraTimeout));
+			Assert.Same(stream, await raised.Task.WaitAsync(cameraTimeout));
 			GC.KeepAlive(onCaptured);
 		});
 	}
@@ -301,7 +301,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			using var cancellation = new CancellationTokenSource();
 			await cancellation.CancelAsync();
 
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.View.CaptureImage(cancellation.Token).WaitAsync(CameraTimeout));
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.View.CaptureImage(cancellation.Token).WaitAsync(cameraTimeout));
 		});
 	}
 
@@ -315,7 +315,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		{
 			using var cancellation = new CancellationTokenSource();
 			await cancellation.CancelAsync();
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.View.CaptureImage(cancellation.Token).WaitAsync(CameraTimeout));
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.View.CaptureImage(cancellation.Token).WaitAsync(cameraTimeout));
 
 			Assert.True(IsJpeg(await CaptureJpegAsync(host.View)));
 		});
@@ -333,7 +333,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			var first = host.View.CaptureImage(CancellationToken.None);
 			var second = host.View.CaptureImage(CancellationToken.None);
 
-			var streams = await Task.WhenAll(first, second).WaitAsync(CameraTimeout);
+			var streams = await Task.WhenAll(first, second).WaitAsync(cameraTimeout);
 
 			Assert.NotSame(streams[0], streams[1]);
 			Assert.True(IsJpeg(await ReadAllBytesAsync(streams[0])));
@@ -351,7 +351,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			host.View.StopCameraPreview();
 			await WaitForCameraClosedAsync(host.SelectedCameraId);
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			Assert.Contains("Not bound to a valid Camera", exception.Message);
 		});
@@ -367,10 +367,10 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		{
 			host.View.StopCameraPreview();
 			await WaitForCameraClosedAsync(host.SelectedCameraId);
-			await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(CameraTimeout));
+			await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			// The failure released the semaphore and unsubscribed the handlers.
-			await host.View.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await host.View.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(host);
 			Assert.True(IsJpeg(await CaptureJpegAsync(host.View)));
 		});
@@ -416,7 +416,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 				// The timer starts once the capture waits for its image, so the token cannot expire before the capture began.
 				cancellation.CancelAfter(TimeSpan.FromMilliseconds(500));
 
-				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture.WaitAsync(CameraTimeout));
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture.WaitAsync(cameraTimeout));
 			}
 			finally
 			{
@@ -442,7 +442,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 				// The timer starts once the capture waits for its image, so the token cannot expire before the capture began.
 				cancellation.CancelAfter(TimeSpan.FromMilliseconds(500));
 
-				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture.WaitAsync(CameraTimeout));
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture.WaitAsync(cameraTimeout));
 			}
 			finally
 			{
@@ -466,7 +466,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			await SettleUiThreadAsync();
 			Assert.Null(host.Native<ImageCapture>("imageCapture"));
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			Assert.Equal("Unable to capture an image because the camera is not initialized.", exception.Message);
 		}, waitForStreaming: false);
@@ -486,7 +486,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			SetPrivateField(host.Manager, "imageCapture", null);
 			try
 			{
-				await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(CameraTimeout));
+				await Assert.ThrowsAsync<CameraException>(() => host.View.CaptureImage(CancellationToken.None).WaitAsync(cameraTimeout));
 			}
 			finally
 			{
@@ -528,7 +528,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 
 			host.View.CaptureImageCommand.Execute(CancellationToken.None);
 
-			Assert.True(IsJpeg(await ReadAllBytesAsync(await raised.Task.WaitAsync(CameraTimeout))));
+			Assert.True(IsJpeg(await ReadAllBytesAsync(await raised.Task.WaitAsync(cameraTimeout))));
 			GC.KeepAlive(onCaptured);
 		});
 	}
@@ -569,7 +569,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			try
 			{
 				await WaitUntilTheHandlerConnectedTheCameraAsync(host.Handler);
-				await host.View.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+				await host.View.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 				await WaitForRecordedVideoAsync(before);
 				var recordingState = host.Native<VideoRecordingState>("videoRecordingState")!;
 
@@ -579,7 +579,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 
 				// The stop of the command goes on once Dispose released the recording, which cancels what the recording still awaited
 				// (Finalized included) while CameraX finalizes the recording that Dispose unbound.
-				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recordingState.Finalized.WaitAsync(CameraTimeout));
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recordingState.Finalized.WaitAsync(cameraTimeout));
 				Assert.True(recordingState.Finalized.IsCanceled, "Dispose did not cancel the pending Finalized task of the recording.");
 
 				await SettleUiThreadAsync();
@@ -677,11 +677,11 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 				failed.TrySetResult();
 			};
 			host.View.MediaCaptureFailed += onFailed;
-			await host.View.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 
 			host.View.StopVideoRecordingCommand.Execute(CancellationToken.None);
 
-			await failed.Task.WaitAsync(CameraTimeout);
+			await failed.Task.WaitAsync(cameraTimeout);
 			await SettleUiThreadAsync();
 			Assert.Empty(UnhandledAsyncVoidExceptions);
 			Assert.Contains($"VideoRecordEvent.Finalize error code {AndroidX.Camera.Video.VideoRecordEvent.Finalize.ErrorNoValidData}", Assert.Single(failures));
@@ -698,10 +698,10 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 
 		await RunWithCameraViewAsync(async host =>
 		{
-			await host.View.StartVideoRecording().WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording().WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
-			var stream = await host.View.StopVideoRecording().WaitAsync(CameraTimeout);
+			var stream = await host.View.StopVideoRecording().WaitAsync(cameraTimeout);
 
 			var memory = Assert.IsType<MemoryStream>(stream);
 			Assert.Equal(0, memory.Position);
@@ -719,10 +719,10 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 
 		await RunWithCameraViewAsync(async host =>
 		{
-			await host.View.StartVideoRecording(stream).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(stream).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
-			var stopped = await host.View.StopVideoRecording<MemoryStream>().WaitAsync(CameraTimeout);
+			var stopped = await host.View.StopVideoRecording<MemoryStream>().WaitAsync(cameraTimeout);
 
 			Assert.Same(stream, stopped);
 			AssertIsAPlayableVideo(stream.ToArray());
@@ -738,7 +738,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 
 		await RunWithCameraViewAsync(async host =>
 		{
-			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			await Assert.ThrowsAsync<InvalidCastException>(() => host.View.StopVideoRecording<FileStream>());
@@ -752,7 +752,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 
 		await RunWithCameraViewAsync(async host =>
 		{
-			var stopped = await host.View.StopVideoRecording().WaitAsync(CameraTimeout);
+			var stopped = await host.View.StopVideoRecording().WaitAsync(cameraTimeout);
 
 			Assert.Same(Stream.Null, stopped);
 		});
@@ -770,10 +770,10 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		await RunWithCameraViewAsync(async host =>
 		{
 			host.View.CameraFlashMode = CameraFlashMode.On;
-			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
-			await host.View.StopVideoRecording().WaitAsync(CameraTimeout);
+			await host.View.StopVideoRecording().WaitAsync(cameraTimeout);
 
 			Assert.Equal(CameraFlashMode.On, host.View.CameraFlashMode);
 			Assert.Equal(ImageCapture.FlashModeOn, host.Native<ImageCapture>("imageCapture")!.FlashMode);
@@ -794,10 +794,10 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		{
 			host.View.ZoomFactor = ratio;
 			await WaitForNativeZoomAsync(camera.DeviceId, ratio);
-			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
-			await host.View.StopVideoRecording().WaitAsync(CameraTimeout);
+			await host.View.StopVideoRecording().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(host);
 
 			// Either the zoom is kept or the view is reset: the two must agree.
@@ -857,7 +857,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 			await using (await FilesPickerSession.StartAsync())
 			{
 				await WaitForCameraClosedAsync(camera.DeviceId);
-				await host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(CameraTimeout);
+				await host.View.SetExtensionMode(ExtensionMode.None).WaitAsync(cameraTimeout);
 
 				Assert.True(await IsNativelyBoundAsync(host.Native<Preview>("cameraPreview") ?? throw new InvalidOperationException("The manager has no Preview.")),
 					"SetExtensionMode did not bind the use cases again while the activity was stopped.");
@@ -919,10 +919,10 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		{
 			host.View.IsTorchOn = true;
 			await WaitForNativeTorchAsync(camera.DeviceId, true);
-			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(new MemoryStream()).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
-			await host.View.StopVideoRecording().WaitAsync(CameraTimeout);
+			await host.View.StopVideoRecording().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(host);
 
 			// Either the torch is kept or the view is reset: the two must agree.

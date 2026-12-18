@@ -88,7 +88,7 @@ public class AnimationDispatchTests : BaseTest
 		await Task.Yield();
 		await Task.Yield();
 
-		Assert.True(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "the superseded run's token aborted the new run");
+		Assert.True(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "the superseded run's token aborted the new run");
 		await newRun.WaitAsync(waitTimeout, token);
 		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => supersededRun.WaitAsync(waitTimeout, token));
 	}, TestContext.Current.CancellationToken);
@@ -147,7 +147,7 @@ public class AnimationDispatchTests : BaseTest
 		Assert.True(cancelledAnimationTask.IsCanceled, $"The cancelled run ended {cancelledAnimationTask.Status}, expected Canceled.");
 		Assert.False(runningAnimation.IsCompleted, "The cancelled run's start stopped the animation that was running.");
 		await dispatcherThread.WaitForChangeAsync(view);
-		Assert.True(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "The animation that was running no longer runs.");
+		Assert.True(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "The animation that was running no longer runs.");
 		Assert.Empty(translationYChanges);
 
 		dispatcherThread.ShouldWaitForDispatchedWork = true;
@@ -357,7 +357,7 @@ public class AnimationDispatchTests : BaseTest
 		await Task.Yield();
 
 		Assert.Empty(animation.IsDispatchRequiredAtEachStart);
-		Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle) || view.AnimationIsRunning(nameof(Microsoft.Maui.Controls.ViewExtensions.FadeToAsync)));
+		Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle) || view.AnimationIsRunning(nameof(Microsoft.Maui.Controls.ViewExtensions.FadeToAsync)));
 		AssertValuesEqual(view, originalValues);
 	}, TestContext.Current.CancellationToken);
 
@@ -383,7 +383,7 @@ public class AnimationDispatchTests : BaseTest
 		await Task.Yield();
 
 		Assert.Empty(animation.IsDispatchRequiredAtEachStart);
-		Assert.False(nextView.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle) || nextView.AnimationIsRunning(nameof(Microsoft.Maui.Controls.ViewExtensions.FadeToAsync)));
+		Assert.False(nextView.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle) || nextView.AnimationIsRunning(nameof(Microsoft.Maui.Controls.ViewExtensions.FadeToAsync)));
 		AssertValuesEqual(triggeredView, originalValuesOfTheTriggeredView);
 		AssertValuesEqual(nextView, originalValuesOfTheNextView);
 	}, TestContext.Current.CancellationToken);

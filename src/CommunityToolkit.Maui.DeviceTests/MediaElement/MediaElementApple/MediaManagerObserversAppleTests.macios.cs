@@ -153,7 +153,7 @@ public class MediaManagerObserversAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			SetState(mediaElement, MediaElementState.Buffering);
 
 			// (AVPlayerStatus)99 is not a known status: the state stays what it was (Buffering).
@@ -252,7 +252,7 @@ public class MediaManagerObserversAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			Assert.Equal(AVPlayerStatus.ReadyToPlay, handler.Manager!.NativePlayer!.Status);
 			Assert.Equal(MediaElementState.Paused, mediaElement.CurrentState);
@@ -362,7 +362,7 @@ public class MediaManagerObserversAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.MetadataTitle = "Song";
 			mediaElement.MetadataArtist = "Artist";
 			Assert.NotEqual("Song", MPNowPlayingInfoCenter.DefaultCenter.NowPlaying?.Title);
@@ -374,7 +374,7 @@ public class MediaManagerObserversAppleTests : AppleMediaElementTestBase
 			Assert.Equal("Song", nowPlaying.Title);
 			Assert.Equal("Artist", nowPlaying.Artist);
 			AotSafeAssert.Equal(1f, nowPlaying.PlaybackRate);
-			Assert.Equal(VideoDuration.TotalSeconds, nowPlaying.PlaybackDuration!.Value, precision: 1);
+			Assert.Equal(videoDuration.TotalSeconds, nowPlaying.PlaybackDuration!.Value, precision: 1);
 		});
 	}
 
@@ -410,7 +410,7 @@ public class MediaManagerObserversAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var stateBefore = mediaElement.CurrentState;
 			var notification = GetErrorNotification(notificationKey);
 
@@ -457,7 +457,7 @@ public class MediaManagerObserversAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var player = manager.NativePlayer!;
 			manager.NativePlayer = managerHasNoPlayer ? null : new AppleFakeAVPlayer { UseCurrentItemOverride = true, CurrentItemOverride = null };
 

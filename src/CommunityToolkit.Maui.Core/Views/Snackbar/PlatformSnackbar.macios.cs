@@ -33,7 +33,7 @@ public class PlatformSnackbar : PlatformToast
 		nfloat padding)
 		: base(message, backgroundColor, cornerRadius, textColor, textFont, characterSpacing, padding, true)
 	{
-		padding += DefaultPadding;
+		padding += defaultPadding;
 
 		actionButton = new PaddedButton(padding, padding, padding, padding);
 		actionButton.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);

@@ -25,7 +25,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 
@@ -46,7 +46,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 
@@ -67,7 +67,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			mediaElement.Speed = 2;
 
@@ -84,7 +84,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Speed = 2;
 			Assert.Equal(0f, player.Rate);
 
@@ -105,7 +105,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 
@@ -137,7 +137,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		{
 			using var manager = CreateManager(mediaElement);
 			var (player, _) = manager.CreatePlatformView();
-			mediaElement.Source = ResourceSource(VideoResource);
+			mediaElement.Source = ResourceSource(videoResource);
 			await manager.UpdateSource();
 			await WaitUntilAsync(() => player.Status is AVPlayerStatus.ReadyToPlay, "The player did not become ready.");
 
@@ -198,7 +198,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 
@@ -221,7 +221,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 			mediaElement.Speed = 1.5;
@@ -286,7 +286,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 			mediaElement.Speed = 1.5;
@@ -312,7 +312,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			using var otherPlayer = new AVPlayer();
 			var notifications = 0;
 			var observer = NSNotificationCenter.DefaultCenter.AddObserver(AVPlayer.RateDidChangeNotification, _ => notifications++, otherPlayer);
@@ -344,7 +344,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager!;
 			var player = manager.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var metadata = GetMetadata(manager);
 			metadata.NowPlayingInfo.PlaybackRate = 0.25f;
 			manager.NativePlayer = null;
@@ -387,7 +387,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		{
 			var player = handler.Manager!.NativePlayer!;
 
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not start playing.");
 			Assert.Equal(2f, player.Rate);
@@ -406,7 +406,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		{
 			var player = handler.Manager!.NativePlayer!;
 
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await DrainMainQueueAsync();
 
 			Assert.Equal(0.0, mediaElement.Speed);
@@ -435,7 +435,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 			mediaElement.Speed = 2;
@@ -459,7 +459,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 			mediaElement.Speed = 2;
@@ -484,7 +484,7 @@ public class MediaManagerSpeedAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Speed = 2;
 			await mediaElement.SeekTo(TimeSpan.FromMilliseconds(1700));
 

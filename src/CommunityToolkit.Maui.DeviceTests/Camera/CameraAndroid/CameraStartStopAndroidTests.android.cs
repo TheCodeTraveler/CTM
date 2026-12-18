@@ -25,7 +25,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.False(start.IsCompleted, "StartCameraPreview completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
 
-			var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(cameraTimeout));
 			Assert.True(exception.CancellationToken.IsCancellationRequested, "The exception does not name the token that cancelled the start.");
 			await WaitForTheListenersOfCameraXAsync();
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview), "The start that StopCameraPreview cancelled bound the preview.");
@@ -51,7 +51,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.False(start.IsCompleted, "StartCameraPreview completed without waiting for CameraX.");
 			session.Manager.Dispose();
 
-			await start.WaitAsync(CameraTimeout);
+			await start.WaitAsync(cameraTimeout);
 			await WaitForTheListenersOfCameraXAsync();
 
 			Assert.Empty(errors.Errors);
@@ -75,7 +75,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.False(start.IsCompleted, "StartCameraPreview completed without waiting for CameraX.");
 			cancellation.Cancel();
 
-			var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(cameraTimeout));
 			Assert.IsType<TaskCanceledException>(exception);
 			Assert.Equal(cancellation.Token, exception.CancellationToken);
 			await WaitForTheListenersOfCameraXAsync();
@@ -100,7 +100,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			var start = session.Manager.StartCameraPreview(CancellationToken.None);
 			Assert.False(start.IsCompleted, "StartCameraPreview completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(CameraTimeout));
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(cameraTimeout));
 
 			await SelectCameraAsync(session, camera);
 			await WaitForTheListenersOfCameraXAsync();
@@ -153,7 +153,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			var connect = session.Manager.ConnectCamera(CancellationToken.None);
 			Assert.False(connect.IsCompleted, "ConnectCamera completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
-			await connect.WaitAsync(CameraTimeout);
+			await connect.WaitAsync(cameraTimeout);
 			await WaitForTheListenersOfCameraXAsync();
 
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview), "The connection bound the preview that StopCameraPreview stopped.");
@@ -161,7 +161,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.Empty(errors.Errors);
 			await AssertEveryCameraIsClosedAsync();
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			await WaitUntilCameraIsStreamingAsync(session);
 			Assert.Equal(1, session.LoadedCount);
@@ -189,8 +189,8 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.False(connect.IsCompleted, "ConnectCamera completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
 			var start = session.Manager.StartCameraPreview(CancellationToken.None);
-			await connect.WaitAsync(CameraTimeout);
-			await start.WaitAsync(CameraTimeout);
+			await connect.WaitAsync(cameraTimeout);
+			await start.WaitAsync(cameraTimeout);
 
 			var preview = session.Native<Preview>("cameraPreview");
 			Assert.True(preview is not null && await IsNativelyBoundAsync(preview), "The StartCameraPreview that followed the StopCameraPreview did not start the preview.");
@@ -216,7 +216,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.False(recording.IsCompleted, "StartVideoRecording completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
 
-			var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recording.WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => recording.WaitAsync(cameraTimeout));
 			Assert.True(exception.CancellationToken.IsCancellationRequested, "The exception does not name the token that cancelled the recording.");
 			await WaitForTheListenersOfCameraXAsync();
 			Assert.False(await IsNativelyBoundAsync(videoCapture), "The recording that StopCameraPreview cancelled bound the video session.");
@@ -226,7 +226,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			Assert.Empty(errors.Errors);
 			await WaitForAllCamerasClosedAsync();
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture), "The preview did not start in the photo session after the cancelled recording.");
 			Assert.False(await IsNativelyBoundAsync(session.VideoCapture), "The preview started in the video session of the cancelled recording.");
@@ -275,7 +275,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			var restart = session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask();
 			Assert.False(restart.IsCompleted, "The new capture resolution restarted the preview without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
-			await restart.WaitAsync(CameraTimeout);
+			await restart.WaitAsync(cameraTimeout);
 			await WaitForTheListenersOfCameraXAsync();
 
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview), "The restart for the new capture resolution started the stopped preview.");
@@ -303,7 +303,7 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 			session.View.SelectedCamera = cameraB;
 			var cameraSwitch = session.Manager.UpdateCurrentCamera(cameraB, CancellationToken.None).AsTask();
 
-			await Task.WhenAll(restart, cameraSwitch).WaitAsync(CameraTimeout);
+			await Task.WhenAll(restart, cameraSwitch).WaitAsync(cameraTimeout);
 			await WaitForTheListenersOfCameraXAsync();
 
 			await WaitForNativeCameraStateAsync(cameraB.DeviceId, "OPEN");
@@ -322,6 +322,6 @@ public class CameraStartStopAndroidTests : CameraAndroidTestBase
 	static Task SelectCameraAsync(ManagerSession session, CameraInfo camera)
 	{
 		session.View.SelectedCamera = camera;
-		return session.Manager.UpdateCurrentCamera(camera, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+		return session.Manager.UpdateCurrentCamera(camera, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 	}
 }

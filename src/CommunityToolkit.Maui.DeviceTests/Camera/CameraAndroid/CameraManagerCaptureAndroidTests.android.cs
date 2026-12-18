@@ -105,7 +105,7 @@ public class CameraManagerCaptureAndroidTests : CameraAndroidTestBase
 		{
 			var recorder = new CaptureRecorder(host.View);
 
-			var stream = await host.View.CaptureImage(CancellationToken.None).WaitAsync(CameraTimeout);
+			var stream = await host.View.CaptureImage(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			MarkerPhotoEffect.AssertReceivedAJpeg(effect);
 			MarkerPhotoEffect.AssertIsMarker(stream);
@@ -317,7 +317,7 @@ public class CameraManagerCaptureAndroidTests : CameraAndroidTestBase
 		var canvas = surface.LockHardwareCanvas()!;
 		canvas.DrawColor(Android.Graphics.Color.Red);
 		surface.UnlockCanvasAndPost(canvas);
-		await available.Task.WaitAsync(CameraTimeout);
+		await available.Task.WaitAsync(cameraTimeout);
 		var image = reader.AcquireNextImage()!;
 		Assert.Equal(ImageFormatType.Private, (ImageFormatType)image.Format);
 		Assert.Empty(image.GetPlanes() ?? []);

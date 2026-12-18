@@ -9,7 +9,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 [Collection(TestCollections.DisableParallelization)]
 public class CameraManagerWindowsTests : CameraHandlerTestBase
 {
-	internal const string CameraThatCannotBeOpenedMessage = "Unable to open the selected camera. It may be unavailable or in use by another application.";
+	internal const string cameraThatCannotBeOpenedMessage = "Unable to open the selected camera. It may be unavailable or in use by another application.";
 
 	static readonly CameraInfo cameraWithoutFrameSourceGroup = new(
 		"Camera without frame source group", "fake-no-group", CameraPosition.Rear, false, 1f, 4f, [new Size(640, 480)], null!, []);
@@ -625,7 +625,7 @@ public class CameraManagerWindowsTests : CameraHandlerTestBase
 
 			await scope.Manager.UpdateCurrentCamera(first, CancellationToken.None);
 
-			Assert.Equal(CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
+			Assert.Equal(cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 			Assert.True(scope.Access.IsInitialized);
 			Assert.Null(scope.Access.MediaCapture);
 			Assert.Null(mediaElement.Source);
@@ -635,7 +635,7 @@ public class CameraManagerWindowsTests : CameraHandlerTestBase
 			await scope.Manager.UpdateCurrentCamera(next, CancellationToken.None);
 
 			Assert.Equal(2, errors.Errors.Count);
-			Assert.Equal(CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(errors.Errors[1]).Message);
+			Assert.Equal(cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(errors.Errors[1]).Message);
 			Assert.True(scope.Access.IsInitialized);
 			Assert.Null(scope.Access.MediaCapture);
 		});
@@ -704,7 +704,7 @@ public class CameraManagerWindowsTests : CameraHandlerTestBase
 
 			await scope.Manager.StartCameraPreview(CancellationToken.None);
 
-			Assert.Equal(CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
+			Assert.Equal(cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 			Assert.Null(scope.Access.MediaCapture);
 			Assert.Equal(0, scope.LoadedCount);
 
@@ -733,14 +733,14 @@ public class CameraManagerWindowsTests : CameraHandlerTestBase
 			await scope.Manager.StartCameraPreview(CancellationToken.None);
 
 			Assert.Same(first, scope.View.SelectedCamera);
-			Assert.Equal(CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
+			Assert.Equal(cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 			Assert.True(scope.Access.IsInitialized);
 
 			scope.View.SelectedCamera = next;
 			await scope.Manager.UpdateCurrentCamera(next, CancellationToken.None);
 
 			Assert.Equal(2, errors.Errors.Count);
-			Assert.Equal(CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(errors.Errors[1]).Message);
+			Assert.Equal(cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(errors.Errors[1]).Message);
 			Assert.True(scope.Access.IsInitialized);
 			Assert.Null(scope.Access.MediaCapture);
 			Assert.Equal(0, scope.LoadedCount);

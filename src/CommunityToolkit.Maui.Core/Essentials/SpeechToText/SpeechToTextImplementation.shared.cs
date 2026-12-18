@@ -34,12 +34,12 @@ public sealed partial class SpeechToTextImplementation : ISpeechToText
 
 #if !ANDROID && !IOS && !MACCATALYST
 	// The other platforms guard StartListenAsync with CurrentState alone
-	bool IsListeningSessionActive => false;
+	static bool IsListeningSessionActive => false;
 #endif
 
 #if !WINDOWS
 	// Only Windows can start a session while CurrentState is Stopped and IsListeningSessionActive is false
-	bool HasUnfinishedListeningSession => false;
+	static bool HasUnfinishedListeningSession => false;
 #endif
 
 	/// <inheritdoc/>

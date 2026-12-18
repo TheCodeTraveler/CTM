@@ -401,7 +401,7 @@ public class CameraViewHandlerAndroidTests : CameraAndroidTestBase
 			var first = host.View.SelectedCamera!;
 			var other = cameras.First(camera => camera.DeviceId != first.DeviceId);
 			await WaitUntilTheHandlerConnectedTheCameraAsync(host.Handler);
-			await host.View.StartVideoRecording(stream).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(stream).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = host.Native<VideoRecordingState>("videoRecordingState")!;
 
@@ -414,7 +414,7 @@ public class CameraViewHandlerAndroidTests : CameraAndroidTestBase
 			Assert.Equal(first.DeviceId, GetBoundCameraId(host.Native<ICamera>("camera")!));
 			await AssertCameraIsClosedAsync(other.DeviceId);
 
-			Assert.Same(stream, await host.View.StopVideoRecording().WaitAsync(CameraTimeout));
+			Assert.Same(stream, await host.View.StopVideoRecording().WaitAsync(cameraTimeout));
 
 			Assert.True(ReadVideoInfo(stream.ToArray()).HasVideo, "Android does not find a video track in the recording.");
 			await WaitForNativeCameraStateAsync(other.DeviceId, "OPEN");
@@ -444,7 +444,7 @@ public class CameraViewHandlerAndroidTests : CameraAndroidTestBase
 			var sameCamera = withAnotherInstanceOfTheCamera ? cameras.Single(camera => camera.DeviceId == first.DeviceId) : first;
 			Assert.Equal(withAnotherInstanceOfTheCamera, !ReferenceEquals(first, sameCamera));
 			await WaitUntilTheHandlerConnectedTheCameraAsync(host.Handler);
-			await host.View.StartVideoRecording(stream).WaitAsync(CameraTimeout);
+			await host.View.StartVideoRecording(stream).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = host.Native<VideoRecordingState>("videoRecordingState")!;
 
@@ -457,7 +457,7 @@ public class CameraViewHandlerAndroidTests : CameraAndroidTestBase
 			Assert.False(recordingState.Finalized.IsCompleted, "CameraX finalized the recording after SelectedCamera came back to the camera of the recording.");
 			Assert.Equal(first.DeviceId, GetBoundCameraId(host.Native<ICamera>("camera")!));
 
-			Assert.Same(stream, await host.View.StopVideoRecording().WaitAsync(CameraTimeout));
+			Assert.Same(stream, await host.View.StopVideoRecording().WaitAsync(cameraTimeout));
 
 			// The camera of the recording is bound again for the photo session, so CameraX does not publish its OPEN state again.
 			Assert.True(ReadVideoInfo(stream.ToArray()).HasVideo, "Android does not find a video track in the recording.");

@@ -30,7 +30,7 @@ public class KeyframeAnimationExtensionsTests : BaseAnimationTest
 
 		await tadaRun.WaitAsync(waitTimeout, token);
 		swingRun.IsCompleted.Should().BeFalse("Tada ends when Swing supersedes it, not at its own 2000 ms end");
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeTrue();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeTrue();
 		await swingRun.WaitAsync(waitTimeout, token);
 
 		AssertValuesEqual(view, startingValues);
@@ -50,7 +50,7 @@ public class KeyframeAnimationExtensionsTests : BaseAnimationTest
 
 		await supersededRun.WaitAsync(waitTimeout, token);
 		supersededRunTokenSource.Cancel();
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeTrue("the superseded run's token must not abort the new run");
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeTrue("the superseded run's token must not abort the new run");
 		await newRun.WaitAsync(waitTimeout, token);
 
 		AssertValuesEqual(view, startingValues);
@@ -69,7 +69,7 @@ public class KeyframeAnimationExtensionsTests : BaseAnimationTest
 		var newRun = new TadaAnimation { Length = functionalTestLength }.Animate(view, token);
 		supersededRunTokenSource.Cancel();
 
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeTrue("the superseded run's token must not abort the new run");
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeTrue("the superseded run's token must not abort the new run");
 		await Record.ExceptionAsync(() => supersededRun.WaitAsync(waitTimeout, token));
 		await newRun.WaitAsync(waitTimeout, token);
 		newRun.IsCompletedSuccessfully.Should().BeTrue();
@@ -94,7 +94,7 @@ public class KeyframeAnimationExtensionsTests : BaseAnimationTest
 
 		behavior.AnimateCommand.Execute(token);
 
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
 		view.Rotation.Should().BeApproximately(originalRotation, precision);
 		await tadaRun.WaitAsync(waitTimeout, token);
 		await scaleAnimation.WaitForEndedAnimationsAsync(1, token);
@@ -294,7 +294,7 @@ public class KeyframeAnimationExtensionsTests : BaseAnimationTest
 		hasRestoreThrown().Should().BeTrue();
 		view.Rotation.Should().BeApproximately(appsMidRunRotation, precision, "the properties after the throwing one get their end value too: the value the app wrote during the run");
 		view.Scale.Should().BeApproximately(appsMidRunScale, precision, "MAUI leaves the property whose handler threw at the value of that write");
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
 	}, TestContext.Current.CancellationToken);
 
 	[Fact(Timeout = (int)TestDuration.Long)]
@@ -376,7 +376,7 @@ public class KeyframeAnimationExtensionsTests : BaseAnimationTest
 		var hasThrown = false;
 		view.PropertyChanged += (_, e) =>
 		{
-			var isKeyframeAnimationRunning = view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle);
+			var isKeyframeAnimationRunning = view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle);
 
 			if (isKeyframeAnimationRunning && !hasWrittenMidRun && e.PropertyName == nameof(VisualElement.Rotation) && view.Rotation != originalRotation)
 			{

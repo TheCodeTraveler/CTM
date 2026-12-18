@@ -32,7 +32,7 @@ public class AnimationFrameExceptionTests : BaseAnimationTest
 		traceRecorder.ExceptionsThatReachedTheTicker.Should().BeEmpty("an exception thrown inside a frame must fault the run's Task, where AnimationBehavior applies ShouldSuppressExceptionsInAnimations");
 		runException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be(exceptionMessage);
 		view.Rotation.Should().BeApproximately(originalRotation, precision, "the properties whose handlers did not throw return to their original values");
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
 	}, TestContext.Current.CancellationToken);
 
 	// The mock ticker's 16 ms frame at 208 ms falls 99.5 % into this run, within 0.001 of the original scale but before the last keyframe's end, as a device frame can
@@ -75,7 +75,7 @@ public class AnimationFrameExceptionTests : BaseAnimationTest
 		runException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be(exceptionMessage);
 		view.Scale.Should().Be(scaleOfTheThrowingFrame, "MAUI leaves the property whose handler threw unable to change");
 		view.Rotation.Should().Be(originalRotation, "the properties whose handlers did not throw return to their original values");
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
 	}, TestContext.Current.CancellationToken);
 
 	[Theory(Timeout = (int)TestDuration.Long)]
@@ -248,7 +248,7 @@ public class AnimationFrameExceptionTests : BaseAnimationTest
 		runException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be(exceptionMessage);
 		((double)view.GetValue(throwingProperty)).Should().Be(valueOfTheThrowingFrame, "MAUI leaves the property whose handler threw unable to change");
 		otherAnimatedProperties.Select(property => (double)view.GetValue(property)).Should().Equal(originalValuesOfTheOtherProperties, (actual, expected) => Math.Abs(actual - expected) < precision, "the properties whose handlers did not throw return to their original values");
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
 	}, TestContext.Current.CancellationToken);
 
 	// With the system's animations off, MAUI plays the last frame and the finished callback inside Commit
@@ -267,7 +267,7 @@ public class AnimationFrameExceptionTests : BaseAnimationTest
 		hasThrown().Should().BeTrue();
 		traceRecorder.ExceptionsThatReachedTheTicker.Should().BeEmpty();
 		runException.Should().BeOfType<InvalidOperationException>().Which.Message.Should().Be(exceptionMessage);
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse("a run that ended must not leave its animation registered under the shared handle");
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse("a run that ended must not leave its animation registered under the shared handle");
 	}, TestContext.Current.CancellationToken);
 
 	[Fact(Timeout = (int)TestDuration.Long)]

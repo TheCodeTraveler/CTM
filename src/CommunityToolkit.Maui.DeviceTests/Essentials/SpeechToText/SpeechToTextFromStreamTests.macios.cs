@@ -603,7 +603,7 @@ public sealed class SpeechToTextFromStreamTests
 	// On a Mac Catalyst app without the App Sandbox the cache folder is the user's shared ~/Library/Caches, where system daemons write during a test, so only the toolkit's files are compared
 	static string[] ListTemporaryFiles() =>
 		[.. Directory.GetFiles(FileSystem.CacheDirectory)
-			.Where(static path => Path.GetFileName(path).StartsWith(AudioTemporaryFile.FileNamePrefix, StringComparison.Ordinal))
+			.Where(static path => Path.GetFileName(path).StartsWith(AudioTemporaryFile.fileNamePrefix, StringComparison.Ordinal))
 			.Order(StringComparer.Ordinal)];
 
 	// A fresh simulator's assistantd blocks its queue for about a minute after its first dictation request, and a request in that window fails with kAFAssistantErrorDomain 1; a real device never retries

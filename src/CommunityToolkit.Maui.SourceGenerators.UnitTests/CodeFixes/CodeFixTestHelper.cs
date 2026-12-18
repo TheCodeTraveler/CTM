@@ -72,7 +72,7 @@ static class CodeFixTestHelper
 	static void AssertNoNullableWarnings(GeneratedCodeResult result)
 	{
 		var nullableWarnings = result.AllDiagnostics
-			.Where(static diagnostic => BindablePropertyCodeFixTest<CallbackCodeFixProvider>.NullableWarningsAsErrors.ContainsKey(diagnostic.Id))
+			.Where(static diagnostic => BindablePropertyCodeFixTest<CallbackCodeFixProvider>.nullableWarningsAsErrors.ContainsKey(diagnostic.Id))
 			.Select(static diagnostic => diagnostic.Text)
 			.ToList();
 		Assert.Empty(nullableWarnings);

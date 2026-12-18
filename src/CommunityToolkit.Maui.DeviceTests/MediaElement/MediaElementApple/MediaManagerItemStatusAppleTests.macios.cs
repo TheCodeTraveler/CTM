@@ -64,7 +64,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			Assert.Equal(1, events.Opened);
 
 			// The item can report ReadyToPlay again, for example after it has buffered.
@@ -84,10 +84,10 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			Assert.NotNull(durationAtMediaOpened);
-			Assert.Equal(VideoDuration.TotalSeconds, durationAtMediaOpened.Value.TotalSeconds, precision: 1);
+			Assert.Equal(videoDuration.TotalSeconds, durationAtMediaOpened.Value.TotalSeconds, precision: 1);
 		});
 	}
 
@@ -343,7 +343,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 			var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			mediaElement.MediaOpened += OnMediaOpened;
 
-			mediaElement.Source = ResourceSource(AudioResource);
+			mediaElement.Source = ResourceSource(audioResource);
 			await manager.TakeSourceUpdates();
 			await WaitAsync(opened.Task, "MediaOpened was not raised.");
 			await DrainMainQueueAsync();
@@ -597,7 +597,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			mediaElement.Source = ResourceSource(VideoResource);
+			mediaElement.Source = ResourceSource(videoResource);
 			await handler.Manager!.TakeSourceUpdates();
 
 			await WaitUntilAsync(() => Logs.Entries.Any(entry => entry.Level is LogLevel.Error), "The exception was not logged.");
@@ -624,9 +624,9 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 			var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
 
 			// One main-thread turn: the audio item's observer queues its handler, then the video replaces the item and cancels it.
-			mediaElement.Source = ResourceSource(AudioResource);
+			mediaElement.Source = ResourceSource(audioResource);
 			var audioToken = manager.NativeItemCancellationTokenSource!.Token;
-			mediaElement.Source = ResourceSource(VideoResource);
+			mediaElement.Source = ResourceSource(videoResource);
 			await manager.TakeSourceUpdates();
 			await WaitAsync(opened, "MediaOpened was not raised.");
 
@@ -650,7 +650,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			mediaElement.Source = ResourceSource(AudioResource);
+			mediaElement.Source = ResourceSource(audioResource);
 			await manager.TakeSourceUpdates();
 			var fake = new AppleFakeAVPlayer();
 			await WithFakePlayerAsync(manager, fake, async () =>
@@ -661,7 +661,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 				// A handler of an event that the replacement raises sets another source.
 				fake.AfterNextReplace = () =>
 				{
-					mediaElement.Source = ResourceSource(VideoResource);
+					mediaElement.Source = ResourceSource(videoResource);
 					videoObserver = manager.NativeCurrentItemErrorObserver;
 					videoItem = manager.NativePlayerItem;
 				};
@@ -702,7 +702,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 				// What disconnecting the handler (Dispose) does to the player, from a handler of an event that the replacement raises.
 				fake.AfterNextReplace = () => manager.NativePlayer = null;
 
-				mediaElement.Source = ResourceSource(VideoResource);
+				mediaElement.Source = ResourceSource(videoResource);
 				await manager.TakeSourceUpdates();
 
 				Assert.Single(fake.ReplacedItems);
@@ -721,7 +721,7 @@ public class MediaManagerItemStatusAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var token = manager.NativeItemCancellationTokenSource!.Token;
 			Assert.False(token.IsCancellationRequested);
 

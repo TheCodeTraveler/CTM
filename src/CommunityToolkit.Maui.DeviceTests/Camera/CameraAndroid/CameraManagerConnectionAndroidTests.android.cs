@@ -63,7 +63,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 
 			var previewView = session.PreviewView!;
@@ -165,7 +165,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			var selected = session.View.SelectedCamera;
 			Assert.NotNull(selected);
@@ -195,7 +195,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			Assert.Null(session.View.SelectedCamera);
 			Assert.Null(session.Provider.AvailableCameras);
 
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			Assert.NotNull(session.Provider.AvailableCameras);
 			Assert.Equal(session.Provider.AvailableCameras[0].DeviceId, session.View.SelectedCamera?.DeviceId);
@@ -217,7 +217,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var second = session.Provider.AvailableCameras![1];
 			session.View.SelectedCamera = second;
 
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			Assert.Same(second, session.View.SelectedCamera);
 			await WaitForNativeCameraStateAsync(second.DeviceId, "OPEN");
@@ -241,7 +241,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			Assert.Equal(providerKnowsTheCameras ? 0 : 1, provider.RefreshCount);
 			Assert.Equal(cameras[0].DeviceId, session.View.SelectedCamera?.DeviceId);
@@ -276,7 +276,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 		var session = await CreateSessionAsync(createPlatformView: false);
 
 		await session.Manager.UpdateCaptureResolution(Size.Zero, CancellationToken.None);
-		await session.Manager.ConnectCamera(CancellationToken.None).WaitAsync(CameraTimeout);
+		await session.Manager.ConnectCamera(CancellationToken.None).WaitAsync(cameraTimeout);
 		await SettleUiThreadAsync();
 
 		Assert.Equal(0, session.LoadedCount);
@@ -291,12 +291,12 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			var firstPreview = session.Native<Preview>("cameraPreview");
 			var firstImageCapture = session.Native<ImageCapture>("imageCapture");
 			var firstVideoCapture = session.Native<AndroidX.Camera.Video.VideoCapture>("videoCapture");
 
-			await session.Manager.ConnectCamera(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.ConnectCamera(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			var preview = session.Native<Preview>("cameraPreview")!;
 			var imageCapture = session.Native<ImageCapture>("imageCapture")!;
@@ -345,7 +345,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var connect = session.Manager.ConnectCamera(cancellation.Token);
 			cancellation.Cancel();
 
-			await connect.WaitAsync(CameraTimeout);
+			await connect.WaitAsync(cameraTimeout);
 			Assert.Empty(errors.Errors);
 
 			// The listener still runs, with the cancelled token, and must not let anything escape: an escape fails the test when it ends
@@ -368,7 +368,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 			var connect = session.Manager.ConnectCamera(cancellation.Token);
 			cancellation.Cancel();
-			await connect.WaitAsync(CameraTimeout);
+			await connect.WaitAsync(cameraTimeout);
 			await SettleUiThreadAsync();
 
 			Assert.Empty(UnhandledAsyncVoidExceptions);
@@ -464,7 +464,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			connect = session.Manager.ConnectCamera(CancellationToken.None);
 			session.Manager.Dispose();
 		});
-		await connect!.WaitAsync(CameraTimeout);
+		await connect!.WaitAsync(cameraTimeout);
 		await SettleUiThreadAsync();
 
 		Assert.Empty(errors.Errors);
@@ -496,7 +496,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			var preview = session.Native<Preview>("cameraPreview")!;
 			var imageCapture = session.Native<ImageCapture>("imageCapture")!;
@@ -530,7 +530,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			// ProcessCameraProvider.unbindAll insists on the main thread.
 			var exception = await Assert.ThrowsAsync<Java.Lang.IllegalStateException>(() => Task.Run(session.Manager.StopCameraPreview));
@@ -546,12 +546,12 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(session.View.SelectedCamera!.DeviceId);
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Equal(2, session.LoadedCount);
 			Assert.True(await IsNativelyBoundAsync(session.Native<Preview>("cameraPreview")!));
@@ -583,12 +583,12 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			await AssertEveryCameraIsClosedAsync();
 
 			// Selecting a camera only restarts a running preview, so it does not open the stopped one.
-			await session.Manager.UpdateCurrentCamera(session.View.SelectedCamera, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCurrentCamera(session.View.SelectedCamera, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 			await SettleUiThreadAsync();
 			Assert.Equal(loadedBefore, session.LoadedCount);
 			await AssertEveryCameraIsClosedAsync();
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 			Assert.Equal(loadedBefore + 1, session.LoadedCount);
 			await WaitUntilCameraIsStreamingAsync(session);
 		});
@@ -607,7 +607,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			Assert.False(provider.IsBound(session.ImageCapture));
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -624,7 +624,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			var provider = await GetNativeCameraProviderAsync();
 			var preview = session.Native<Preview>("cameraPreview")!;
@@ -661,7 +661,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var start = session.Manager.StartCameraPreview(CancellationToken.None);
 
 			Assert.True(start.IsCompletedSuccessfully, "StartCameraPreview bound the camera again although its use cases were bound.");
-			var failure = await probeOutcome.WaitAsync(CameraTimeout)
+			var failure = await probeOutcome.WaitAsync(cameraTimeout)
 				?? throw new Xunit.Sdk.XunitException("The test's focus and metering action completed: StartCameraPreview started no action of its own.");
 			Assert.Equal("Cancelled by another startFocusAndMetering()", failure.Message);
 		});
@@ -688,7 +688,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var start = session.Manager.StartCameraPreview(CancellationToken.None);
 
 			Assert.True(await uiThreadStaysFree, "The UI thread did not answer a ping within 2 s: StartCameraPreview blocked it while the camera thread was stuck.");
-			await start.WaitAsync(CameraTimeout);
+			await start.WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 		});
 	}
@@ -734,7 +734,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			await MakeCameraXFailToInitializeAsync();
 
 			var exception = await Assert.ThrowsAsync<Java.Util.Concurrent.ExecutionException>(
-				() => session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout));
+				() => session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout));
 
 			var initializationException = Assert.IsType<InitializationException>(exception.Cause);
 			Assert.IsType<CameraUnavailableException>(initializationException.Cause);
@@ -854,14 +854,14 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			var loadedBefore = session.LoadedCount;
 			var original = GetPrivateField<object>(session.Manager, missingUseCase);
 			SetPrivateField(session.Manager, missingUseCase, null);
 
 			try
 			{
-				await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+				await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 				Assert.Equal(loadedBefore, session.LoadedCount);
 			}
@@ -881,11 +881,11 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			session.View.SelectedCamera = null;
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Equal(session.Provider.AvailableCameras![0].DeviceId, session.View.SelectedCamera?.DeviceId);
 		});
@@ -902,7 +902,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			provider.AvailableCameras = providerHasNoList ? null : [];
 			session.View.SelectedCamera = null;
@@ -921,7 +921,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			session.Manager.StopCameraPreview();
 			session.View.SelectedCamera = new CameraInfo("Selector-less camera", "no-selector", CameraPosition.Rear, false, 1, 1, [], null!);
 
@@ -943,7 +943,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var loadedBefore = session.LoadedCount;
 			using var errors = new CameraErrorRecorder(session.View);
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.IsType<Java.Lang.IllegalArgumentException>(Assert.Single(errors.Errors), exactMatch: false);
 			Assert.Equal(loadedBefore, session.LoadedCount);
@@ -961,14 +961,14 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			session.Manager.StopCameraPreview();
 			session.View.SelectedCamera = CreateCameraThatCanNotBeBound();
 			using var errors = new CameraErrorRecorder(session.View);
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 			Assert.Single(errors.Errors);
 			// CameraX publishes OPEN again only for a camera that went through CLOSED (see WaitUntilCameraIsStreamingAsync)
 			await WaitForNativeCameraStateAsync(valid.DeviceId, "CLOSED");
 			var loadedBefore = session.LoadedCount;
 
 			session.View.SelectedCamera = valid;
-			await session.Manager.UpdateCurrentCamera(valid, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCurrentCamera(valid, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.Equal(loadedBefore + 1, session.LoadedCount);
 			await WaitForNativeCameraStateAsync(valid.DeviceId, "OPEN");
@@ -986,13 +986,13 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 		var cameras = await GetRealCamerasAsync();
 		var provider = new StubCameraProvider { AvailableCameras = cameras };
 		var context = new ConfigurableContext(AppContext);
-		context.DeniedPermissions.Add(CameraPermission);
+		context.DeniedPermissions.Add(cameraPermission);
 
 		await RunWithSessionAsync(async session =>
 		{
 			using var errors = new CameraErrorRecorder(session.View);
 
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			var exception = Assert.IsType<CameraException>(Assert.Single(errors.Errors));
 			Assert.Equal("Camera permission is not granted. Please enable it in the app settings.", exception.Message);
@@ -1002,13 +1002,13 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			await AssertEveryCameraIsClosedAsync();
 
 			session.View.SelectedCamera = cameras[^1];
-			await session.Manager.UpdateCurrentCamera(cameras[^1], CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCurrentCamera(cameras[^1], CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 			await SettleUiThreadAsync();
 			Assert.Equal(0, session.LoadedCount);
 			await AssertEveryCameraIsClosedAsync();
 
 			context.DeniedPermissions.Clear();
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Single(errors.Errors);
 			Assert.Equal(1, session.LoadedCount);
@@ -1025,7 +1025,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			var provider = await GetNativeCameraProviderAsync();
 			var preview = session.Native<Preview>("cameraPreview")!;
@@ -1061,7 +1061,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(session.View.SelectedCamera!.DeviceId);
@@ -1084,13 +1084,13 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			var first = session.View.SelectedCamera!;
 			var other = session.Provider.AvailableCameras!.First(camera => camera.DeviceId != first.DeviceId);
 			session.View.SelectedCamera = other;
 
-			await session.Manager.UpdateCurrentCamera(other, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCurrentCamera(other, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.Equal(2, session.LoadedCount);
 			await WaitForNativeCameraStateAsync(other.DeviceId, "OPEN");
@@ -1111,7 +1111,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var loadedBefore = session.LoadedCount;
 
 			// BindToLifecycle finds no camera for the selector (the manager has already unbound the running camera then).
-			await Assert.ThrowsAnyAsync<Java.Lang.IllegalArgumentException>(() => session.Manager.UpdateCurrentCamera(unbindable, CancellationToken.None).AsTask().WaitAsync(CameraTimeout));
+			await Assert.ThrowsAnyAsync<Java.Lang.IllegalArgumentException>(() => session.Manager.UpdateCurrentCamera(unbindable, CancellationToken.None).AsTask().WaitAsync(cameraTimeout));
 
 			Assert.Equal(loadedBefore, session.LoadedCount);
 		});
@@ -1129,14 +1129,14 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			var valid = session.View.SelectedCamera!;
 			var unbindable = CreateCameraThatCanNotBeBound();
 			session.View.SelectedCamera = unbindable;
-			await Assert.ThrowsAnyAsync<Java.Lang.IllegalArgumentException>(() => session.Manager.UpdateCurrentCamera(unbindable, CancellationToken.None).AsTask().WaitAsync(CameraTimeout));
+			await Assert.ThrowsAnyAsync<Java.Lang.IllegalArgumentException>(() => session.Manager.UpdateCurrentCamera(unbindable, CancellationToken.None).AsTask().WaitAsync(cameraTimeout));
 			var loadedBefore = session.LoadedCount;
 
 			// The failed bind leaves the valid camera OPENED internally; CameraX publishes OPEN again only for a camera that went through CLOSED.
 			await WaitForNativeCameraStateAsync(valid.DeviceId, "CLOSED");
 
 			session.View.SelectedCamera = valid;
-			await session.Manager.UpdateCurrentCamera(valid, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCurrentCamera(valid, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.Equal(loadedBefore + 1, session.LoadedCount);
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
@@ -1181,7 +1181,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 			Assert.False(rebind.IsCompleted, "SetExtensionMode completed without waiting for CameraX.");
 			session.Manager.Dispose();
 
-			var exception = await Record.ExceptionAsync(() => rebind.WaitAsync(CameraTimeout));
+			var exception = await Record.ExceptionAsync(() => rebind.WaitAsync(cameraTimeout));
 			Assert.True(exception is null or ObjectDisposedException or OperationCanceledException, $"The rebind failed with {exception}");
 			await SettleUiThreadAsync();
 
@@ -1226,7 +1226,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			var cameraId = session.View.SelectedCamera!.DeviceId;
 			var streamState = session.PreviewView!.PreviewStreamState!;
@@ -1290,7 +1290,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 
 			var recorder = session.Native<AndroidX.Camera.Video.Recorder>("videoRecorder")!;
 			Assert.Null(recorder.Executor);
@@ -1323,11 +1323,11 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await HostAsync(async () =>
 		{
-			await first.ConnectAsync().WaitAsync(CameraTimeout);
+			await first.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitForStreamingAsync(first);
 
 			// A second CameraView on the same camera binds to the same LifecycleOwner, so both managers share the camera objects.
-			await second.ConnectAsync().WaitAsync(CameraTimeout);
+			await second.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitForStreamingAsync(second);
 			second.Manager.Dispose();
 
@@ -1350,15 +1350,15 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await HostAsync(async () =>
 		{
-			await first.ConnectAsync().WaitAsync(CameraTimeout);
+			await first.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitForStreamingAsync(first);
 
 			// A second CameraView, for example on the next page, takes the camera over, so the first one has to start its preview again.
-			await second.ConnectAsync().WaitAsync(CameraTimeout);
+			await second.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitForStreamingAsync(second);
 			second.Manager.Dispose();
 
-			await first.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await first.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 			Assert.True(await IsNativelyBoundAsync(first.ImageCapture));
 			Assert.True(await IsNativelyBoundAsync(first.CameraPreview));
 			await WaitForStreamingAsync(first);
@@ -1389,7 +1389,7 @@ public class CameraManagerConnectionAndroidTests : CameraAndroidTestBase
 
 		await HostAsync(async () =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			view = new WeakReference(session.View);
 			manager = new WeakReference(session.Manager);

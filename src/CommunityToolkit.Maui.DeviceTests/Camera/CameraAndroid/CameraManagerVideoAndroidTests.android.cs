@@ -18,7 +18,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 {
 	static async Task<byte[]> StopAndReadAsync(ManagerSession session, Stream expected)
 	{
-		var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+		var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 		Assert.Same(expected, stopped);
 		return expected is MemoryStream memory ? memory.ToArray() : throw new InvalidOperationException("Expected a MemoryStream.");
 	}
@@ -128,7 +128,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 
 			var path = await WaitForRecordedVideoAsync(before);
 			Assert.EndsWith(".mp4", path);
@@ -158,13 +158,13 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
 
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The second StartVideoRecording started no recording of its own (no new recording file received data).");
 
-			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Same(second, stopped);
 			AssertIsAPlayableVideo(second.ToArray());
@@ -184,15 +184,15 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
 
 			var stop = session.Manager.StopVideoRecording(CancellationToken.None);
 			var start = session.Manager.StartVideoRecording(second, CancellationToken.None);
 
-			Assert.Same(first, await stop.WaitAsync(CameraTimeout));
+			Assert.Same(first, await stop.WaitAsync(cameraTimeout));
 			AssertIsAPlayableVideo(first.ToArray());
-			await start.WaitAsync(CameraTimeout);
+			await start.WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The StartVideoRecording right after the StopVideoRecording recorded nothing (no new recording file received data).");
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, second));
 		}, includeRecordAudio: true);
@@ -215,16 +215,16 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			listener.OnOrientationChanged(90);
 			var expectedRotation = session.Native<AndroidX.Camera.Video.VideoCapture>("videoCapture")!.TargetRotation;
 
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
-			await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The second StartVideoRecording started no recording of its own (no new recording file received data).");
 
 			Assert.Equal(expectedRotation, session.Native<AndroidX.Camera.Video.VideoCapture>("videoCapture")!.TargetRotation);
 			Assert.Equal(expectedRotation, session.ImageCapture.TargetRotation);
-			await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 		}, includeRecordAudio: true);
 	}
 
@@ -243,7 +243,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			var expectedPreviewRotation = preview.TargetRotation;
 			var expectedCaptureRotation = imageCapture.TargetRotation;
 
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.NotSame(preview, session.CameraPreview);
 			Assert.NotSame(imageCapture, session.ImageCapture);
@@ -266,14 +266,14 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 			await UnbindAllNativeAsync();
 			await AssertionExtensions.AssertEventually(() => recordingState.Finalized.IsCompletedSuccessfully, 10000, 50, "CameraX did not finalize the recording whose VideoCapture was unbound.");
 			Assert.NotNull(GetPrivateField<CameraConsumer>(session.Manager, "videoRecordingConsumer")?.FailureReason);
 
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The StartVideoRecording after the failed recording recorded nothing (no new recording file received data).");
 
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, second));
@@ -301,7 +301,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 			try
 			{
-				await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+				await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 
 				Assert.Empty(ListRecordingFiles().Except(before));
 				Assert.Equal(0, stream.Length);
@@ -348,7 +348,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			var first = session.Provider.AvailableCameras![0];
 			session.View.SelectedCamera = null;
 
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Equal(first.DeviceId, session.View.SelectedCamera?.DeviceId);
 			await WaitForRecordedVideoAsync(before);
@@ -400,7 +400,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 
 			await Assert.ThrowsAnyAsync<Java.IO.IOException>(() => session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None));
@@ -425,12 +425,12 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			// See StartVideoRecordingWithoutTheRecordAudioPermissionThrowsSecurityException.
 			context.IsItsOwnApplicationContext = true;
-			context.DeniedPermissions.Add(RecordAudioPermission);
+			context.DeniedPermissions.Add(recordAudioPermission);
 		}
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			if (failure is "cacheDirectory")
 			{
@@ -444,7 +444,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			context.CacheDirectoryOverride = null;
 			context.DeniedPermissions.Clear();
 			var stream = new MemoryStream();
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before, "The StartVideoRecording after the failed one recorded nothing (no recording file received data).");
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, stream));
 		}, mauiContext: new TestMauiContext(MauiContext, context));
@@ -463,15 +463,15 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			context.CacheDirectoryOverride = new Java.IO.File("/no-such-directory");
 			try
 			{
-				await Assert.ThrowsAnyAsync<Java.IO.IOException>(() => session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout));
+				await Assert.ThrowsAnyAsync<Java.IO.IOException>(() => session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout));
 			}
 			finally
 			{
@@ -498,12 +498,12 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		SetupBuilder();
 		EnsureCameraPermissions();
 		var context = new ConfigurableContext(AppContext) { IsItsOwnApplicationContext = true };
-		context.DeniedPermissions.Add(RecordAudioPermission);
+		context.DeniedPermissions.Add(recordAudioPermission);
 		var stream = new MemoryStream();
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 
 			var exception = await Assert.ThrowsAnyAsync<Java.Lang.SecurityException>(() => session.Manager.StartVideoRecording(stream, CancellationToken.None));
@@ -578,7 +578,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			// CameraX's answer is posted to the UI thread, so the cancellation (same message) comes first.
 			cancellation.Cancel();
 
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(CameraTimeout));
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => start.WaitAsync(cameraTimeout));
 			await SettleUiThreadAsync();
 
 			Assert.Equal("Photo", GetPrivateField<object>(session.Manager, "currentSessionMode")?.ToString());
@@ -637,7 +637,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			var video = await StopAndReadAsync(session, stream);
@@ -664,12 +664,12 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var firstVideo = await StopAndReadAsync(session, first);
 			await WaitUntilCameraIsStreamingAsync(session);
 
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var secondVideo = await StopAndReadAsync(session, second);
 
@@ -686,7 +686,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Same(Stream.Null, stopped);
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -709,14 +709,14 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			await RunWithStreamingSessionAsync(async session =>
 			{
-				await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+				await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 				path = await WaitForRecordedVideoAsync(before);
 				var original = GetPrivateField<object>(session.Manager, missingField);
 				SetPrivateField(session.Manager, missingField, null);
 
 				try
 				{
-					var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+					var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 
 					Assert.Same(Stream.Null, stopped);
 				}
@@ -759,10 +759,10 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
-			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Same(stream, stopped);
 			AssertIsAPlayableVideo(inner.ToArray());
@@ -781,7 +781,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			await Assert.ThrowsAsync<NotSupportedException>(() => session.Manager.StopVideoRecording(CancellationToken.None));
@@ -797,13 +797,13 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(new MemoryStream([], writable: false), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream([], writable: false), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			await Assert.ThrowsAsync<NotSupportedException>(() => session.Manager.StopVideoRecording(CancellationToken.None));
 
 			var stream = new MemoryStream();
 			var beforeTheNextRecording = ListRecordingFiles();
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(beforeTheNextRecording, "The StartVideoRecording after the failed StopVideoRecording recorded nothing (no new recording file received data).");
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, stream));
 		}, includeRecordAudio: true);
@@ -818,7 +818,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(new MemoryStream([], writable: false), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream([], writable: false), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			await Assert.ThrowsAsync<NotSupportedException>(() => session.Manager.StopVideoRecording(CancellationToken.None));
@@ -832,7 +832,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 			// UpdateCaptureResolution rebuilds the use cases of the photo session only, so a new ImageCapture shows that the manager is back in it.
 			var imageCapture = session.ImageCapture;
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.NotSame(imageCapture, session.ImageCapture);
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture), "The ImageCapture of the new capture resolution is not bound.");
@@ -851,7 +851,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 			await UnbindAllNativeAsync();
@@ -872,7 +872,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 			var next = new MemoryStream();
 			var beforeTheNextRecording = ListRecordingFiles();
-			await session.Manager.StartVideoRecording(next, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(next, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(beforeTheNextRecording, "The StartVideoRecording after the finalized recording recorded nothing (no new recording file received data).");
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, next));
 		}, includeRecordAudio: true);
@@ -890,9 +890,9 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			Assert.Contains($"VideoRecordEvent.Finalize error code {VideoRecordEvent.Finalize.ErrorNoValidData}", exception.Message);
 			Assert.Equal(0, stream.Length);
@@ -919,10 +919,10 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			var cameraId = session.View.SelectedCamera!.DeviceId;
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			session.Manager.StopCameraPreview();
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			const string prefix = "Video recording failed: CameraX finalized the recording with VideoRecordEvent.Finalize error code ";
 			Assert.StartsWith(prefix, exception.Message);
@@ -954,7 +954,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			SetPrivateField(session.Manager, "videoRecordingConsumer", CreateFinalizedConsumer(error));
 
@@ -983,11 +983,11 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			SetPrivateField(session.Manager, "videoRecordingConsumer", CreateFinalizedConsumer(error));
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			Assert.Equal($"Video recording failed: CameraX finalized the recording with VideoRecordEvent.Finalize error code {error}", exception.Message);
 			Assert.Equal(0, stream.Length);
@@ -1018,7 +1018,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			var path = await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 			SetPrivateField(session.Manager, "videoRecordingConsumer", CreateFinalizedConsumer(error));
@@ -1034,7 +1034,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			await AssertionExtensions.AssertEventually(() => recordingState.Finalized.IsCompletedSuccessfully, 10000, 50, "CameraX did not finalize the stopped recording.");
 			await File.WriteAllBytesAsync(path, new byte[fileLength]);
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout));
 
 			Assert.Equal($"Video recording failed: CameraX finalized the recording with VideoRecordEvent.Finalize error code {error}", exception.Message);
 			Assert.Equal(0, stream.Length);
@@ -1052,7 +1052,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			using var cancellation = new CancellationTokenSource();
 			await cancellation.CancelAsync();
@@ -1075,7 +1075,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 			using var cancellation = new CancellationTokenSource();
@@ -1100,7 +1100,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			using var cancellation = new CancellationTokenSource();
 			await cancellation.CancelAsync();
 
-			Assert.Same(Stream.Null, await session.Manager.StopVideoRecording(cancellation.Token).WaitAsync(CameraTimeout));
+			Assert.Same(Stream.Null, await session.Manager.StopVideoRecording(cancellation.Token).WaitAsync(cameraTimeout));
 		}, includeRecordAudio: true);
 	}
 
@@ -1117,7 +1117,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			var cameraId = session.View.SelectedCamera!.DeviceId;
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(cameraId);
@@ -1146,7 +1146,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			var cameraId = session.View.SelectedCamera!.DeviceId;
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(cameraId);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, stream));
@@ -1169,7 +1169,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			// The page closes right after the user tapped stop: both happen in this one UI-thread message, so the stop is still
@@ -1179,7 +1179,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 			// Dispose released the recording and its stream: the stop completes without a video, and without an exception, which would
 			// escape from the async void StopVideoRecordingCommand (see CameraViewAndroidTests).
-			Assert.Same(Stream.Null, await stop.WaitAsync(CameraTimeout));
+			Assert.Same(Stream.Null, await stop.WaitAsync(cameraTimeout));
 		}, includeRecordAudio: true);
 	}
 
@@ -1193,7 +1193,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			session.Manager.Dispose();
@@ -1216,7 +1216,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			var path = await WaitForRecordedVideoAsync(before);
 			File.Delete(path);
 
@@ -1237,7 +1237,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			await StopAndReadAsync(session, stream);
 
@@ -1258,14 +1258,14 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var preview = session.CameraPreview;
 			var imageCapture = session.ImageCapture;
 			var videoCapture = session.VideoCapture;
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.Same(preview, session.CameraPreview);
 			Assert.Same(imageCapture, session.ImageCapture);
@@ -1286,7 +1286,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			// The use cases are unbound first, so that the assertions can fail. What happens to the running recording is asserted by
@@ -1294,7 +1294,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			await UnbindAllNativeAsync();
 			Assert.False(await IsNativelyBoundAsync(session.VideoCapture));
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.VideoCapture));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -1313,7 +1313,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var preview = session.CameraPreview;
 			var videoCapture = session.VideoCapture;
@@ -1323,7 +1323,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			{
 				await UnbindAllNativeAsync();
 
-				await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
+				await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
 
 				Assert.False(await IsNativelyBoundAsync(preview));
 				Assert.False(await IsNativelyBoundAsync(videoCapture));
@@ -1345,7 +1345,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var sinceTheRecordingHadData = Stopwatch.StartNew();
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
@@ -1359,7 +1359,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 				Assert.True(whileRecording.IsCompletedSuccessfully, $"SetExtensionMode waited for CameraX during a recording (status {whileRecording.Status}).");
 			}
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.VideoCapture));
 			await AssertTheRecordingKeepsRunningAsync(recordingState, "SetExtensionMode bound the camera again");
@@ -1388,8 +1388,8 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			Assert.False(start.IsCompleted, "StartVideoRecording completed before it waited for CameraX.");
 			var extension = session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None);
 
-			await start.WaitAsync(CameraTimeout);
-			await extension.WaitAsync(CameraTimeout);
+			await start.WaitAsync(cameraTimeout);
+			await extension.WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 
@@ -1417,8 +1417,8 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			Assert.False(start.IsCompleted, "StartVideoRecording completed before it waited for CameraX.");
 			var resolution = session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask();
 
-			await start.WaitAsync(CameraTimeout);
-			await resolution.WaitAsync(CameraTimeout);
+			await start.WaitAsync(cameraTimeout);
+			await resolution.WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 
@@ -1435,7 +1435,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 	static Task SelectCameraAsync(ManagerSession session, CameraInfo camera)
 	{
 		session.View.SelectedCamera = camera;
-		return session.Manager.UpdateCurrentCamera(camera, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+		return session.Manager.UpdateCurrentCamera(camera, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 	}
 
 	static CameraInfo GetOtherCamera(ManagerSession session) =>
@@ -1459,7 +1459,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera!;
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var sinceTheRecordingHadData = Stopwatch.StartNew();
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
@@ -1495,7 +1495,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera!;
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var sinceTheRecordingHadData = Stopwatch.StartNew();
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
@@ -1540,7 +1540,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera!;
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 			var loadedBefore = session.LoadedCount;
@@ -1572,7 +1572,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera!;
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			await SelectCameraAsync(session, other);
 			var loadedBefore = session.LoadedCount;
@@ -1607,7 +1607,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera!;
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			var loadedBefore = session.LoadedCount;
 			await SelectCameraAsync(session, other);
@@ -1615,7 +1615,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			var stop = session.Manager.StopVideoRecording(CancellationToken.None);
 			session.Manager.Dispose();
 
-			Assert.Same(Stream.Null, await stop.WaitAsync(CameraTimeout));
+			Assert.Same(Stream.Null, await stop.WaitAsync(cameraTimeout));
 			await SettleUiThreadAsync();
 			Assert.Equal(loadedBefore, session.LoadedCount);
 			Assert.Null(GetPrivateField<object>(session.Manager, "camera"));
@@ -1641,7 +1641,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera!;
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			await SelectCameraAsync(session, other);
 
@@ -1655,7 +1655,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			Assert.False(await IsNativelyBoundAsync(session.ImageCapture), "StopVideoRecording bound the photo session of a stopped preview.");
 			await AssertEveryCameraIsClosedAsync();
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 
 			Assert.Equal(other.DeviceId, GetBoundCameraId(session.Native<ICamera>("camera")!));
 			await WaitForNativeCameraStateAsync(other.DeviceId, "OPEN");
@@ -1678,13 +1678,13 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			var other = GetOtherCamera(session);
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState")!;
 			await SelectCameraAsync(session, other);
 			await AssertTheRecordingKeepsRunningAsync(recordingState, "the camera switch");
 
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The second StartVideoRecording started no recording of its own (no new recording file received data).");
 
 			Assert.Equal(other.DeviceId, GetBoundCameraId(session.Native<ICamera>("camera")!));
@@ -1705,15 +1705,15 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			// A stop that can not bind the photo session (no camera is selected) leaves the Preview and the VideoCapture bound.
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			session.View.SelectedCamera = null;
-			await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.VideoCapture));
 			var stream = new MemoryStream();
 
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture), "The ImageCapture of the recording is not bound.");
@@ -1736,7 +1736,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None).WaitAsync(cameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState");
 			Assert.NotNull(recordingState);
@@ -1747,7 +1747,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			// AssertTheRecordingKeepsRunningAsync pass, which also proves that the second start comes during a recording.
 			await AssertTheRecordingKeepsRunningAsync(recordingState, "the unbind of the ImageCapture");
 
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The second StartVideoRecording started no recording of its own (no new recording file received data).");
 
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture), "The ImageCapture of the recording is not bound.");
@@ -1766,7 +1766,7 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			session.View.SelectedCamera = null;
 
@@ -1792,11 +1792,11 @@ public partial class CameraManagerVideoAndroidTests : CameraAndroidTestBase
 			var captured = new TaskCompletionSource<Stream>(TaskCreationOptions.RunContinuationsAsynchronously);
 			EventHandler<MediaCapturedEventArgs> onCaptured = (_, e) => captured.TrySetResult(e.Media);
 			session.View.MediaCaptured += onCaptured;
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 
 			await session.Manager.TakePicture(CancellationToken.None);
-			var picture = await captured.Task.WaitAsync(CameraTimeout);
+			var picture = await captured.Task.WaitAsync(cameraTimeout);
 
 			Assert.True(IsJpeg(await ReadAllBytesAsync(picture)));
 			GC.KeepAlive(onCaptured);

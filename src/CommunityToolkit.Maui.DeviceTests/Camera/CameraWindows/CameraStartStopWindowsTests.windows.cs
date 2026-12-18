@@ -157,7 +157,7 @@ public partial class CameraStartStopWindowsTests : CameraHandlerTestBase
 			newer.Answer.SetResult(false);
 			await newerStart.WaitAsync(timeout);
 
-			Assert.Equal(CameraManagerWindowsTests.CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
+			Assert.Equal(CameraManagerWindowsTests.cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 			Assert.True(scope.Access.IsInitialized);
 			Assert.Null(scope.Access.MediaCapture);
 			Assert.True(await WindowsCameraEnvironment.IsClosedAsync(newer.MediaCapture));
@@ -191,7 +191,7 @@ public partial class CameraStartStopWindowsTests : CameraHandlerTestBase
 			newer.Answer.SetResult(false);
 			await newerStart.WaitAsync(timeout);
 
-			Assert.Equal(CameraManagerWindowsTests.CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
+			Assert.Equal(CameraManagerWindowsTests.cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 			Assert.Null(scope.Access.MediaCapture);
 		});
 	}
@@ -572,7 +572,7 @@ public partial class CameraStartStopWindowsTests : CameraHandlerTestBase
 			else
 			{
 				var exception = await Assert.ThrowsAsync<CameraException>(() => recording.WaitAsync(timeout));
-				Assert.Equal(CameraManagerWindowsTests.CameraThatCannotBeOpenedMessage, exception.Message);
+				Assert.Equal(CameraManagerWindowsTests.cameraThatCannotBeOpenedMessage, exception.Message);
 			}
 
 			Assert.False(scope.Access.IsInitialized);
@@ -815,8 +815,8 @@ public partial class CameraStartStopWindowsTests : CameraHandlerTestBase
 			var firstException = await Assert.ThrowsAsync<CameraException>(() => first.WaitAsync(timeout));
 			var secondException = await Assert.ThrowsAsync<CameraException>(() => second.WaitAsync(timeout));
 
-			Assert.Equal(CameraManagerWindowsTests.CameraThatCannotBeOpenedMessage, firstException.Message);
-			Assert.Equal(CameraManagerWindowsTests.CameraThatCannotBeOpenedMessage, secondException.Message);
+			Assert.Equal(CameraManagerWindowsTests.cameraThatCannotBeOpenedMessage, firstException.Message);
+			Assert.Equal(CameraManagerWindowsTests.cameraThatCannotBeOpenedMessage, secondException.Message);
 			Assert.Single(mediaFoundation.Initializations);
 			Assert.Empty(errors.Errors);
 		});

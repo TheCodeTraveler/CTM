@@ -78,7 +78,7 @@ public class AppsMauiAnimationDuringAKeyframeAnimationTests : BaseAnimationTest
 		{
 			valuesAtEachFrame.Add((double)view.GetValue(property));
 			otherValuesAtEachFrame.Add([.. otherKeyframeAnimationProperties.Select(otherProperty => (double)view.GetValue(otherProperty))]);
-			isTheKeyframeAnimationRunningAtEachFrame.Add(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle));
+			isTheKeyframeAnimationRunningAtEachFrame.Add(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle));
 			if (valuesAtEachFrame.Count == framesBeforeTheAppsAnimation)
 			{
 				appsStart = (double)view.GetValue(property);

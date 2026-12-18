@@ -20,7 +20,7 @@ namespace CommunityToolkit.Maui.Core;
 public abstract class FrameAnalysisCameraScenario : CameraScenario
 {
 	// AnalyzeFrame can wait for the main thread, which is the thread that waits here: the wait is bounded so that a detach can't deadlock
-	internal static readonly TimeSpan DetachWaitTimeout = TimeSpan.FromSeconds(1);
+	internal static readonly TimeSpan detachWaitTimeout = TimeSpan.FromSeconds(1);
 
 	readonly object analysisGate = new();
 
@@ -78,7 +78,7 @@ public abstract class FrameAnalysisCameraScenario : CameraScenario
 
 	internal override void DetachFromSession()
 	{
-		if (!TryCloseAnalysisGate(DetachWaitTimeout))
+		if (!TryCloseAnalysisGate(detachWaitTimeout))
 		{
 			Trace.TraceWarning($"{GetType().Name}.{nameof(AnalyzeFrame)} was still running when the camera session ended and OnDetached ran anyway.");
 		}

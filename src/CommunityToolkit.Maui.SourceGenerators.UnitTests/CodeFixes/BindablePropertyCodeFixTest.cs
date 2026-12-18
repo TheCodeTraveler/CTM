@@ -15,7 +15,7 @@ namespace CommunityToolkit.Maui.SourceGenerators.UnitTests.CodeFixes;
 sealed class BindablePropertyCodeFixTest<TCodeFix> : CSharpCodeFixTest<BindablePropertyDeclarationAnalyzer, TCodeFix, DefaultVerifier>
 	where TCodeFix : CodeFixProvider, new()
 {
-	internal static readonly ImmutableDictionary<string, ReportDiagnostic> NullableWarningsAsErrors = GetNullableWarningsAsErrors();
+	internal static readonly ImmutableDictionary<string, ReportDiagnostic> nullableWarningsAsErrors = GetNullableWarningsAsErrors();
 
 	readonly string cultureName;
 
@@ -35,7 +35,7 @@ sealed class BindablePropertyCodeFixTest<TCodeFix> : CSharpCodeFixTest<BindableP
 
 			return solution
 				.WithProjectCompilationOptions(projectId, compilationOptions
-					.WithSpecificDiagnosticOptions(compilationOptions.SpecificDiagnosticOptions.SetItems(NullableWarningsAsErrors))
+					.WithSpecificDiagnosticOptions(compilationOptions.SpecificDiagnosticOptions.SetItems(nullableWarningsAsErrors))
 					.WithNullableContextOptions(NullableContextOptions.Enable))
 				.WithProjectParseOptions(projectId, parseOptions.WithLanguageVersion(languageVersion));
 		});
