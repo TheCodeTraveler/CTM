@@ -34,12 +34,12 @@ public sealed partial class OfflineSpeechToTextImplementation : ISpeechToText
 
 #if !ANDROID && !IOS && !MACCATALYST
 	// The other platforms guard StartListenAsync with CurrentState alone
-	static bool IsListeningSessionActive => false;
+	bool IsListeningSessionActive => false;
 #endif
 
 #if !WINDOWS
 	// Only Windows can start a session while CurrentState is Stopped and IsListeningSessionActive is false
-	static bool HasUnfinishedListeningSession => false;
+	bool HasUnfinishedListeningSession => false;
 #endif
 
 	/// <inheritdoc/>

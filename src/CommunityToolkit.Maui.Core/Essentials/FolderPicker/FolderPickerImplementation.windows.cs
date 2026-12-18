@@ -8,7 +8,7 @@ namespace CommunityToolkit.Maui.Storage;
 /// <inheritdoc />
 public sealed partial class FolderPickerImplementation : IFolderPicker
 {
-	static async Task<Folder> InternalPickAsync(string initialPath, CancellationToken cancellationToken)
+	async Task<Folder> InternalPickAsync(string initialPath, CancellationToken cancellationToken)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 
@@ -41,7 +41,7 @@ public sealed partial class FolderPickerImplementation : IFolderPicker
 		return new Folder(folder.Path, new DirectoryInfo(folder.Path).Name);
 	}
 
-	static Task<Folder> InternalPickAsync(CancellationToken cancellationToken)
+	Task<Folder> InternalPickAsync(CancellationToken cancellationToken)
 	{
 		return InternalPickAsync(string.Empty, cancellationToken);
 	}

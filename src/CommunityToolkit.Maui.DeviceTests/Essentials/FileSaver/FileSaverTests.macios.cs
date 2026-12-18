@@ -637,7 +637,7 @@ public partial class FileSaverTests
 
 	static readonly TimeSpan viewServiceSettleTime = TimeSpan.FromSeconds(3);
 
-	static Task PrepareHostAsync() => Task.CompletedTask;
+	Task PrepareHostAsync() => Task.CompletedTask;
 
 	static async Task AssertNoPickerWasStartedAsync() =>
 		Assert.False(await FilesApplePicker.IsPickerPresentedAsync(), "A document picker is on screen.");

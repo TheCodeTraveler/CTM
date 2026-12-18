@@ -86,7 +86,7 @@ public partial class FolderPickerViewModel(IFolderPicker folderPicker) : BaseVie
 	}
 
 	[RelayCommand]
-	static async Task PickFolderInstance(CancellationToken cancellationToken)
+	async Task PickFolderInstance(CancellationToken cancellationToken)
 	{
 		if (!await ArePermissionsGranted())
 		{

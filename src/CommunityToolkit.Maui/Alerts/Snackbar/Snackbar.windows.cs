@@ -76,7 +76,7 @@ public partial class Snackbar
 	/// <summary>
 	/// Dismiss Snackbar
 	/// </summary>
-	static async Task DismissPlatform(CancellationToken token)
+	async Task DismissPlatform(CancellationToken token)
 	{
 		token.ThrowIfCancellationRequested();
 
