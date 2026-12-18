@@ -510,6 +510,23 @@ public partial class PopoverTests
 		Assert.True(layout.Bounds.Height > heightAtTheUsableWidth + 0.5, $"The height {layout.Bounds.Height} is still the {heightAtTheUsableWidth} measured at the usable width {usableBoundsAfterShrinking.Width}.");
 	});
 
+	[Theory]
+	[InlineData(1)]
+	[InlineData(2)]
+	[InlineData(3)]
+	[InlineData(4)]
+	[InlineData(5)]
+	[InlineData(6)]
+	[InlineData(7)]
+	[InlineData(8)]
+	[InlineData(9)]
+	[InlineData(10)]
+	public Task APopoverShownWhileTheKeyboardIsUpOpensAboveTheAnchorWhenOnlyThatSideFitsRepeatedly(int repetition)
+	{
+		_ = repetition;
+		return APopoverShownWhileTheKeyboardIsUpOpensAboveTheAnchorWhenOnlyThatSideFits();
+	}
+
 	[Fact]
 	public Task APopoverShownWhileTheKeyboardIsUpOpensAboveTheAnchorWhenOnlyThatSideFits()
 	{
