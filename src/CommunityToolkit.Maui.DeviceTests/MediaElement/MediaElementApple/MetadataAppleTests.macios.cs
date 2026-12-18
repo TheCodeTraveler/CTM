@@ -782,7 +782,7 @@ public class MetadataAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
 			Assert.Equal("Song", MPNowPlayingInfoCenter.DefaultCenter.NowPlaying?.Title);
 
 			handler.Disconnect();
@@ -941,7 +941,7 @@ public class MetadataAppleTests : AppleMediaElementTestBase
 			{
 				mediaElement.StateChanged -= SetSource;
 				itemBeforeTheSourceChange = manager.NativePlayerItem;
-				mediaElement.Source = ResourceSource(audioResource);
+				mediaElement.Source = ResourceSource(AudioResource);
 				itemAfterTheSourceChange = manager.NativePlayerItem;
 			}
 

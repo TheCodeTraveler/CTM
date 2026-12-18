@@ -447,7 +447,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 				Assert.False(runningRunTask.IsCompleted, "The cancelled run's start stopped the animation that was running.");
 
 				await WaitForTickerFramesAsync(view);
-				Assert.True(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "The animation that was running no longer runs.");
+				Assert.True(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "The animation that was running no longer runs.");
 				Assert.True(translationYChanges is 0, $"The cancelled run changed TranslationY {translationYChanges} time(s).");
 			}
 			finally
@@ -634,7 +634,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 
 				// Only a Swing that had its whole length can have reached its own end by now, which a stalled UI thread allows
 				timeTheLastSwingRan = swingStopwatch.Elapsed;
-				if (!view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle) && timeTheLastSwingRan >= TimeSpan.FromMilliseconds(swing.Length) - slowestFrameInterval)
+				if (!view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle) && timeTheLastSwingRan >= TimeSpan.FromMilliseconds(swing.Length) - slowestFrameInterval)
 				{
 					await swingRunTask.WaitAsync(waitTimeout);
 					await AssertStaysAtOriginalValuesAsync(handler, view, rotationAndAnchor, nativeStateAtRest, "after the surviving Swing, which ended before the test looked, completed");
@@ -694,14 +694,14 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 				view.PropertyChanged -= WriteBothPropertiesMidRunThenThrowWhenTheRunEndsTheScaleThere;
 			}
 
-			Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "The keyframe animation still runs after the run's end write threw.");
+			Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "The keyframe animation still runs after the run's end write threw.");
 			await AssertStaysAtValuesAsync(handler, view, valuesTheAppWroteMidRun, "after the run's end write threw");
 
 			// Tada's later frames move the view off the app's values, so the end write changes the scale. The handle is gone only while the run ends the view,
 			// and the handler throws once: .NET MAUI leaves a property whose PropertyChanged handler threw unable to change
 			void WriteBothPropertiesMidRunThenThrowWhenTheRunEndsTheScaleThere(object? sender, PropertyChangedEventArgs e)
 			{
-				var isKeyframeAnimationRunning = view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle);
+				var isKeyframeAnimationRunning = view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle);
 
 				if (isKeyframeAnimationRunning && !hasWrittenMidRun && e.PropertyName == VisualElement.RotationProperty.PropertyName && view.Rotation != originalRotation)
 				{
@@ -1051,7 +1051,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 			// MAUI keeps the value a throwing handler saw and applies no later write, so a throw on a frame before the last would leave the view off its original scale
 			void ThrowOnTheScaleWriteThatEndsTheRun(object? sender, PropertyChangedEventArgs e)
 			{
-				if (hasThrown || e.PropertyName != VisualElement.ScaleProperty.PropertyName || !view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle))
+				if (hasThrown || e.PropertyName != VisualElement.ScaleProperty.PropertyName || !view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle))
 				{
 					return;
 				}
@@ -1097,7 +1097,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 				view.PropertyChanged -= ThrowOnTheFirstScaleWriteThatMovedTheView;
 			}
 
-			Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "The keyframe animation still runs after its frame threw.");
+			Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "The keyframe animation still runs after its frame threw.");
 
 			// .NET MAUI itself skips the platform update of a write whose PropertyChanged handler threw
 			var mismatch = FindNativeMismatch(handler, view);
@@ -1151,7 +1151,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 
 				Assert.True(exception is InvalidOperationException { Message: throwingHandlerMessage }, $"The run ended with {exception?.GetType().Name ?? "no exception"}, expected the exception of the PropertyChanged handler.");
 				Assert.True(hasThrown, "The PropertyChanged handler did not throw on the composer's write.");
-				Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "The keyframe animation still runs after its Task faulted.");
+				Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "The keyframe animation still runs after its Task faulted.");
 			}
 			finally
 			{
@@ -1201,7 +1201,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 				view.PropertyChanged -= ThrowOnTheFirstScaleChange;
 			}
 
-			Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), "The failed run is still registered with MAUI.");
+			Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), "The failed run is still registered with MAUI.");
 			Assert.True(Math.Abs(view.Rotation - originalRotation) <= valueTolerance, $"The view's Rotation is {view.Rotation} after the failed run, expected the original {originalRotation}.");
 
 			// .NET MAUI itself skips the platform update of a write whose PropertyChanged handler threw
@@ -1340,7 +1340,7 @@ public class KeyframeAnimationExtensionsTests : AnimationTestBase
 	{
 		Assert.True(Math.Abs(view.Rotation - originalRotation) <= valueTolerance, $"The view's Rotation is {view.Rotation} {moment}, expected the original {originalRotation}, which the run writes after the property whose handler threw.");
 		Assert.True(Math.Abs(view.Scale - originalScale) <= valueTolerance, $"The view's Scale is {view.Scale} {moment}, expected the original {originalScale}.");
-		Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle), $"The keyframe animation still runs {moment}.");
+		Assert.False(view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle), $"The keyframe animation still runs {moment}.");
 
 		await AssertStaysAtOriginalValuesAsync(handler, view, scaleAndRotation, nativeStateAtRest, moment);
 	}

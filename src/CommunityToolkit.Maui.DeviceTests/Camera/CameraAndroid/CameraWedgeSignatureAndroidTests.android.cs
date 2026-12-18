@@ -51,7 +51,7 @@ public class CameraWedgeSignatureAndroidTests
 	[Fact]
 	public void AnotherMethodOfCameraDeviceImplOrOnlyCameraXCloseFramesAreNotAStuckClose()
 	{
-		var otherMethod = ThreadStack(42, "CameraX-core_camera_0", Frame(CameraWedgeSignature.stuckCloseClass, "configureStreamsChecked"));
+		var otherMethod = ThreadStack(42, "CameraX-core_camera_0", Frame(CameraWedgeSignature.StuckCloseClass, "configureStreamsChecked"));
 		var onlyCameraXClose = ThreadStack(42, "CameraX-core_camera_0", Frame("androidx.camera.camera2.internal.Camera2CameraImpl", "closeCamera"));
 
 		Assert.Null(CameraWedgeSignature.FindStuckClose([otherMethod], [otherMethod], apart));

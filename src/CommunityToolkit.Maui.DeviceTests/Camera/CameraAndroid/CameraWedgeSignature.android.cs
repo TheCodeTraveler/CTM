@@ -5,10 +5,10 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 static class CameraWedgeSignature
 {
-	internal static readonly TimeSpan confirmationDelay = TimeSpan.FromSeconds(5);
+	internal static readonly TimeSpan ConfirmationDelay = TimeSpan.FromSeconds(5);
 
-	internal const string stuckCloseClass = "android.hardware.camera2.impl.CameraDeviceImpl";
-	internal const string stuckCloseMethod = "close";
+	internal const string StuckCloseClass = "android.hardware.camera2.impl.CameraDeviceImpl";
+	internal const string StuckCloseMethod = "close";
 
 	// Healthy closes took at most 1.5 s in 12,600 closes on API 32 and 33, so a thread in the same close five seconds later is stuck.
 	internal static string? FindStuckClose(IReadOnlyList<JavaThreadStack> first, IReadOnlyList<JavaThreadStack> second, TimeSpan apart)
@@ -37,5 +37,5 @@ static class CameraWedgeSignature
 	}
 
 	static bool IsInsideCameraDeviceClose(JavaThreadStack thread) =>
-		thread.Frames.Any(frame => string.Equals(frame.ClassName, stuckCloseClass, StringComparison.Ordinal) && string.Equals(frame.MethodName, stuckCloseMethod, StringComparison.Ordinal));
+		thread.Frames.Any(frame => string.Equals(frame.ClassName, StuckCloseClass, StringComparison.Ordinal) && string.Equals(frame.MethodName, StuckCloseMethod, StringComparison.Ordinal));
 }

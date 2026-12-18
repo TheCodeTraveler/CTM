@@ -149,7 +149,7 @@ public partial class AnimationBehavior : EventToCommandBehavior
 			view.CancelAnimations();
 
 			// CancelAnimations stops only .NET MAUI's own animations; a running keyframe animation would keep moving the view this animation starts from
-			view.AbortAnimation(KeyframeAnimationExtensions.animationHandle);
+			view.AbortAnimation(KeyframeAnimationExtensions.AnimationHandle);
 		});
 
 		token.ThrowIfCancellationRequested();

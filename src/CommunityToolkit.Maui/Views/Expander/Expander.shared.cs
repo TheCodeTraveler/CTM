@@ -533,7 +533,6 @@ public partial class Expander : ContentView, IExpander
 		}
 	}
 
-#pragma warning disable CA1822 // The Windows version walks Parent
 	IReadOnlyList<TappedItem> FindTappedItemsOfTheCollectionViews(TappedEventArgs tappedEventArgs)
 	{
 #if WINDOWS
@@ -552,7 +551,6 @@ public partial class Expander : ContentView, IExpander
 		return [];
 #endif
 	}
-#pragma warning restore CA1822
 
 	void ResizeItemsViewsAroundTheExpander(IReadOnlyList<TappedItem> tappedItems)
 	{

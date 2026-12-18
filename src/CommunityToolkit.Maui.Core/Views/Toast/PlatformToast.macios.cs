@@ -8,7 +8,7 @@ namespace CommunityToolkit.Maui.Core.Views;
 /// </summary>
 public class PlatformToast : Alert, IDisposable
 {
-	internal const float defaultPadding = 10;
+	internal const float DefaultPadding = 10;
 
 	readonly PaddedLabel messageLabel;
 
@@ -35,7 +35,7 @@ public class PlatformToast : Alert, IDisposable
 		nfloat padding,
 		bool shouldFillAndExpandHorizontally = false) : base(shouldFillAndExpandHorizontally)
 	{
-		padding += defaultPadding;
+		padding += DefaultPadding;
 
 		messageLabel = new PaddedLabel(padding, padding, padding, padding)
 		{

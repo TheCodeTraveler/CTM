@@ -126,7 +126,7 @@ public class DiagnosticDescriptorConsistencyTests
 	[Fact]
 	public void DescriptorDictionary_HoldsExactlyTheDeclaredDescriptors()
 	{
-		Assert.Equal(descriptors.Select(static descriptor => descriptor.Id).Order(StringComparer.Ordinal), BindablePropertyGeneratorDiagnostics.descriptorsById.Keys.Order(StringComparer.Ordinal));
+		Assert.Equal(descriptors.Select(static descriptor => descriptor.Id).Order(StringComparer.Ordinal), BindablePropertyGeneratorDiagnostics.DescriptorsById.Keys.Order(StringComparer.Ordinal));
 	}
 
 	[Fact]
@@ -139,7 +139,7 @@ public class DiagnosticDescriptorConsistencyTests
 
 		Assert.Empty(declarationIds.Intersect(callbackIds, StringComparer.Ordinal));
 		Assert.Equal(descriptors.Select(static descriptor => descriptor.Id).Order(StringComparer.Ordinal), declarationIds.Concat(callbackIds).Order(StringComparer.Ordinal));
-		Assert.All(declarationDescriptors.Concat(callbackDescriptors), static descriptor => Assert.Same(BindablePropertyGeneratorDiagnostics.descriptorsById[descriptor.Id], descriptor));
+		Assert.All(declarationDescriptors.Concat(callbackDescriptors), static descriptor => Assert.Same(BindablePropertyGeneratorDiagnostics.DescriptorsById[descriptor.Id], descriptor));
 	}
 
 	[Theory]
@@ -148,7 +148,7 @@ public class DiagnosticDescriptorConsistencyTests
 	{
 		var descriptor = descriptors.Single(descriptor => descriptor.Id == id);
 
-		Assert.True(BindablePropertyGeneratorDiagnostics.descriptorsById.TryGetValue(id, out var registered), $"{id} has no entry in the descriptor dictionary, so reporting it would throw.");
+		Assert.True(BindablePropertyGeneratorDiagnostics.DescriptorsById.TryGetValue(id, out var registered), $"{id} has no entry in the descriptor dictionary, so reporting it would throw.");
 		Assert.Same(descriptor, registered);
 	}
 

@@ -19,7 +19,7 @@ sealed partial class CameraManager(
 	Action onLoaded) : IDisposable
 {
 	// Marks the exception of a start that the view must not report again: the connection that the start waited for reported the same failure
-	internal const string reportedByTheConnectionKey = "CommunityToolkit.Maui.Camera.ReportedByTheConnection";
+	internal const string ReportedByTheConnectionKey = "CommunityToolkit.Maui.Camera.ReportedByTheConnection";
 
 	const string cancelledByStopCameraPreviewMessage = $"{nameof(StopCameraPreview)} cancelled the operation.";
 
@@ -91,9 +91,7 @@ sealed partial class CameraManager(
 	/// <summary>
 	/// Disconnects from the camera.
 	/// </summary>
-#pragma warning disable CA1822 // CameraViewHandler calls it on the instance, like the other lifecycle methods
 	public void Disconnect() => PlatformDisconnect();
-#pragma warning restore CA1822
 
 	/// <summary>
 	/// Takes a picture using the camera.
@@ -120,7 +118,7 @@ sealed partial class CameraManager(
 			// caller instead of raising ErrorOccurred a second time
 			if (waitsForTheConnection && connectionReportedFailure)
 			{
-				ex.Data[reportedByTheConnectionKey] = true;
+				ex.Data[ReportedByTheConnectionKey] = true;
 				throw;
 			}
 

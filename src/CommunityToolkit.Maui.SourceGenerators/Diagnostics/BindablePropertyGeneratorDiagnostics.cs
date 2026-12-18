@@ -281,7 +281,7 @@ static class BindablePropertyGeneratorDiagnostics
 		DiagnosticSeverity.Warning,
 		"A static field or property holds one instance, so every object that uses it as the default value shares it, and a change made through one object shows up in all of them. Create a new instance for each object, for example by copying a collection with [.. source].");
 
-	internal static readonly ImmutableDictionary<string, DiagnosticDescriptor> descriptorsById = ImmutableDictionary.CreateRange(StringComparer.Ordinal,
+	internal static readonly ImmutableDictionary<string, DiagnosticDescriptor> DescriptorsById = ImmutableDictionary.CreateRange(StringComparer.Ordinal,
 	[
 		CreateEntry(UnsupportedPropertyAccessibility),
 		CreateEntry(ExplicitInterfaceImplementation),

@@ -82,8 +82,6 @@ static class AnimatedWriteScope
 
 	public readonly ref struct Scope
 	{
-#pragma warning disable CA1822 // A ref struct is disposed by the using pattern, which calls an instance Dispose
 		public void Dispose() => Exit();
-#pragma warning restore CA1822
 	}
 }

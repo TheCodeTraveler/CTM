@@ -102,7 +102,6 @@ public partial class DrawingViewHandler : ViewHandler<IDrawingView, object>, IDr
 	}
 
 	// Without a platform there is no platform view and nothing to stop listening to: the handler stays connected, as on the platforms
-#pragma warning disable CA1822 // DrawingView and the tests call both on the handler instance, as on the platforms where they use instance state
 	internal void StopListeningUntilLoaded()
 	{
 	}
@@ -110,7 +109,6 @@ public partial class DrawingViewHandler : ViewHandler<IDrawingView, object>, IDr
 	internal void ListenAgain()
 	{
 	}
-#pragma warning restore CA1822
 
 	/// <inheritdoc />
 	protected override object CreatePlatformView() => throw new NotSupportedException();

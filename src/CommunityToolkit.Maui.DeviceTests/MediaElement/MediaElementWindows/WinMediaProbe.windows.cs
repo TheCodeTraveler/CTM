@@ -820,12 +820,9 @@ static class WinMediaProbe
 
 	sealed class WinMediaEventTarget
 	{
-		// The leak test needs a delegate that holds this target
-#pragma warning disable CA1822
 		public void OnDownloadRequested(AdaptiveMediaSource sender, AdaptiveMediaSourceDownloadRequestedEventArgs args)
 		{
 		}
-#pragma warning restore CA1822
 	}
 }
 

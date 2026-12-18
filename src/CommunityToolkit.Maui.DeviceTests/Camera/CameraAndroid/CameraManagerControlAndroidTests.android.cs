@@ -42,7 +42,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			}
 		});
 
-		return await completion.Task.WaitAsync(cameraTimeout);
+		return await completion.Task.WaitAsync(CameraTimeout);
 	}
 
 	// A camera bound through an extension-enabled CameraSelector carries the vendor extension's SessionProcessor, a plain one has none.
@@ -60,7 +60,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			session.Manager.UpdateFlashMode(CameraFlashMode.On);
 			Assert.Null(session.Native<ImageCapture>("imageCapture"));
 
-			await session.ConnectAsync().WaitAsync(cameraTimeout);
+			await session.ConnectAsync().WaitAsync(CameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 
 			Assert.Equal(ImageCapture.FlashModeOff, session.ImageCapture.FlashMode);
@@ -254,7 +254,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			Assert.True(defaultWidth * defaultHeight > SmallSize.Width * SmallSize.Height, $"The default capture resolution {defaultWidth}x{defaultHeight} should be larger than {SmallSize.Width}x{SmallSize.Height}.");
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 
 			AotSafeAssert.Equal(SmallSize, session.CaptureResolution);
 			AotSafeAssert.Equal(SmallSize, session.PreviewResolution);
@@ -278,7 +278,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			var imageCapture = session.ImageCapture;
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 
 			Assert.Same(preview, session.CameraPreview);
 			Assert.Same(imageCapture, session.ImageCapture);
@@ -305,7 +305,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			var filter = GetPrivateField<object>(session.Manager, "resolutionFilter")!;
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.UpdateCaptureResolution(new Size(width, height), CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(new Size(width, height), CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 
 			Assert.NotSame(preview, session.CameraPreview);
 			Assert.NotSame(imageCapture, session.ImageCapture);
@@ -334,8 +334,8 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			var first = session.Manager.UpdateCaptureResolution(new Size(640, 480), CancellationToken.None).AsTask();
 			var second = session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask();
 
-			await first.WaitAsync(cameraTimeout);
-			await second.WaitAsync(cameraTimeout);
+			await first.WaitAsync(CameraTimeout);
+			await second.WaitAsync(CameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -355,7 +355,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 			await SettleUiThreadAsync();
 
 			Assert.Null(session.Native<Preview>("cameraPreview"));
@@ -364,7 +364,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			await AssertEveryCameraIsClosedAsync();
 
 			// ConnectAsync maps the view's resolution (the same size) again, which changes nothing.
-			await session.ConnectAsync().WaitAsync(cameraTimeout);
+			await session.ConnectAsync().WaitAsync(CameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 
 			AotSafeAssert.Equal(SmallSize, session.CaptureResolution);
@@ -381,17 +381,17 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			var unrestricted = session.CaptureResolution;
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 			AotSafeAssert.Equal(SmallSize, session.CaptureResolution);
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.UpdateCaptureResolution(Size.Zero, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(Size.Zero, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 
 			AotSafeAssert.Equal(unrestricted, session.CaptureResolution);
 			Assert.Equal(loadedBefore + 1, session.LoadedCount);
 
 			var imageCapture = session.ImageCapture;
-			await session.Manager.UpdateCaptureResolution(Size.Zero, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(Size.Zero, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 			Assert.Same(imageCapture, session.ImageCapture);
 			Assert.Equal(loadedBefore + 1, session.LoadedCount);
 		}, view: new CameraView { SelectedCamera = camera });
@@ -408,7 +408,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			// 319.9 x 239.9 truncates to 319 x 239, which 320x240 no longer fits; rounding would still select 320x240.
-			await session.Manager.UpdateCaptureResolution(new Size(319.9, 239.9), CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(new Size(319.9, 239.9), CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 
 			AotSafeAssert.Equal(((int)smaller[0].Width, (int)smaller[0].Height), session.CaptureResolution);
 		}, view: new CameraView { SelectedCamera = camera, ImageCaptureResolution = SmallResolution });
@@ -426,7 +426,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			await WaitForCameraClosedAsync(cameraId);
 			var loadedBefore = session.LoadedCount;
 
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 			await SettleUiThreadAsync();
 
 			Assert.Equal(loadedBefore, session.LoadedCount);
@@ -447,10 +447,10 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			Assert.True(defaultWidth * defaultHeight > SmallSize.Width * SmallSize.Height, $"The default capture resolution {defaultWidth}x{defaultHeight} should be larger than {SmallSize.Width}x{SmallSize.Height}.");
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(camera.DeviceId);
-			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+			await session.Manager.UpdateCaptureResolution(SmallResolution, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 
 			// The use cases are not rebuilt while the preview is stopped; the ResolutionFilter they hold is the one the manager changed.
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
 
 			AotSafeAssert.Equal(SmallSize, session.CaptureResolution);
 			AotSafeAssert.Equal(SmallSize, session.PreviewResolution);
@@ -471,7 +471,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			// The use cases are rebuilt for the new size first; binding them waits for CameraX with the token.
 			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.Manager.UpdateCaptureResolution(SmallResolution, cancellation.Token).AsTask());
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
 			AotSafeAssert.Equal(SmallSize, session.CaptureResolution);
@@ -643,7 +643,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			session.View.SelectedCamera = null;
 			await UnbindAllNativeAsync();
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.False(await IsNativelyBoundAsync(session.ImageCapture));
@@ -662,7 +662,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(cameraId);
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -685,10 +685,10 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			var second = cameras.First(camera => camera.DeviceId != first.DeviceId);
 			session.Manager.StopCameraPreview();
 			await WaitForCameraClosedAsync(first.DeviceId);
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 			session.View.SelectedCamera = second;
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
 
 			await WaitForNativeCameraStateAsync(second.DeviceId, "OPEN");
 			await WaitForCameraClosedAsync(first.DeviceId);
@@ -706,7 +706,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			SetPrivateField(session.Manager, "cameraPreview", null);
 			await UnbindAllNativeAsync();
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.False(await IsNativelyBoundAsync(imageCapture));
 		});
@@ -726,7 +726,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			{
 				await UnbindAllNativeAsync();
 
-				await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+				await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 				Assert.False(await IsNativelyBoundAsync(preview));
 				Assert.False(await IsNativelyBoundAsync(imageCapture));
@@ -750,7 +750,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.False(await IsNativelyBoundAsync(session.ImageCapture));
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -771,7 +771,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			// The extension-enabled selector that CameraX returns for ExtensionMode.None selects the same camera, without any extension.
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -791,7 +791,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.SetExtensionMode(ExtensionMode.Bokeh, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.Bokeh, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -816,7 +816,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.SetExtensionMode(extensionMode, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(extensionMode, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.True(await IsNativelyBoundAsync(session.CameraPreview));
 			Assert.True(await IsNativelyBoundAsync(session.ImageCapture));
@@ -824,7 +824,7 @@ public class CameraManagerControlAndroidTests : CameraAndroidTestBase
 			Assert.NotNull(GetSessionProcessorOfTheBoundCamera(session));
 			await WaitForStreamingAsync(session);
 
-			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.SetExtensionMode(ExtensionMode.None, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.Null(GetSessionProcessorOfTheBoundCamera(session));
 			Assert.Equal(camera.DeviceId, GetBoundCameraId(session.Native<ICamera>("camera")!));

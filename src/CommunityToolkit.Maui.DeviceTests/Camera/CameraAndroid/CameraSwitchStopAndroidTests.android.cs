@@ -30,7 +30,7 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 			Assert.Empty(errors.Errors);
 			await AssertEveryCameraIsClosedAsync();
 
-			await host.View.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
+			await host.View.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.Equal(other.DeviceId, GetBoundCameraId(host.Native<ICamera>("camera") ?? throw new InvalidOperationException("The manager has no camera.")));
 			await WaitForNativeCameraStateAsync(other.DeviceId, "OPEN");
@@ -60,7 +60,7 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 			var cameraSwitch = session.Manager.UpdateCurrentCamera(selected, CancellationToken.None).AsTask();
 			Assert.False(cameraSwitch.IsCompleted, "The camera switch completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
-			var cameraSwitchException = await Record.ExceptionAsync(() => cameraSwitch.WaitAsync(cameraTimeout));
+			var cameraSwitchException = await Record.ExceptionAsync(() => cameraSwitch.WaitAsync(CameraTimeout));
 
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview), "The camera switch bound the preview after StopCameraPreview.");
 
@@ -94,7 +94,7 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 			Assert.Empty(errors.Errors);
 			await WaitForAllCamerasClosedAsync();
 
-			await host.View.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
+			await host.View.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.Equal(other.DeviceId, GetBoundCameraId(host.Native<ICamera>("camera") ?? throw new InvalidOperationException("The manager has no camera.")));
 			await WaitForNativeCameraStateAsync(other.DeviceId, "OPEN");
@@ -121,7 +121,7 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 		{
 			var first = session.View.SelectedCamera ?? throw new InvalidOperationException("The connected session has no selected camera.");
 			var provider = await GetNativeCameraProviderAsync();
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			await SelectCameraAsync(session, GetOtherCamera(session, first));
 			var videoCapture = session.VideoCapture;
@@ -129,7 +129,7 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 
 			var stopVideoRecording = session.Manager.StopVideoRecording(CancellationToken.None);
 			var waitingForTheCameraSwitch = Stopwatch.StartNew();
-			while (provider.IsBound(videoCapture) && !stopVideoRecording.IsCompleted && waitingForTheCameraSwitch.Elapsed < cameraTimeout)
+			while (provider.IsBound(videoCapture) && !stopVideoRecording.IsCompleted && waitingForTheCameraSwitch.Elapsed < CameraTimeout)
 			{
 				await Task.Yield();
 			}
@@ -139,8 +139,8 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 			var selectingACamera = selectACameraOnceStopVideoRecordingReturns ? SelectCameraAfterAsync(stopVideoRecording, session, first) : Task.CompletedTask;
 			session.Manager.StopCameraPreview();
 
-			Assert.Same(stream, await stopVideoRecording.WaitAsync(cameraTimeout));
-			await selectingACamera.WaitAsync(cameraTimeout);
+			Assert.Same(stream, await stopVideoRecording.WaitAsync(CameraTimeout));
+			await selectingACamera.WaitAsync(CameraTimeout);
 			AssertIsAPlayableVideo(stream.ToArray());
 			Assert.False(await IsNativelyBoundAsync(session.CameraPreview), "The camera switch bound the preview after StopCameraPreview.");
 
@@ -167,7 +167,7 @@ public class CameraSwitchStopAndroidTests : CameraAndroidTestBase
 	static Task SelectCameraAsync(ManagerSession session, CameraInfo camera)
 	{
 		session.View.SelectedCamera = camera;
-		return session.Manager.UpdateCurrentCamera(camera, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
+		return session.Manager.UpdateCurrentCamera(camera, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
 	}
 
 	static async Task SelectCameraAfterAsync(Task stopVideoRecording, ManagerSession session, CameraInfo camera)

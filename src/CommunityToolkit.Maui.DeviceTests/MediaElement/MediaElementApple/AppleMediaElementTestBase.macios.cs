@@ -20,25 +20,25 @@ namespace CommunityToolkit.Maui.DeviceTests;
 public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 {
 	/// <summary>2 s, 64x48, H.264 video without audio, moov atom first.</summary>
-	internal const string videoResource = "avplayer/video.mp4";
+	internal const string VideoResource = "avplayer/video.mp4";
 
 	/// <summary>The video with the display matrix rotated by 90 degrees (displayed as 48x64).</summary>
-	internal const string rotatedVideoResource = "avplayer/video_rotated.mp4";
+	internal const string RotatedVideoResource = "avplayer/video_rotated.mp4";
 
 	/// <summary>1 s AAC audio, no video track.</summary>
-	internal const string audioResource = "avplayer/audio.m4a";
+	internal const string AudioResource = "avplayer/audio.m4a";
 
-	internal const string tracklessResource = "avplayer/trackless.mp4";
+	internal const string TracklessResource = "avplayer/trackless.mp4";
 
 	/// <summary>
 	/// 61061/30000 s (2035.3667 ms: 61 frames at 29.97 fps), 160x120, H.264 video without audio, key frames at 0 and 1.668 s: its duration is
 	/// not a whole number of milliseconds.
 	/// </summary>
-	internal const string ntscVideoResource = "avplayer/video_ntsc.mp4";
+	internal const string NtscVideoResource = "avplayer/video_ntsc.mp4";
 
-	internal const string rootAudioResource = "root_audio.m4a";
+	internal const string RootAudioResource = "root_audio.m4a";
 
-	internal static readonly TimeSpan videoDuration = TimeSpan.FromSeconds(2);
+	internal static readonly TimeSpan VideoDuration = TimeSpan.FromSeconds(2);
 
 	internal AppleCapturingLoggerFactory Logs { get; } = new();
 

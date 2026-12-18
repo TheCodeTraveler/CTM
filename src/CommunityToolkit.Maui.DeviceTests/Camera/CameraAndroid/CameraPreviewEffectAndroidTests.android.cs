@@ -174,7 +174,7 @@ public partial class CameraPreviewEffectTests
 
 		await HostAsync(async () =>
 		{
-			await session.ConnectAsync().WaitAsync(cameraTimeout);
+			await session.ConnectAsync().WaitAsync(CameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 
 			Assert.Equal(PreviewView.ImplementationMode.Compatible, await InvokeOnMainThreadAsync(previewViewOfTheApp!.GetImplementationMode));

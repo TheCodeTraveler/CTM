@@ -293,8 +293,8 @@ public class AccessibilityClassificationTests
 		var fieldNames = Enum.GetValues<AccessModifier>().Where(static modifier => modifierClassifications[modifier].IsValidForBindablePropertyField).Select(static modifier => modifier.ToString());
 		var accessorNames = Enum.GetValues<AccessModifier>().Where(static modifier => modifierClassifications[modifier].IsValidForAccessor).Select(static modifier => modifier.ToString());
 
-		Assert.Equal(AttachedBindablePropertyRules.validBindablePropertyAccessModifierNames, string.Join(", ", fieldNames));
-		Assert.Equal(AttachedBindablePropertyRules.validAccessModifierNames, string.Join(", ", accessorNames));
+		Assert.Equal(AttachedBindablePropertyRules.ValidBindablePropertyAccessModifierNames, string.Join(", ", fieldNames));
+		Assert.Equal(AttachedBindablePropertyRules.ValidAccessModifierNames, string.Join(", ", accessorNames));
 	}
 
 	[Fact]
@@ -303,8 +303,8 @@ public class AccessibilityClassificationTests
 		var allowedForField = GetNamesAllowedOnStaticHost(static row => row.IsValidForBindablePropertyField);
 		var allowedForAccessor = GetNamesAllowedOnStaticHost(static row => row.IsValidForAccessor);
 
-		Assert.Equal(AttachedBindablePropertyRules.bindablePropertyFieldHostAlternatives, JoinWithOr(allowedForField));
-		Assert.Equal(AttachedBindablePropertyRules.accessorHostAlternatives, JoinWithOr(allowedForAccessor));
+		Assert.Equal(AttachedBindablePropertyRules.BindablePropertyFieldHostAlternatives, JoinWithOr(allowedForField));
+		Assert.Equal(AttachedBindablePropertyRules.AccessorHostAlternatives, JoinWithOr(allowedForAccessor));
 	}
 
 	[Fact]

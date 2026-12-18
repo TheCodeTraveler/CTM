@@ -26,11 +26,11 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 {
-	internal const string cameraPermission = "android.permission.CAMERA";
-	internal const string recordAudioPermission = "android.permission.RECORD_AUDIO";
+	internal const string CameraPermission = "android.permission.CAMERA";
+	internal const string RecordAudioPermission = "android.permission.RECORD_AUDIO";
 
 	// Only an upper bound: reached when a test fails or the machine is overloaded.
-	internal static readonly TimeSpan cameraTimeout = TimeSpan.FromSeconds(45);
+	internal static readonly TimeSpan CameraTimeout = TimeSpan.FromSeconds(45);
 
 	// Nearly every camera test waits on these polls, so a coarse interval adds half of it to every test.
 	const int frequentPollIntervalMilliseconds = 20;
@@ -70,7 +70,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 			}
 		});
 
-		return done.Task.WaitAsync(cameraTimeout);
+		return done.Task.WaitAsync(CameraTimeout);
 	}
 
 	protected void SetupBuilder(Action<MauiAppBuilder>? configureBuilder = null, [CallerMemberName] string? testName = null)
@@ -105,7 +105,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 	protected IReadOnlyList<Exception> UnhandledAsyncVoidExceptions => asyncVoidGuard.Snapshot();
 
 	protected static void EnsureCameraPermissions(bool includeRecordAudio = false) =>
-		AndroidRuntimePermissions.EnsureGranted(includeRecordAudio ? [cameraPermission, recordAudioPermission] : [cameraPermission]);
+		AndroidRuntimePermissions.EnsureGranted(includeRecordAudio ? [CameraPermission, RecordAudioPermission] : [CameraPermission]);
 
 	// The accelerometer connections that OrientationEventListener.enable registers (and disable removes) appear in dumpsys sensorservice
 	// as "android.view.OrientationEventListener | WakeLockRefCount 0 | uid 10216 | ...".
@@ -144,7 +144,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 			}
 		});
 
-		return await completion.Task.WaitAsync(cameraTimeout);
+		return await completion.Task.WaitAsync(CameraTimeout);
 	}
 
 	protected static string GetNativeCameraId(ICameraInfo nativeInfo) =>
@@ -242,7 +242,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 	}
 
 	static CameraClosedResult EvaluateSince(System.Diagnostics.Stopwatch checkStarted, CameraAvailabilityMonitor monitor, IReadOnlyCollection<string> cameraIds) =>
-		CameraClosedCheck.Evaluate(cameraIds, monitor.Snapshot(), CameraClosedCheck.stableWindow, checkStarted.Elapsed);
+		CameraClosedCheck.Evaluate(cameraIds, monitor.Snapshot(), CameraClosedCheck.StableWindow, checkStarted.Elapsed);
 
 	static async Task AssertClosedNowAsync(IReadOnlyCollection<string>? cameraIds)
 	{
@@ -437,7 +437,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 		try
 		{
 			await session.Manager.TakePicture(CancellationToken.None);
-			return await outcome.Task.WaitAsync(cameraTimeout);
+			return await outcome.Task.WaitAsync(CameraTimeout);
 		}
 		finally
 		{
@@ -769,7 +769,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(cameraTimeout);
+			await session.ConnectAsync().WaitAsync(CameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			await body(session);
 		}, provider, mauiContext, view, createView);
@@ -778,7 +778,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 	protected static async Task<IReadOnlyList<CameraInfo>> GetRealCamerasAsync()
 	{
 		using var provider = new CameraProvider();
-		await provider.RefreshAvailableCameras(CancellationToken.None).WaitAsync(cameraTimeout);
+		await provider.RefreshAvailableCameras(CancellationToken.None).WaitAsync(CameraTimeout);
 		return provider.AvailableCameras!;
 	}
 
@@ -875,11 +875,11 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 			var first = JavaThreadDump.Capture();
 			JavaThreadDump.Write(cameraWedgeLogTag, "A camera is still open: Java stacks, sample 1", first);
 			var artDump = RequestArtDumpOnce();
-			await Task.Delay(CameraWedgeSignature.confirmationDelay);
+			await Task.Delay(CameraWedgeSignature.ConfirmationDelay);
 			var second = JavaThreadDump.Capture();
 			JavaThreadDump.Write(cameraWedgeLogTag, "A camera is still open: Java stacks, sample 2", second);
 
-			if (CameraWedgeSignature.FindStuckClose(first, second, CameraWedgeSignature.confirmationDelay) is string stuck)
+			if (CameraWedgeSignature.FindStuckClose(first, second, CameraWedgeSignature.ConfirmationDelay) is string stuck)
 			{
 				MarkTheCameraStackWedged($"{stuck} Camera states: {states}. Java stacks: logcat tag {cameraWedgeLogTag} at {DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)}. {artDump}", failures);
 			}
@@ -907,11 +907,11 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 				return;
 			}
 
-			await Task.Delay(CameraWedgeSignature.confirmationDelay);
+			await Task.Delay(CameraWedgeSignature.ConfirmationDelay);
 			var cameraXCamerasSecond = provider.AvailableCameraInfos.Count;
 			var platformCameraIds = await ReadCamera2CameraIdsAsync();
 
-			if (CameraWedgeSignature.FindLostCameras(cameraXCamerasFirst, cameraXCamerasSecond, platformCameraIds, CameraWedgeSignature.confirmationDelay) is string lost)
+			if (CameraWedgeSignature.FindLostCameras(cameraXCamerasFirst, cameraXCamerasSecond, platformCameraIds, CameraWedgeSignature.ConfirmationDelay) is string lost)
 			{
 				JavaThreadDump.Write(cameraWedgeLogTag, "CameraX lost its cameras: Java stacks", JavaThreadDump.Capture());
 				// In the failure that this detects the camera thread was still stuck in close, so the ART dump names its native frame.
@@ -930,7 +930,7 @@ public abstract class CameraAndroidTestBase : CameraHandlerTestBase
 		try
 		{
 			var monitor = await CameraAvailabilityMonitor.GetAsync();
-			return CameraClosedCheck.Evaluate(monitor.CameraIds, monitor.Snapshot(), CameraClosedCheck.stableWindow).Description;
+			return CameraClosedCheck.Evaluate(monitor.CameraIds, monitor.Snapshot(), CameraClosedCheck.StableWindow).Description;
 		}
 		catch (Exception ex)
 		{

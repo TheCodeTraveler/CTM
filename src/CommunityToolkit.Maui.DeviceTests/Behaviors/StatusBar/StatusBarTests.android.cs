@@ -452,8 +452,8 @@ public partial class StatusBarTests
 				Assert.NotNull(overlay.LayoutParameters);
 				overlay.LayoutParameters.Height = 1;
 				var appViewHeight = appView.LayoutParameters?.Height;
-				AotSafeAssert.Equal(appViewSize, appViewHeight);
-				Assert.NotEqual(appViewSize, ExpectedOverlayHeight(window));
+				AotSafeAssert.Equal(AppViewSize, appViewHeight);
+				Assert.NotEqual(AppViewSize, ExpectedOverlayHeight(window));
 
 				StatusBar.UpdateBarSize();
 
@@ -617,14 +617,14 @@ public partial class StatusBarTests
 		}
 	}
 
-	internal const int appViewSize = 10;
+	internal const int AppViewSize = 10;
 
 	internal static AView AddAppViewToTheContent(string tag)
 	{
 		var content = AndroidSystemBars.Activity.FindViewById<Android.Widget.FrameLayout>(Android.Resource.Id.Content) ?? throw new InvalidOperationException("The activity has no content view.");
 		var view = new AView(AndroidSystemBars.Activity) { Tag = tag };
 		view.SetBackgroundColor(Colors.Blue.ToPlatform());
-		content.AddView(view, new Android.Widget.FrameLayout.LayoutParams(appViewSize, appViewSize));
+		content.AddView(view, new Android.Widget.FrameLayout.LayoutParams(AppViewSize, AppViewSize));
 		return view;
 	}
 

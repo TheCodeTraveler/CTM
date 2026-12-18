@@ -16,7 +16,7 @@ public partial class CameraManagerVideoAndroidTests
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState");
 			Assert.NotNull(recordingState);
@@ -46,7 +46,7 @@ public partial class CameraManagerVideoAndroidTests
 			Assert.False(firstStart.IsCompleted, "The first StartVideoRecording completed before CameraX started the recording.");
 			Assert.False(secondStart.IsCompleted, "The second StartVideoRecording completed before the recording of the first one started.");
 
-			await Task.WhenAll(firstStart, secondStart).WaitAsync(cameraTimeout);
+			await Task.WhenAll(firstStart, secondStart).WaitAsync(CameraTimeout);
 
 			var recordingState = GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState");
 			Assert.NotNull(recordingState);
@@ -76,12 +76,12 @@ public partial class CameraManagerVideoAndroidTests
 		else
 		{
 			context.IsItsOwnApplicationContext = true;
-			context.DeniedPermissions.Add(recordAudioPermission);
+			context.DeniedPermissions.Add(RecordAudioPermission);
 		}
 
 		await RunWithSessionAsync(async session =>
 		{
-			await session.ConnectAsync().WaitAsync(cameraTimeout);
+			await session.ConnectAsync().WaitAsync(CameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			if (failure is "cacheDirectory")
 			{
@@ -92,7 +92,7 @@ public partial class CameraManagerVideoAndroidTests
 				await Assert.ThrowsAsync<Java.Lang.SecurityException>(() => session.Manager.StartVideoRecording(new MemoryStream(), CancellationToken.None));
 			}
 
-			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout);
+			var stopped = await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.Same(Stream.Null, stopped);
 			Assert.Null(GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState"));
@@ -110,12 +110,12 @@ public partial class CameraManagerVideoAndroidTests
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
 			var firstRecorder = session.Native<AndroidX.Camera.Video.Recorder>("videoRecorder");
 			var firstFile = await WaitForRecordedVideoAsync(before);
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, first));
 
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
 
 			Assert.NotSame(firstRecorder, session.Native<AndroidX.Camera.Video.Recorder>("videoRecorder"));
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The StartVideoRecording after the earlier recording recorded nothing (no new recording file received data).");
@@ -139,7 +139,7 @@ public partial class CameraManagerVideoAndroidTests
 		{
 			using var errors = new CameraErrorRecorder(session.View);
 			var camera = session.View.SelectedCamera!;
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			session.View.SelectedCamera = new CameraInfo("Selector-less camera", "no-selector", CameraPosition.Rear, false, 1, 1, [], null!);
 
@@ -154,7 +154,7 @@ public partial class CameraManagerVideoAndroidTests
 			Assert.Empty(ListRecordingFiles().Except(before));
 
 			session.View.SelectedCamera = camera;
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
 			await WaitForRecordedVideoAsync(before, "The StartVideoRecording after the failed stop recorded nothing (no recording file received data).");
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, second));
 		}, includeRecordAudio: true);
@@ -173,12 +173,12 @@ public partial class CameraManagerVideoAndroidTests
 		await RunWithStreamingSessionAsync(async session =>
 		{
 			using var errors = new CameraErrorRecorder(session.View);
-			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(stream, CancellationToken.None).WaitAsync(CameraTimeout);
 			await WaitForRecordedVideoAsync(before);
 			SetPrivateField(session.Manager, "videoRecordingConsumer", CreateFinalizedConsumer(VideoRecordEvent.Finalize.ErrorNoValidData));
 			session.View.SelectedCamera = new CameraInfo("Selector-less camera", "no-selector", CameraPosition.Rear, false, 1, 1, [], null!);
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout));
 
 			Assert.Equal($"Video recording failed: CameraX finalized the recording with VideoRecordEvent.Finalize error code {VideoRecordEvent.Finalize.ErrorNoValidData}", exception.Message);
 			var error = Assert.IsType<CameraException>(Assert.Single(errors.Errors));
@@ -206,10 +206,10 @@ public partial class CameraManagerVideoAndroidTests
 
 			recordingState.OnFinalized(new CameraException("CameraX finalized the recording before it started."));
 
-			var exception = await Assert.ThrowsAsync<CameraException>(() => start.WaitAsync(cameraTimeout));
+			var exception = await Assert.ThrowsAsync<CameraException>(() => start.WaitAsync(CameraTimeout));
 			Assert.Equal("CameraX finalized the recording before it started.", exception.Message);
-			Assert.Same(Stream.Null, await stop.WaitAsync(cameraTimeout));
-			Assert.Same(Stream.Null, await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(cameraTimeout));
+			Assert.Same(Stream.Null, await stop.WaitAsync(CameraTimeout));
+			Assert.Same(Stream.Null, await session.Manager.StopVideoRecording(CancellationToken.None).WaitAsync(CameraTimeout));
 			Assert.Null(GetPrivateField<VideoRecordingState>(session.Manager, "videoRecordingState"));
 			Assert.Equal(0, destination.Length);
 		}, includeRecordAudio: true);
@@ -228,14 +228,14 @@ public partial class CameraManagerVideoAndroidTests
 
 		await RunWithStreamingSessionAsync(async session =>
 		{
-			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(first, CancellationToken.None).WaitAsync(CameraTimeout);
 			var firstFile = await WaitForRecordedVideoAsync(before);
 			using var cancellation = new CancellationTokenSource();
 			var stop = session.Manager.StopVideoRecording(cancellation.Token);
 			await cancellation.CancelAsync();
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stop.WaitAsync(cameraTimeout));
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stop.WaitAsync(CameraTimeout));
 
-			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartVideoRecording(second, CancellationToken.None).WaitAsync(CameraTimeout);
 			await WaitForRecordedVideoAsync([.. before, firstFile], "The StartVideoRecording after the cancelled stop recorded nothing (no new recording file received data).");
 
 			AssertIsAPlayableVideo(await StopAndReadAsync(session, second));

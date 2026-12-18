@@ -29,7 +29,7 @@ public class ScaleOrRotateAnimationDuringAKeyframeAnimationTests : BaseAnimation
 		await WaitForTickerFramesAsync(view, 5, token);
 
 		AssertValuesEqual(view, startingValues);
-		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
 	}, TestContext.Current.CancellationToken);
 
 	[Theory(Timeout = (int)TestDuration.Long)]

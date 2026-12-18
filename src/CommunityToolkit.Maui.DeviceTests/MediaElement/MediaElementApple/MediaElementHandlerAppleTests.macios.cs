@@ -238,7 +238,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 			{
 				await page.OnLoadedAsync();
 				var first = (AppleMediaElementHandler)mediaElement.Handler!;
-				await LoadAsync(mediaElement, first, ResourceSource(videoResource));
+				await LoadAsync(mediaElement, first, ResourceSource(VideoResource));
 				var firstPlayer = first.Manager!.NativePlayer!;
 
 				first.Disconnect();
@@ -487,7 +487,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 			if (withSource)
 			{
 				// Set in the same main-thread turn as the seek: the player has the item but is not ready to play yet.
-				mediaElement.Source = ResourceSource(videoResource);
+				mediaElement.Source = ResourceSource(VideoResource);
 			}
 
 			// The capturing context keeps the exception that MapSeekRequested (async void) would otherwise rethrow on the UI thread.
@@ -745,7 +745,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 		await navigation.PushAsync(mediaPage, false);
 		await mediaPage.OnLoadedAsync();
 		var handler = Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler);
-		mediaElement.Source = ResourceSource(videoResource);
+		mediaElement.Source = ResourceSource(VideoResource);
 		var manager = handler.Manager;
 		Assert.NotNull(manager);
 		await manager.TakeSourceUpdates();

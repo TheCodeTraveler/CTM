@@ -24,7 +24,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 		SetupBuilder();
 		EnsureCameraPermissions();
 		var context = new ConfigurableContext(AppContext);
-		context.DeniedPermissions.Add(cameraPermission);
+		context.DeniedPermissions.Add(CameraPermission);
 		var view = new CameraView();
 		using var errors = new CameraErrorRecorder(view);
 
@@ -86,7 +86,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 			using var errors = await ConnectWithoutTheCameraPermissionAsync(session);
 			context.DeniedPermissions.Clear();
 			session.View.SelectedCamera = CreateCameraThatCanNotBeBound();
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
 			Assert.Equal(2, errors.Errors.Count);
 
 			await PauseAndResumeTheActivityAsync();
@@ -112,7 +112,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 			using var cancellation = new CancellationTokenSource();
 			await cancellation.CancelAsync();
 
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.Manager.StartCameraPreview(cancellation.Token).WaitAsync(cameraTimeout));
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.Manager.StartCameraPreview(cancellation.Token).WaitAsync(CameraTimeout));
 
 			await PauseAndResumeTheActivityAsync();
 			await WaitForTheListenersOfCameraXAsync();
@@ -183,7 +183,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 			var connect = session.Manager.ConnectCamera(CancellationToken.None);
 			Assert.False(connect.IsCompleted, "ConnectCamera completed without waiting for CameraX.");
 			session.Manager.StopCameraPreview();
-			await connect.WaitAsync(cameraTimeout);
+			await connect.WaitAsync(CameraTimeout);
 			await WaitForTheListenersOfCameraXAsync();
 			Assert.Empty(errors.Errors);
 
@@ -211,7 +211,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 
 			await PauseAndResumeTheActivityAsync(() => startOfTheApp = session.Manager.StartCameraPreview(CancellationToken.None));
 
-			await (startOfTheApp ?? throw new InvalidOperationException("The test's observer did not run.")).WaitAsync(cameraTimeout);
+			await (startOfTheApp ?? throw new InvalidOperationException("The test's observer did not run.")).WaitAsync(CameraTimeout);
 			await WaitUntilCameraIsStreamingAsync(session);
 			await WaitForTheListenersOfCameraXAsync();
 
@@ -258,8 +258,8 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 			var start = session.Manager.StartCameraPreview(CancellationToken.None);
 			Assert.False(start.IsCompleted, "StartCameraPreview completed without waiting for the connection.");
 
-			await connect.WaitAsync(cameraTimeout);
-			var exception = await Assert.ThrowsAsync<CameraException>(() => start.WaitAsync(cameraTimeout));
+			await connect.WaitAsync(CameraTimeout);
+			var exception = await Assert.ThrowsAsync<CameraException>(() => start.WaitAsync(CameraTimeout));
 			await WaitForTheListenersOfCameraXAsync();
 
 			Assert.Equal(cameraPermissionNotGrantedMessage, exception.Message);
@@ -277,7 +277,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 		var provider = new GatedCameraProvider(await GetRealCamerasAsync());
 		UseCameraProvider(provider);
 		var context = new ConfigurableContext(AppContext);
-		context.DeniedPermissions.Add(cameraPermission);
+		context.DeniedPermissions.Add(CameraPermission);
 		var view = new CameraView();
 		using var errors = new CameraErrorRecorder(view);
 
@@ -292,7 +292,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 		await HostAsync(async () =>
 		{
 			// The connection waits for the camera discovery, which the test holds back: the start of the command waits for the connection
-			await provider.RefreshStarted.WaitAsync(cameraTimeout);
+			await provider.RefreshStarted.WaitAsync(CameraTimeout);
 			await InvokeOnMainThreadAsync(() => view.StartCameraPreviewCommand.Execute(CancellationToken.None));
 			provider.Release();
 
@@ -311,7 +311,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 		EnsureCameraPermissions();
 		var provider = new StubCameraProvider { AvailableCameras = await GetRealCamerasAsync() };
 		var context = new ConfigurableContext(AppContext);
-		context.DeniedPermissions.Add(cameraPermission);
+		context.DeniedPermissions.Add(CameraPermission);
 
 		return (context, provider);
 	}
@@ -320,7 +320,7 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 	{
 		var errors = new CameraErrorRecorder(session.View);
 
-		await session.ConnectAsync().WaitAsync(cameraTimeout);
+		await session.ConnectAsync().WaitAsync(CameraTimeout);
 
 		Assert.Equal(cameraPermissionNotGrantedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 		Assert.Equal(0, session.LoadedCount);
@@ -346,8 +346,8 @@ public class CameraPermissionResumeAndroidTests : CameraAndroidTestBase
 		{
 			await InvokeOnMainThreadAsync(() => activity.StartActivity(new Intent(activity, typeof(TranslucentPauseActivity))));
 
-			await observer.Paused.WaitAsync(cameraTimeout);
-			await observer.Resumed.WaitAsync(cameraTimeout);
+			await observer.Paused.WaitAsync(CameraTimeout);
+			await observer.Resumed.WaitAsync(CameraTimeout);
 		}
 		finally
 		{

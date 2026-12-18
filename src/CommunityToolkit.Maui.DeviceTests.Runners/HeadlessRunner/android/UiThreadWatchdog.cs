@@ -11,12 +11,12 @@ namespace CommunityToolkit.Maui.DeviceTests.Runners.HeadlessRunner;
 
 static class UiThreadWatchdog
 {
-	internal const string logTag = "CtmUiThreadWatchdog";
+	internal const string LogTag = "CtmUiThreadWatchdog";
 
-	internal static readonly TimeSpan pingInterval = TimeSpan.FromSeconds(5);
+	internal static readonly TimeSpan PingInterval = TimeSpan.FromSeconds(5);
 
 	// Otherwise XHarness waits for its whole --timeout (50 minutes on CI) and the logcat has no stacks of the hang.
-	internal static readonly TimeSpan unresponsiveLimit = TimeSpan.FromSeconds(90);
+	internal static readonly TimeSpan UnresponsiveLimit = TimeSpan.FromSeconds(90);
 
 	// ART needs about 35 ms to hand its dump over.
 	static readonly TimeSpan artDumpWriteTime = TimeSpan.FromSeconds(5);
@@ -26,8 +26,8 @@ static class UiThreadWatchdog
 
 	internal static void Start()
 	{
-		new Thread(Watch) { IsBackground = true, Name = logTag }.Start();
-		Log.Info(logTag, string.Create(CultureInfo.InvariantCulture, $"Watching the UI thread: a ping every {pingInterval.TotalSeconds:0} s, the app ends after {unresponsiveLimit.TotalSeconds:0} s without an answer."));
+		new Thread(Watch) { IsBackground = true, Name = LogTag }.Start();
+		Log.Info(LogTag, string.Create(CultureInfo.InvariantCulture, $"Watching the UI thread: a ping every {PingInterval.TotalSeconds:0} s, the app ends after {UnresponsiveLimit.TotalSeconds:0} s without an answer."));
 	}
 
 	static void Watch()
@@ -46,7 +46,7 @@ static class UiThreadWatchdog
 				handler.Post(ping);
 			}
 
-			Thread.Sleep(pingInterval);
+			Thread.Sleep(PingInterval);
 
 			// A breakpoint must never end a developer's app.
 			if (Android.OS.Debug.IsDebuggerConnected || System.Diagnostics.Debugger.IsAttached)
@@ -62,7 +62,7 @@ static class UiThreadWatchdog
 			}
 
 			var silence = Stopwatch.GetElapsedTime(Volatile.Read(ref pingPostedAt));
-			if (silence >= unresponsiveLimit)
+			if (silence >= UnresponsiveLimit)
 			{
 				DumpAndEndTheProcess(silence);
 			}
@@ -72,16 +72,16 @@ static class UiThreadWatchdog
 	static void DumpAndEndTheProcess(TimeSpan silence)
 	{
 		var pid = Process.MyPid();
-		Log.Error(logTag, string.Create(CultureInfo.InvariantCulture,
-			$"The UI thread has not answered for {silence.TotalSeconds:0} s (limit {unresponsiveLimit.TotalSeconds:0} s): logging every thread's Java stack, requesting an ART dump of pid {pid} under /data/anr where Android 8 or newer allows it (neither dump has managed .NET frames), then ending the app so that XHarness reports the hang now."));
+		Log.Error(LogTag, string.Create(CultureInfo.InvariantCulture,
+			$"The UI thread has not answered for {silence.TotalSeconds:0} s (limit {UnresponsiveLimit.TotalSeconds:0} s): logging every thread's Java stack, requesting an ART dump of pid {pid} under /data/anr where Android 8 or newer allows it (neither dump has managed .NET frames), then ending the app so that XHarness reports the hang now."));
 
 		try
 		{
-			JavaThreadDump.Write(logTag, "UI thread hang: Java stacks (main first)", JavaThreadDump.Capture());
+			JavaThreadDump.Write(LogTag, "UI thread hang: Java stacks (main first)", JavaThreadDump.Capture());
 		}
 		catch (Exception ex)
 		{
-			Log.Error(logTag, $"Capturing the Java stacks failed: {ex}");
+			Log.Error(LogTag, $"Capturing the Java stacks failed: {ex}");
 		}
 		finally
 		{
@@ -93,12 +93,12 @@ static class UiThreadWatchdog
 				}
 				else
 				{
-					Log.Error(logTag, "ART dump: not requested on Android 7, where SIGQUIT aborts the app.");
+					Log.Error(LogTag, "ART dump: not requested on Android 7, where SIGQUIT aborts the app.");
 				}
 			}
 			finally
 			{
-				Log.Error(logTag, "Ending the process.");
+				Log.Error(LogTag, "Ending the process.");
 				Process.KillProcess(pid);
 			}
 		}

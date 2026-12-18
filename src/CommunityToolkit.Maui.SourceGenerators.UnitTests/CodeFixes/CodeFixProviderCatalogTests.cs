@@ -82,7 +82,7 @@ public class CodeFixProviderCatalogTests
 		var fixableIds = CreateProvider(providerType).FixableDiagnosticIds;
 
 		Assert.NotEmpty(fixableIds);
-		Assert.All(fixableIds, static id => Assert.True(BindablePropertyGeneratorDiagnostics.descriptorsById.ContainsKey(id), $"{id} is not a descriptor ID."));
+		Assert.All(fixableIds, static id => Assert.True(BindablePropertyGeneratorDiagnostics.DescriptorsById.ContainsKey(id), $"{id} is not a descriptor ID."));
 	}
 
 	[Fact]
@@ -90,7 +90,7 @@ public class CodeFixProviderCatalogTests
 	{
 		var fixedIds = GetFixedIds().ToHashSet(StringComparer.Ordinal);
 
-		var undecided = BindablePropertyGeneratorDiagnostics.descriptorsById.Keys
+		var undecided = BindablePropertyGeneratorDiagnostics.DescriptorsById.Keys
 			.Where(id => !fixedIds.Contains(id) && !idsWithoutCodeFix.ContainsKey(id))
 			.OrderBy(static id => id, StringComparer.Ordinal)
 			.ToList();
@@ -113,7 +113,7 @@ public class CodeFixProviderCatalogTests
 
 		Assert.All(idsWithoutCodeFix, entry =>
 		{
-			Assert.True(BindablePropertyGeneratorDiagnostics.descriptorsById.ContainsKey(entry.Key), $"{entry.Key} is not a descriptor ID.");
+			Assert.True(BindablePropertyGeneratorDiagnostics.DescriptorsById.ContainsKey(entry.Key), $"{entry.Key} is not a descriptor ID.");
 			Assert.False(string.IsNullOrWhiteSpace(entry.Value), $"{entry.Key} needs a reason.");
 			Assert.DoesNotContain(entry.Key, fixedIds);
 		});

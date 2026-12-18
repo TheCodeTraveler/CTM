@@ -941,7 +941,7 @@ sealed class MatrixScenarioRunner : IDisposable
 	void RecordAFrameOfTheFirstRun(BindableProperty notifiedProperty, double value, List<MatrixRun> runsOfTheProperty)
 	{
 		if (notifiedProperty != property || firstRun is null || firstRun.HasStoppedAnimating || !runsOfTheProperty.TrueForAll(run => ReferenceEquals(run, firstRun) || run.HasEnded)
-			|| (MatrixValues.IsTranslation(property) && !view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle)))
+			|| (MatrixValues.IsTranslation(property) && !view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle)))
 		{
 			return;
 		}
@@ -2179,7 +2179,7 @@ sealed class MatrixScenarioRunner : IDisposable
 	void PerformTheActsOfTheTurnThatEndedAFrame()
 	{
 		if (!hasEndingStarted && scenario.Ending is RunEnding.TokenCancelledInTheTurnOfANaturalEnd && firstRun is not null && !firstRun.HasEnded && FramesSince(firstRun) >= finalWriteFrame
-			&& !view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle))
+			&& !view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle))
 		{
 			PerformTheEnding();
 		}

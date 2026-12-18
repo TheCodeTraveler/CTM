@@ -1031,7 +1031,7 @@ public class CameraManagerWindowsCaptureTests : CameraHandlerTestBase
 
 			await scope.Manager.UpdateCurrentCamera(unknownCamera, CancellationToken.None);
 
-			Assert.Equal(CameraManagerWindowsTests.cameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
+			Assert.Equal(CameraManagerWindowsTests.CameraThatCannotBeOpenedMessage, Assert.IsType<CameraException>(Assert.Single(errors.Errors)).Message);
 			Assert.True(scope.Access.IsInitialized);
 			Assert.Null(scope.Access.MediaCapture);
 

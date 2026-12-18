@@ -133,7 +133,7 @@ public class CancellationAtTheNaturalEndTests : BaseAnimationTest
 		{
 			rig.Ticker.FireFrame();
 
-			if (!wasThePendingRunCancelledAfterItsEnd && !rig.View.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle) && !runTask.IsCompleted)
+			if (!wasThePendingRunCancelledAfterItsEnd && !rig.View.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle) && !runTask.IsCompleted)
 			{
 				wasThePendingRunCancelledAfterItsEnd = true;
 				cancellation.Cancel();

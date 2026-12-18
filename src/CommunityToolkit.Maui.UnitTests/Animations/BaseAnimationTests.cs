@@ -12,7 +12,7 @@ public abstract class BaseAnimationTests<TAnimation> : BaseAnimationTest where T
 {
 	static readonly string[] animationHandles =
 	[
-		KeyframeAnimationExtensions.animationHandle,
+		KeyframeAnimationExtensions.AnimationHandle,
 		nameof(Microsoft.Maui.Controls.ViewExtensions.FadeToAsync),
 		nameof(Microsoft.Maui.Controls.ViewExtensions.ScaleToAsync),
 		nameof(Microsoft.Maui.Controls.ViewExtensions.RotateToAsync),

@@ -250,7 +250,7 @@ public sealed class AttachedBindablePropertyAttributeCodeFixProvider : CodeFixPr
 	static Dictionary<string, string> GetProtectedFamilyReplacements(AttributeSyntax attribute, SemanticModel semanticModel, CancellationToken cancellationToken)
 	{
 		var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
-		foreach (var settingName in AttachedBindablePropertyRules.accessibilityArgumentNames)
+		foreach (var settingName in AttachedBindablePropertyRules.AccessibilityArgumentNames)
 		{
 			if (FindNamedArgument(attribute, settingName) is AttributeArgumentSyntax argument
 				&& semanticModel.GetConstantValue(argument.Expression, cancellationToken).Value is int modifierValue

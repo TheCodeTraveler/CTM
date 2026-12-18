@@ -25,8 +25,8 @@ public class NotificationArtworkCacheAndroidTests
 
 		Assert.NotNull(bitmap);
 		var largerSide = Math.Max(bitmap.Width, bitmap.Height);
-		Assert.True(largerSide <= NotificationArtworkCache.maximumArtworkDimension, $"Larger side was {largerSide}.");
-		Assert.True(largerSide > NotificationArtworkCache.maximumArtworkDimension / 2, $"Larger side was {largerSide}.");
+		Assert.True(largerSide <= NotificationArtworkCache.MaximumArtworkDimension, $"Larger side was {largerSide}.");
+		Assert.True(largerSide > NotificationArtworkCache.MaximumArtworkDimension / 2, $"Larger side was {largerSide}.");
 	}
 
 	[Fact]
@@ -37,7 +37,7 @@ public class NotificationArtworkCacheAndroidTests
 		var bitmap = cache.GetOrDecode(CreateJpeg(4000, 2000));
 
 		Assert.NotNull(bitmap);
-		Assert.True(bitmap.Width <= NotificationArtworkCache.maximumArtworkDimension);
+		Assert.True(bitmap.Width <= NotificationArtworkCache.MaximumArtworkDimension);
 		Assert.Equal(2.0, (double)bitmap.Width / bitmap.Height, 0.05);
 	}
 

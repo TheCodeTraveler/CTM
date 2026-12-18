@@ -10,7 +10,7 @@ readonly record struct KeyframeRunSettings(uint Length, Easing? Easing, Func<Key
 static class KeyframeAnimationExtensions
 {
 	// One handle for every keyframe animation: a view runs one at a time, so no run reads another run's keyframe values as the view's original values
-	internal const string animationHandle = "CommunityToolkit.Maui.Animations.KeyframeAnimation";
+	internal const string AnimationHandle = "CommunityToolkit.Maui.Animations.KeyframeAnimation";
 
 	// A Fade, Scale or Rotate run that starts while a keyframe animation animates one of its properties must stop that keyframe animation, which the shared keyframe handle alone cannot tell
 	static readonly ConditionalWeakTable<VisualElement, RunningRun> runningRuns = new();
@@ -34,7 +34,7 @@ static class KeyframeAnimationExtensions
 	{
 		if (runningRuns.TryGetValue(view, out var run) && run.AnimatedProperties.Contains(property))
 		{
-			AnimatedWriteScope.AbortAnimation(view, animationHandle);
+			AnimatedWriteScope.AbortAnimation(view, AnimationHandle);
 		}
 	}
 
@@ -85,7 +85,7 @@ static class KeyframeAnimationExtensions
 		// A .NET MAUI animation of these properties, the app's own or a ScaleAnimation's or RotateAnimation's, that outlives this run would otherwise finish at its target after this run restored the view
 		AnimatedWriteScope.Run(() =>
 		{
-			view.AbortAnimation(animationHandle);
+			view.AbortAnimation(AnimationHandle);
 
 			foreach (var property in animatedProperties)
 			{
@@ -139,7 +139,7 @@ static class KeyframeAnimationExtensions
 				if (!isCommitting && TryFindPropertiesTheAppAnimates(view, animatedProperties, out var propertiesTheAppAnimatesNow))
 				{
 					propertiesTheAppAnimates = propertiesTheAppAnimatesNow;
-					AnimatedWriteScope.AbortAnimation(view, animationHandle);
+					AnimatedWriteScope.AbortAnimation(view, AnimationHandle);
 					return;
 				}
 
@@ -156,7 +156,7 @@ static class KeyframeAnimationExtensions
 						throw;
 					}
 				}
-			}).Commit(view, animationHandle, 16, runSettings.Length, Easing.Linear, (_, _) =>
+			}).Commit(view, AnimationHandle, 16, runSettings.Length, Easing.Linear, (_, _) =>
 			{
 				// MAUI's finished step still calls this when the step it played first ended the run
 				if (run.HasMauisAnimationEnded)
@@ -199,7 +199,7 @@ static class KeyframeAnimationExtensions
 
 			if (frameException is not null && !run.HasMauisAnimationEnded)
 			{
-				AnimatedWriteScope.AbortAnimation(view, animationHandle);
+				AnimatedWriteScope.AbortAnimation(view, AnimationHandle);
 			}
 		}
 		catch
@@ -229,7 +229,7 @@ static class KeyframeAnimationExtensions
 
 			if (!isCommitting && !run.HasMauisAnimationEnded)
 			{
-				AnimatedWriteScope.AbortAnimation(view, animationHandle);
+				AnimatedWriteScope.AbortAnimation(view, AnimationHandle);
 			}
 
 			return true;
@@ -374,7 +374,7 @@ static class KeyframeAnimationExtensions
 		// Once this run's animation ended the handle may belong to a newer run, which this token must not stop, even before this run settled
 		if (!run.HasMauisAnimationEnded)
 		{
-			AnimatedWriteScope.AbortAnimation(view, animationHandle);
+			AnimatedWriteScope.AbortAnimation(view, AnimationHandle);
 		}
 	}
 

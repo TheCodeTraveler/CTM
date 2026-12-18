@@ -23,7 +23,7 @@ readonly record struct CameraClosedResult(CameraClosedVerdict Verdict, TimeSpan 
 static class CameraClosedCheck
 {
 	// Long enough that a binding which is stuck in PENDING_OPEN and opens as soon as its camera is free is still seen as in use.
-	internal static readonly TimeSpan stableWindow = TimeSpan.FromMilliseconds(600);
+	internal static readonly TimeSpan StableWindow = TimeSpan.FromMilliseconds(600);
 
 	// observedFor is how long the caller has been watching: a camera counts as free only for as long as both the camera service and the
 	// caller have seen it free, so a binding that is opening right now cannot be missed just because the camera was free before the check.

@@ -116,7 +116,7 @@ public sealed class BindablePropertyCallbackAnalyzer : DiagnosticAnalyzer
 		foreach (var diagnosticInfo in diagnostics)
 		{
 			var location = diagnosticInfo.FilePath.Length is 0 ? attributeSyntax.GetLocation() : Location.Create(attributeSyntax.SyntaxTree, diagnosticInfo.TextSpan);
-			var descriptor = BindablePropertyGeneratorDiagnostics.descriptorsById[diagnosticInfo.DescriptorId];
+			var descriptor = BindablePropertyGeneratorDiagnostics.DescriptorsById[diagnosticInfo.DescriptorId];
 			var additionalLocations = CreateAdditionalLocations(context.Compilation, diagnosticInfo);
 			context.ReportDiagnostic(Diagnostic.Create(descriptor, location, additionalLocations, properties: null, diagnosticInfo.MessageArguments.AsImmutableArray().Cast<object?>().ToArray()));
 		}

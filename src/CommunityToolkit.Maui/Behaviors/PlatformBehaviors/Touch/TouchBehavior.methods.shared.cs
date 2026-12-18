@@ -13,9 +13,7 @@ public partial class TouchBehavior : IDisposable
 	bool isDisposed;
 
 #if !(ANDROID || IOS || MACCATALYST || WINDOWS)
-#pragma warning disable CA1822 // GestureManager reads it on the instance on every platform, and the platform versions use instance state
 	internal bool IsClickedRaisedByPlatformView => false;
-#pragma warning restore CA1822
 #endif
 
 	/// <inheritdoc/>

@@ -24,7 +24,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			var item = handler.Manager!.NativePlayer!.CurrentItem;
 			Assert.EndsWith("/avplayer/video.mp4", AssetPath(item));
@@ -42,7 +42,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(rootAudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(RootAudioResource));
 
 			var item = handler.Manager!.NativePlayer!.CurrentItem;
 			Assert.EndsWith("/root_audio.m4a", AssetPath(item));
@@ -60,7 +60,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			events.States.Clear();
 
 			mediaElement.Source = ResourceSource("avplayer/does_not_exist.mp4");
@@ -92,7 +92,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			mediaElement.Source = new ResourceMediaSource { Path = path };
 			await manager.TakeSourceUpdates();
@@ -136,7 +136,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			Assert.NotNull(manager.NativePlayer!.CurrentItem);
 
 			mediaElement.Source = new FileMediaSource { Path = path };
@@ -224,7 +224,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			mediaElement.Source = new UriMediaSource();
 			await manager.TakeSourceUpdates();
@@ -246,7 +246,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			var setterException = Record.Exception(() => mediaElement.Source = new AppleUnknownMediaSource());
 			await manager.TakeSourceUpdates();
@@ -279,7 +279,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			Assert.NotNull(manager.NativePlayer!.CurrentItem);
 
 			mediaElement.Source = source switch
@@ -312,7 +312,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			AotSafeAssert.Equal((64, 48), (mediaElement.MediaWidth, mediaElement.MediaHeight));
 			events.States.Clear();
 
@@ -337,7 +337,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			events.States.Clear();
 
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			Assert.Equal(MediaElementState.Opening, events.States[0]);
 			AotSafeAssert.Contains(MediaElementState.Paused, events.States);
@@ -355,7 +355,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			var player = handler.Manager!.NativePlayer!;
 
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not start playing.");
 			Assert.Equal(1f, player.Rate);
@@ -373,7 +373,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			var player = handler.Manager!.NativePlayer!;
 
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			Assert.Equal(0f, player.Rate);
 			Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
@@ -388,7 +388,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(rotatedVideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(RotatedVideoResource));
 
 			var track = handler.Manager!.NativePlayerItem!.Asset.Tracks.Single();
 			AotSafeAssert.Equal((64, 48), (track.NaturalSize.Width, track.NaturalSize.Height));
@@ -405,7 +405,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
 
 			Assert.Equal(1, events.Opened);
 			Assert.Empty(events.Failures);
@@ -425,7 +425,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			var player = handler.Manager!.NativePlayer!;
 
-			Assert.Null(await SetSourceAsync(mediaElement, handler, ResourceSource(tracklessResource)));
+			Assert.Null(await SetSourceAsync(mediaElement, handler, ResourceSource(TracklessResource)));
 
 			// A well-formed file without any track: AVFoundation has nothing to play (AVAsset.Playable is false). Most iOS versions leave the
 			// item Unknown and iOS 16.4 can make it ReadyToPlay; either way the media is not opened and is reported as failed once.
@@ -491,7 +491,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 				await Record.ExceptionAsync(handler.Manager!.TakeSourceUpdates);
 				await WaitUntilAsync(() => events.Failures.Count > 0, "MediaFailed was not raised.");
 
-				await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+				await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 				AotSafeAssert.Equal((64, 48), (mediaElement.MediaWidth, mediaElement.MediaHeight));
 				Assert.Equal(AVPlayerItemStatus.ReadyToPlay, handler.Manager.NativePlayerItem!.Status);
@@ -533,7 +533,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 				var statesBeforeValidSource = events.States.Count;
 				var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
-				mediaElement.Source = ResourceSource(videoResource);
+				mediaElement.Source = ResourceSource(VideoResource);
 				await handler.Manager.TakeSourceUpdates();
 
 				// Asserted before MediaOpened so a stall of the new player is told apart from a player that was never replaced
@@ -594,7 +594,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 				mediaElement.Source = null;
 				await Record.ExceptionAsync(handler.Manager.TakeSourceUpdates);
 
-				await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+				await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 				Assert.Equal(AVPlayerItemStatus.ReadyToPlay, handler.Manager.NativePlayerItem!.Status);
 			});
@@ -620,7 +620,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 			try
 			{
-				await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+				await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 				Assert.NotSame(fake, handler.Manager.NativePlayer);
 				Assert.Same(handler.Manager.NativePlayer, handler.Manager.NativePlayerViewController.Player);
@@ -675,7 +675,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			await HostAsync(mediaElement, async handler =>
 			{
-				await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+				await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 				AotSafeAssert.Equal((64, 48), (mediaElement.MediaWidth, mediaElement.MediaHeight));
 
 				await SetSourceAsync(mediaElement, handler, MediaSource.FromFile(path));
@@ -737,7 +737,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			};
 
 			var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
-			var setterException = Record.Exception(() => mediaElement.Source = ResourceSource(videoResource));
+			var setterException = Record.Exception(() => mediaElement.Source = ResourceSource(VideoResource));
 			await manager.TakeSourceUpdates();
 
 			Assert.Null(setterException);
@@ -777,7 +777,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
 			var statesBeforeTheSource = events.States.Count;
 			isSettingTheSource = true;
-			var setterException = Record.Exception(() => mediaElement.Source = ResourceSource(videoResource));
+			var setterException = Record.Exception(() => mediaElement.Source = ResourceSource(VideoResource));
 			isSettingTheSource = false;
 			await manager.TakeSourceUpdates();
 
@@ -820,7 +820,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			// The context receives what would be rethrown on the dispatcher, and runs the rest of the update inline on this thread.
 			var context = new AppleCapturingSynchronizationContext();
 			Exception? setterException = null;
-			context.Run(() => setterException = Record.Exception(() => mediaElement.Source = ResourceSource(videoResource)));
+			context.Run(() => setterException = Record.Exception(() => mediaElement.Source = ResourceSource(VideoResource)));
 			Assert.Null(setterException);
 			Assert.Empty(events.Failures);
 
@@ -849,7 +849,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager;
 			Assert.NotNull(manager);
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			var isSettingTheSource = false;
 			mediaElement.StateChanged += (_, e) =>
 			{
@@ -888,7 +888,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager;
 			Assert.NotNull(manager);
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			var isSettingTheSource = false;
 			mediaElement.PropertyChanged += (_, e) =>
 			{
@@ -910,8 +910,8 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			Assert.Equal(MediaElementState.Failed, mediaElement.CurrentState);
 			Assert.Equal(TimeSpan.Zero, mediaElement.Duration);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
-			Assert.Equal(videoDuration.TotalSeconds, mediaElement.Duration.TotalSeconds, precision: 1);
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			Assert.Equal(VideoDuration.TotalSeconds, mediaElement.Duration.TotalSeconds, precision: 1);
 		});
 	}
 
@@ -928,7 +928,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			await manager.TakeSourceUpdates();
 
 			// Same main-thread turn: the first update is still loading the video's tracks when the second one clears the source.
-			mediaElement.Source = ResourceSource(videoResource);
+			mediaElement.Source = ResourceSource(VideoResource);
 			mediaElement.Source = null;
 			await manager.TakeSourceUpdates();
 
@@ -958,7 +958,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			mediaElement.ShouldAutoPlay = true;
 
 			// Same main-thread turn: the video's item is replaced before its status handler (or, before #3281, the rest of its update) runs.
-			mediaElement.Source = ResourceSource(videoResource);
+			mediaElement.Source = ResourceSource(VideoResource);
 			mediaElement.Source = null;
 			await manager.TakeSourceUpdates();
 			await DrainMainQueueAsync();
@@ -982,7 +982,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await InvokeOnMainThreadAsync(async () =>
 		{
 			using var manager = new AppleMediaManager(MauiContext, mediaElement, TestDispatcher.Current);
-			mediaElement.Source = ResourceSource(videoResource);
+			mediaElement.Source = ResourceSource(VideoResource);
 
 			await manager.UpdateSource();
 
@@ -1000,10 +1000,10 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			var metadata = GetMetadata(manager);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
 
 			Assert.Same(metadata, GetMetadata(manager));
 		});
@@ -1041,7 +1041,7 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 
 			AotSafeAssert.Equal((64, 48), (mediaElement.MediaWidth, mediaElement.MediaHeight));
 		});
