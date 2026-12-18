@@ -4,6 +4,7 @@ on:
     push:
         branches:
             - main
+            - ci-editorconfig-fix
         tags:
             - '*'
         paths-ignore:
