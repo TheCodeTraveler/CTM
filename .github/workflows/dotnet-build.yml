@@ -84,8 +84,7 @@ jobs:
 
             -   name: Install .NET MAUI Workload
                 run: |
-                    dotnet workload install maui
-                    dotnet workload update
+                    dotnet workload install maui --version 11.0.101.1
 
             -   name: Display dotnet info
                 run: dotnet --info
@@ -158,10 +157,18 @@ jobs:
                     distribution: 'microsoft'
                     java-version: '21'
 
-            -   name: Install .NET MAUI Workload
+            -   name: Pin the SDK band 11.0.1xx for workload set 11.0.100
+                shell: pwsh
                 run: |
-                    dotnet workload install maui
-                    dotnet workload update
+                    $json = Get-Content global.json -Raw | ConvertFrom-Json
+                    $json.sdk.version = '11.0.100'
+                    $json.sdk.rollForward = 'latestPatch'
+                    $json | ConvertTo-Json -Depth 10 | Set-Content global.json
+                    Get-Content global.json
+                    dotnet --version
+
+            -   name: Install .NET MAUI Workload
+                run: dotnet workload install maui --version 11.0.100
 
             -   name: Display dotnet info
                 run: dotnet --info
