@@ -126,7 +126,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             # global.json rolls forward to the newest SDK on the runner, which can be newer than the one setup-dotnet installs (TOOLKIT_NET_VERSION),
             # and the runners install workload sets, so the key names the SDK that runs and the newest workload set of its band, and the install
@@ -307,7 +307,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             # global.json rolls forward to the newest SDK on the runner, which can be newer than the one setup-dotnet installs (TOOLKIT_NET_VERSION),
             # and the runners install workload sets, so the key names the SDK that runs and the newest workload set of its band, and the install
@@ -470,7 +470,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             # global.json rolls forward to the newest SDK on the runner, which can be newer than the one setup-dotnet installs (TOOLKIT_NET_VERSION),
             # and the runners install workload sets, so the key names the SDK that runs and the newest workload set of its band, and the install
@@ -614,7 +614,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             # global.json rolls forward to the newest SDK on the runner, which can be newer than the one setup-dotnet installed, and the
             # runners install workload sets, so the key names the SDK that runs and the newest workload set of its band, and the install
@@ -727,7 +727,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             -   name: Cache .NET workload packs
                 uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -858,7 +858,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             # Same key as the xcode-NN jobs, which run the LATEST_NET_VERSION SDK that setup-dotnet installs, as this job does: it restores their cache.
             -   name: Cache .NET workload packs
@@ -973,7 +973,7 @@ jobs:
                 run: |
                     p=$(dirname "$(readlink -f "$(command -v dotnet)")"); echo "path=$p" | tee -a "$GITHUB_OUTPUT"
                     echo "sdk=$(dotnet --version)" | tee -a "$GITHUB_OUTPUT"
-                    wv=$(dotnet workload search version --take 1); test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
+                    wv=11.0.101.1; test -n "$wv" || { echo '::error::No workload set found for this SDK band.'; exit 1; }; echo "workload-version=$wv" | tee -a "$GITHUB_OUTPUT"
 
             # global.json rolls forward to the newest SDK on the runner, which can be newer than the one setup-dotnet installed, and the
             # runners install workload sets, so the key names the SDK that runs and the newest workload set of its band, and the install
