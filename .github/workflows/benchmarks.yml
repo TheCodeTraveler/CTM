@@ -4,6 +4,7 @@ on:
     push:
         branches:
             - main
+            - probe-3569-pins
         tags:
             - '*'
         paths-ignore:
