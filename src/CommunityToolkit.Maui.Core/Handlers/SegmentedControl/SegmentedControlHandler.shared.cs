@@ -155,6 +155,7 @@ public partial class SegmentedControlHandler : ViewHandler<ISegmentedControl, Pl
 
 	static bool IsInRange(int index, int count) => index >= 0 && index < count;
 
+#pragma warning disable CA1822 // They use instance state on Android and Windows, and SegmentedControl calls them on the handler instance on every platform
 	internal void RecordSegmentsChange(NotifyCollectionChangedEventArgs e, IReadOnlyList<string> segmentsAfterChange)
 	{
 #if ANDROID || WINDOWS
@@ -175,6 +176,7 @@ public partial class SegmentedControlHandler : ViewHandler<ISegmentedControl, Pl
 		wereSegmentsReplaced = true;
 #endif
 	}
+#pragma warning restore CA1822
 
 #if ANDROID || WINDOWS
 	SegmentsChange[] TakeSegmentsChanges()

@@ -48,7 +48,7 @@ public class MediaManagerStreamSourceAppleTests : AppleMediaElementTestBase
 			var item = handler.Manager!.NativePlayerItem!;
 			Assert.Equal("stream://media", ((AVUrlAsset)item.Asset).Url.AbsoluteString);
 			AotSafeAssert.Equal((64, 48), (mediaElement.MediaWidth, mediaElement.MediaHeight));
-			Assert.Equal(VideoDuration.TotalSeconds, item.Duration.Seconds, precision: 1);
+			Assert.Equal(videoDuration.TotalSeconds, item.Duration.Seconds, precision: 1);
 			Assert.Equal(1, events.Opened);
 			Assert.Empty(events.Failures);
 			Assert.Contains(stream.Calls, call => call.StartsWith("Read@", StringComparison.Ordinal));
@@ -88,7 +88,7 @@ public class MediaManagerStreamSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			mediaElement.Source = new StreamMediaSource();
 			await manager.TakeSourceUpdates();
@@ -113,7 +113,7 @@ public class MediaManagerStreamSourceAppleTests : AppleMediaElementTestBase
 			Assert.NotNull(loader);
 			Assert.NotEqual(NativeHandle.Zero, loader.Handle);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			Assert.Null(GetStreamResourceLoader(manager));
 			Assert.Equal(NativeHandle.Zero, loader.Handle);
@@ -177,7 +177,7 @@ public class MediaManagerStreamSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			stream.Position = 5;
 
 			// How the read failure is reported is StreamThatFailsToReadIsReportedAsFailedAndReplacesThePreviousMedia below.
@@ -200,7 +200,7 @@ public class MediaManagerStreamSourceAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var previousItem = manager.NativePlayer!.CurrentItem;
 
 			var setterException = Record.Exception(() => mediaElement.Source = MediaSource.FromStream(stream));

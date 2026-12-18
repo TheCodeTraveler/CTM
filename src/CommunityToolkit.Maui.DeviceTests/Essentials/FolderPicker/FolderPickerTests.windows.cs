@@ -36,14 +36,13 @@ public partial class FolderPickerTests
 		// by calling that method itself.
 		using var cancellation = new CancellationTokenSource();
 		await cancellation.CancelAsync();
-		var picker = new FolderPickerImplementation();
-		var withInitialPath = typeof(FolderPickerImplementation).GetMethod("InternalPickAsync", BindingFlags.NonPublic | BindingFlags.Instance, [typeof(string), typeof(CancellationToken)])
+		var withInitialPath = typeof(FolderPickerImplementation).GetMethod("InternalPickAsync", BindingFlags.NonPublic | BindingFlags.Static, [typeof(string), typeof(CancellationToken)])
 			?? throw new InvalidOperationException("FolderPickerImplementation.InternalPickAsync(string, CancellationToken) was not found.");
-		var withoutInitialPath = typeof(FolderPickerImplementation).GetMethod("InternalPickAsync", BindingFlags.NonPublic | BindingFlags.Instance, [typeof(CancellationToken)])
+		var withoutInitialPath = typeof(FolderPickerImplementation).GetMethod("InternalPickAsync", BindingFlags.NonPublic | BindingFlags.Static, [typeof(CancellationToken)])
 			?? throw new InvalidOperationException("FolderPickerImplementation.InternalPickAsync(CancellationToken) was not found.");
 
-		await Assert.ThrowsAsync<OperationCanceledException>(() => InvokeOnMainThreadAsync(() => (Task<Folder>)withInitialPath.Invoke(picker, [Path.GetTempPath(), cancellation.Token])!));
-		await Assert.ThrowsAsync<OperationCanceledException>(() => InvokeOnMainThreadAsync(() => (Task<Folder>)withoutInitialPath.Invoke(picker, [cancellation.Token])!));
+		await Assert.ThrowsAsync<OperationCanceledException>(() => InvokeOnMainThreadAsync(() => (Task<Folder>)withInitialPath.Invoke(null, [Path.GetTempPath(), cancellation.Token])!));
+		await Assert.ThrowsAsync<OperationCanceledException>(() => InvokeOnMainThreadAsync(() => (Task<Folder>)withoutInitialPath.Invoke(null, [cancellation.Token])!));
 		Assert.Equal(0, CountOpenDialogs());
 	}
 
@@ -226,7 +225,7 @@ public partial class FolderPickerTests
 		await AssertionExtensions.AssertEventually(() => CountOpenDialogs() is 0, timeout: 5000, message: "The second folder dialog is still open after its token was canceled.");
 	}
 
-	Task PrepareHostAsync() => Task.CompletedTask;
+	static Task PrepareHostAsync() => Task.CompletedTask;
 
 	static Task AssertNoPickerWasStartedAsync()
 	{

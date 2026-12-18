@@ -6,7 +6,7 @@ sealed class NotificationArtworkCache
 {
 	// Bounds only the decode: notify() scales the large icon down to 48 dp itself (NotificationCompat to 320 dp before API 27), so a
 	// full-size cover would only cost memory.
-	internal const int MaximumArtworkDimension = 1024;
+	internal const int maximumArtworkDimension = 1024;
 
 	byte[]? cachedBytes;
 	Bitmap? cachedBitmap;
@@ -50,7 +50,7 @@ sealed class NotificationArtworkCache
 		}
 
 		var sampleSize = 1;
-		while (largerSide / sampleSize > MaximumArtworkDimension)
+		while (largerSide / sampleSize > maximumArtworkDimension)
 		{
 			sampleSize *= 2;
 		}

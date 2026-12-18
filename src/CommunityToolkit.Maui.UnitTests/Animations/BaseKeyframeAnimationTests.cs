@@ -82,11 +82,11 @@ public abstract class BaseKeyframeAnimationTests<TAnimation> : BaseAnimationTest
 		var firstChange = WaitForAnyChangeAsync(view, startingValues, token);
 		var keyframeRun = keyframeAnimation.Animate(view, token);
 		await firstChange;
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeTrue();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeTrue();
 
 		behavior.AnimateCommand.Execute(token);
 
-		view.AnimationIsRunning(KeyframeAnimationExtensions.AnimationHandle).Should().BeFalse();
+		view.AnimationIsRunning(KeyframeAnimationExtensions.animationHandle).Should().BeFalse();
 		AssertAnimatedPropertiesEqual(view, startingValues);
 		await keyframeRun.WaitAsync(waitTimeout, token);
 
@@ -169,7 +169,7 @@ public abstract class BaseKeyframeAnimationTests<TAnimation> : BaseAnimationTest
 		return turningPoints;
 	}
 
-	protected override void Interrupt(VisualElement view) => view.AbortAnimation(KeyframeAnimationExtensions.AnimationHandle);
+	protected override void Interrupt(VisualElement view) => view.AbortAnimation(KeyframeAnimationExtensions.animationHandle);
 
 	protected void AssertAnimatedPropertiesEqual(VisualElement view, double[] expectedValues)
 	{

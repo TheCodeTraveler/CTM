@@ -764,7 +764,7 @@ public partial class CameraView : View, ICameraView, IDisposable
 		// already, which it throws instead
 		return new(async token => await ExecuteCommand(() => cameraView.StartCameraPreview(token), ex =>
 		{
-			if (!ex.Data.Contains(CameraManager.ReportedByTheConnectionKey))
+			if (!ex.Data.Contains(CameraManager.reportedByTheConnectionKey))
 			{
 				cameraView.ReportError(ex);
 			}

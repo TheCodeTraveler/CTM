@@ -396,14 +396,14 @@ public partial class FolderPickerTests
 
 	static readonly TimeSpan viewServiceSettleTime = TimeSpan.FromSeconds(3);
 
-	Task PrepareHostAsync() => Task.CompletedTask;
+	static Task PrepareHostAsync() => Task.CompletedTask;
 
 	static async Task AssertNoPickerWasStartedAsync() =>
 		Assert.False(await FilesApplePicker.IsPickerPresentedAsync(), "A document picker is on screen.");
 
 	static string TemporaryRoot => NSFileManager.DefaultManager.GetTemporaryDirectory().Path!;
 
-	async Task<(Task<FolderPickerResult> Operation, UIDocumentPickerViewController Picker, object PickerDelegate)> StartPickAsync(string? initialPath = null, CancellationToken token = default)
+	static async Task<(Task<FolderPickerResult> Operation, UIDocumentPickerViewController Picker, object PickerDelegate)> StartPickAsync(string? initialPath = null, CancellationToken token = default)
 	{
 		var operation = await StartOnMainThreadAsync(() => initialPath is null
 			? FolderPicker.Default.PickAsync(token)

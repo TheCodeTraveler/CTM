@@ -21,16 +21,16 @@ static class AttachedBindablePropertyRules
 	const int privateAccessModifierValue = 5;
 	const int noneAccessModifierValue = 6;
 	const string bindablePropertyAccessibilityArgumentName = "BindablePropertyAccessibility";
-	internal const string ValidBindablePropertyAccessModifierNames = "Public, Internal, ProtectedInternal, Protected, PrivateProtected, Private";
-	internal const string ValidAccessModifierNames = ValidBindablePropertyAccessModifierNames + ", None";
-	internal const string BindablePropertyFieldHostAlternatives = "Public, Internal or Private";
-	internal const string AccessorHostAlternatives = "Public, Internal, Private or None";
+	internal const string validBindablePropertyAccessModifierNames = "Public, Internal, ProtectedInternal, Protected, PrivateProtected, Private";
+	internal const string validAccessModifierNames = validBindablePropertyAccessModifierNames + ", None";
+	internal const string bindablePropertyFieldHostAlternatives = "Public, Internal or Private";
+	internal const string accessorHostAlternatives = "Public, Internal, Private or None";
 
 	static readonly string[] ignoredSettingsForDeclaredField = ["BindablePropertyAccessibility", "BindablePropertyXmlDocumentation"];
 	static readonly string[] getterSettingsIgnoredForDeclaredAccessor = ["GetterAccessibility", "GetterMethodXmlDocumentation"];
 	static readonly string[] setterSettingsIgnoredForDeclaredAccessor = ["SetterMethodXmlDocumentation"];
 	static readonly (string AccessibilityName, string DocumentationName, string MethodPrefix)[] accessorDocumentationSettings = [("GetterAccessibility", "GetterMethodXmlDocumentation", "Get"), ("SetterAccessibility", "SetterMethodXmlDocumentation", "Set")];
-	internal static readonly string[] AccessibilityArgumentNames = ["GetterAccessibility", "SetterAccessibility", bindablePropertyAccessibilityArgumentName];
+	internal static readonly string[] accessibilityArgumentNames = ["GetterAccessibility", "SetterAccessibility", bindablePropertyAccessibilityArgumentName];
 	static readonly ImmutableDictionary<string, string?> publicTypeNeededProperties = ImmutableDictionary<string, string?>.Empty.Add(DiagnosticPropertyNames.SuggestedAccessModifier, "Public");
 
 	public static Diagnostic CreateNonPartialRecordHostDiagnostic(INamedTypeSymbol hostSymbol) =>
@@ -57,7 +57,7 @@ static class AttachedBindablePropertyRules
 
 		if (TryFindInvalidAccessibilityArgument(attributeData, out var invalidArgumentName, out var invalidArgumentValue))
 		{
-			var validNames = invalidArgumentName is bindablePropertyAccessibilityArgumentName ? ValidBindablePropertyAccessModifierNames : ValidAccessModifierNames;
+			var validNames = invalidArgumentName is bindablePropertyAccessibilityArgumentName ? validBindablePropertyAccessModifierNames : validAccessModifierNames;
 			var properties = ImmutableDictionary<string, string?>.Empty.Add(DiagnosticPropertyNames.ArgumentName, invalidArgumentName);
 			diagnostics.Add(Diagnostic.Create(BindablePropertyGeneratorDiagnostics.InvalidAttachedPropertyAccessibility, attributeLocation, additionalLocations: null, properties, invalidArgumentName, invalidArgumentValue, propertyName, validNames));
 			return false;
@@ -65,11 +65,11 @@ static class AttachedBindablePropertyRules
 
 		if (hostSymbol.IsStatic)
 		{
-			foreach (var name in AccessibilityArgumentNames)
+			foreach (var name in accessibilityArgumentNames)
 			{
 				if (IsProtectedFamily(attributeData, name, out var modifierValue))
 				{
-					diagnostics.Add(Diagnostic.Create(BindablePropertyGeneratorDiagnostics.ProtectedAccessibilityOnStaticHost, attributeLocation, name, GetAccessModifierName(modifierValue), propertyName, hostSymbol.Name, name is bindablePropertyAccessibilityArgumentName ? BindablePropertyFieldHostAlternatives : AccessorHostAlternatives));
+					diagnostics.Add(Diagnostic.Create(BindablePropertyGeneratorDiagnostics.ProtectedAccessibilityOnStaticHost, attributeLocation, name, GetAccessModifierName(modifierValue), propertyName, hostSymbol.Name, name is bindablePropertyAccessibilityArgumentName ? bindablePropertyFieldHostAlternatives : accessorHostAlternatives));
 					return false;
 				}
 			}
@@ -575,7 +575,7 @@ static class AttachedBindablePropertyRules
 	// None is only invalid for the property field itself: a getter or setter set to None is how the attribute asks for no such method.
 	static bool TryFindInvalidAccessibilityArgument(AttributeData attributeData, [NotNullWhen(true)] out string? argumentName, [NotNullWhen(true)] out string? argumentValue)
 	{
-		foreach (var name in AccessibilityArgumentNames)
+		foreach (var name in accessibilityArgumentNames)
 		{
 			var namedArgument = attributeData.NamedArguments.FirstOrDefault(argument => argument.Key == name).Value;
 			if (namedArgument.IsNull || namedArgument.Value is not int enumValue)

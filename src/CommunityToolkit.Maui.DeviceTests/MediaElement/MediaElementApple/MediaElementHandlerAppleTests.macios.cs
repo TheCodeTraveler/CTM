@@ -238,7 +238,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 			{
 				await page.OnLoadedAsync();
 				var first = (AppleMediaElementHandler)mediaElement.Handler!;
-				await LoadAsync(mediaElement, first, ResourceSource(VideoResource));
+				await LoadAsync(mediaElement, first, ResourceSource(videoResource));
 				var firstPlayer = first.Manager!.NativePlayer!;
 
 				first.Disconnect();
@@ -487,7 +487,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 			if (withSource)
 			{
 				// Set in the same main-thread turn as the seek: the player has the item but is not ready to play yet.
-				mediaElement.Source = ResourceSource(VideoResource);
+				mediaElement.Source = ResourceSource(videoResource);
 			}
 
 			// The capturing context keeps the exception that MapSeekRequested (async void) would otherwise rethrow on the UI thread.
@@ -730,7 +730,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 
 	// Its own method, so that no local of the test keeps the popped page or its MediaElement alive while the garbage collector runs.
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	async Task<WeakReference[]> PushPlayAndPopMediaPageAsync(NavigationPage navigation)
+	static async Task<WeakReference[]> PushPlayAndPopMediaPageAsync(NavigationPage navigation)
 	{
 		var mediaElement = CreateMediaElement();
 		var mediaPage = new ContentPage { Content = new VerticalStackLayout { mediaElement } };
@@ -745,7 +745,7 @@ public class MediaElementHandlerAppleTests : AppleMediaElementTestBase
 		await navigation.PushAsync(mediaPage, false);
 		await mediaPage.OnLoadedAsync();
 		var handler = Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler);
-		mediaElement.Source = ResourceSource(VideoResource);
+		mediaElement.Source = ResourceSource(videoResource);
 		var manager = handler.Manager;
 		Assert.NotNull(manager);
 		await manager.TakeSourceUpdates();

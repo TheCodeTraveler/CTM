@@ -26,7 +26,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			Assert.Equal(0f, player.Rate);
 
 			mediaElement.Play();
@@ -48,7 +48,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(nearTheEnd);
 			mediaElement.Play();
 			await WaitUntilAsync(() => events.Ended > 0, "The media did not play to its end.");
@@ -109,7 +109,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 
@@ -130,7 +130,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => player.CurrentTime.Seconds > 0.3, "The playhead did not advance.");
 
@@ -151,7 +151,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
 
@@ -190,7 +190,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
 
@@ -208,7 +208,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
 			Assert.Equal(1.0, player.CurrentTime.Seconds, precision: 1);
 
@@ -228,7 +228,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			// The end of a seekable range is exclusive, so 1999 ms is the last position that can be sought.
 			// AVPlayer seeks to a nearby key frame (every 0.5 s in the test clip), not to the exact millisecond.
@@ -250,7 +250,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			using var cancellation = new CancellationTokenSource();
 
 			// No seekable range contains the position (the end of a range is exclusive). Whatever the manager does with such a position,
@@ -276,7 +276,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 
 			// MediaElement.SeekTo hands the manager CancellationToken.None. The call may complete or throw, but it must end.
 			var seek = manager.Seek(TimeSpan.FromMilliseconds(positionInMilliseconds));
@@ -319,7 +319,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
 			Assert.Equal(1, events.SeekCompleted);
 
@@ -340,7 +340,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			Assert.True(mediaElement.Duration > TimeSpan.Zero);
 
 			await mediaElement.SeekTo(mediaElement.Duration).WaitAsync(TimeSpan.FromSeconds(3));
@@ -362,7 +362,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(ntscVideoResource));
 			Assert.NotEqual(0, mediaElement.Duration.Ticks % TimeSpan.TicksPerMillisecond);
 
 			await mediaElement.SeekTo(mediaElement.Duration).WaitAsync(TimeSpan.FromSeconds(3));
@@ -498,7 +498,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager!;
 			var player = manager.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			using var cancellation = new CancellationTokenSource();
 			cancellation.Cancel();
 
@@ -703,7 +703,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(nearTheEnd);
 
 			mediaElement.Play();
@@ -725,7 +725,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(nearTheEnd);
 
 			mediaElement.Play();
@@ -747,7 +747,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var otherItem = new AVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4"))));
 
 			NSNotificationCenter.DefaultCenter.PostNotificationName(AVPlayerItem.DidPlayToEndTimeNotification, otherItem);
@@ -769,7 +769,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var controller = manager.NativePlayerViewController;
 			manager.NativePlayerViewController = null;
 
@@ -793,7 +793,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager!;
 			var player = manager.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var controller = manager.NativePlayerViewController;
 			manager.NativePlayerViewController = null;
 			Assert.Equal(0f, player.Rate);
@@ -818,7 +818,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager!;
 			var player = manager.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
 			var controller = manager.NativePlayerViewController!;
 			controller.Player = null;
@@ -851,7 +851,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		{
 			var manager = handler.Manager!;
 			var player = manager.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var currentItem = player.CurrentItem;
 
 			manager.NativePlayer = null;

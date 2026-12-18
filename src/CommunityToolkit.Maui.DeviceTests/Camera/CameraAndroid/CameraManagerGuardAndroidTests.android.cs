@@ -53,7 +53,7 @@ public class CameraManagerGuardAndroidTests : CameraAndroidTestBase
 			if (check is "IsVideoSessionBound")
 			{
 				// Bind the video session natively, so that only the missing object can make the check false.
-				await InvokePrivateAsync(session.Manager, "BindVideoSessionAsync").WaitAsync(CameraTimeout);
+				await InvokePrivateAsync(session.Manager, "BindVideoSessionAsync").WaitAsync(cameraTimeout);
 				Assert.True(await IsNativelyBoundAsync(session.VideoCapture));
 			}
 
@@ -100,7 +100,7 @@ public class CameraManagerGuardAndroidTests : CameraAndroidTestBase
 
 			try
 			{
-				await InvokePrivateAsync(session.Manager, bind).WaitAsync(CameraTimeout);
+				await InvokePrivateAsync(session.Manager, bind).WaitAsync(cameraTimeout);
 			}
 			finally
 			{

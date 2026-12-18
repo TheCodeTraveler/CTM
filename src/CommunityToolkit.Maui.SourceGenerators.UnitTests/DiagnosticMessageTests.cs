@@ -266,7 +266,7 @@ public class DiagnosticMessageTests
 	[Fact]
 	public void EveryDescriptorHasAFiringRowAndAValidNeighbor()
 	{
-		var allIds = BindablePropertyGeneratorDiagnostics.DescriptorsById.Keys.ToHashSet(StringComparer.Ordinal);
+		var allIds = BindablePropertyGeneratorDiagnostics.descriptorsById.Keys.ToHashSet(StringComparer.Ordinal);
 		var idsWithoutRows = new[] { "MCTSG007", "MCTSG016" };
 
 		var firingIds = Rules.Select(static row => (string)((ITheoryDataRow)row).GetData()[0]!).ToHashSet(StringComparer.Ordinal);

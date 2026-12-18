@@ -84,7 +84,7 @@ public class CameraPlatformScenarioAndroidTests : CameraAndroidTestBase
 			var other = cameras.First(camera => camera.DeviceId != first.DeviceId);
 
 			session.View.SelectedCamera = other;
-			await session.Manager.UpdateCurrentCamera(other, CancellationToken.None).AsTask().WaitAsync(CameraTimeout);
+			await session.Manager.UpdateCurrentCamera(other, CancellationToken.None).AsTask().WaitAsync(cameraTimeout);
 
 			Assert.Equal(2, scenario.CreateCount);
 			Assert.Equal(2, scenario.AttachCount);
@@ -107,7 +107,7 @@ public class CameraPlatformScenarioAndroidTests : CameraAndroidTestBase
 			Assert.Same(scenario, report.Scenario);
 			Assert.Equal("Test OnDetached failure.", Assert.IsType<InvalidOperationException>(report.InnerException).Message);
 
-			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout);
+			await session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout);
 			Assert.Equal(2, scenario.AttachCount);
 			session.Manager.Dispose();
 
@@ -126,7 +126,7 @@ public class CameraPlatformScenarioAndroidTests : CameraAndroidTestBase
 		await RunWithSessionAsync(async session =>
 		{
 			// The connection starts the preview and reports the failure too, so the handler joins only for the start under test
-			await session.ConnectAsync().WaitAsync(CameraTimeout);
+			await session.ConnectAsync().WaitAsync(cameraTimeout);
 			session.Manager.StopCameraPreview();
 			var loadedCountBeforeTheStart = session.LoadedCount;
 			var stopsThePreview = new EventHandler<ErrorOccurredEventArgs>((_, _) => session.Manager.StopCameraPreview());
@@ -134,7 +134,7 @@ public class CameraPlatformScenarioAndroidTests : CameraAndroidTestBase
 
 			try
 			{
-				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(CameraTimeout));
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => session.Manager.StartCameraPreview(CancellationToken.None).WaitAsync(cameraTimeout));
 			}
 			finally
 			{

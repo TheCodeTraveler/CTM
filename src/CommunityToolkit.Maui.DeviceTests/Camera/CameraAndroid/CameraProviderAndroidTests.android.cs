@@ -38,7 +38,7 @@ public class CameraProviderAndroidTests : CameraAndroidTestBase
 
 	static async Task<IReadOnlyList<CameraInfo>> RefreshAsync(CameraProvider provider)
 	{
-		await provider.RefreshAvailableCameras(CancellationToken.None).WaitAsync(CameraTimeout);
+		await provider.RefreshAvailableCameras(CancellationToken.None).WaitAsync(cameraTimeout);
 		return provider.AvailableCameras ?? throw new InvalidOperationException("RefreshAvailableCameras left AvailableCameras null.");
 	}
 
@@ -279,7 +279,7 @@ public class CameraProviderAndroidTests : CameraAndroidTestBase
 
 			Assert.NotNull(taskOfFirst);
 			Assert.Same(taskOfFirst, taskOfSecond);
-			await Task.WhenAll(first, second).WaitAsync(CameraTimeout);
+			await Task.WhenAll(first, second).WaitAsync(cameraTimeout);
 			Assert.NotNull(provider.AvailableCameras);
 		});
 	}
@@ -385,7 +385,7 @@ public class CameraProviderAndroidTests : CameraAndroidTestBase
 		});
 
 		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
-		await second.WaitAsync(CameraTimeout);
+		await second.WaitAsync(cameraTimeout);
 		Assert.NotNull(provider.AvailableCameras);
 	}
 
@@ -473,7 +473,7 @@ public class CameraProviderAndroidTests : CameraAndroidTestBase
 		provider.AvailableCamerasChanged += (_, _) => raised++;
 
 		var exception = await Assert.ThrowsAsync<Java.Util.Concurrent.ExecutionException>(
-			() => provider.RefreshAvailableCameras(CancellationToken.None).WaitAsync(CameraTimeout));
+			() => provider.RefreshAvailableCameras(CancellationToken.None).WaitAsync(cameraTimeout));
 
 		var initializationException = Assert.IsType<InitializationException>(exception.Cause);
 		Assert.IsType<CameraUnavailableException>(initializationException.Cause);

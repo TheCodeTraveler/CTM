@@ -243,7 +243,7 @@ public class MediaManagerPropertiesAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var player = handler.Manager!.NativePlayer!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var actionAtItemEnd = player.ActionAtItemEnd;
 
 			mediaElement.ShouldLoopPlayback = true;
@@ -264,12 +264,12 @@ public class MediaManagerPropertiesAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
 
 			handler.Manager!.UpdateStatus();
 
-			Assert.Equal(VideoDuration.TotalSeconds, mediaElement.Duration.TotalSeconds, precision: 1);
+			Assert.Equal(videoDuration.TotalSeconds, mediaElement.Duration.TotalSeconds, precision: 1);
 			Assert.Equal(1.0, mediaElement.Position.TotalSeconds, precision: 1);
 		});
 	}
@@ -283,7 +283,7 @@ public class MediaManagerPropertiesAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
 			manager.UpdateStatus();
 			Assert.NotEqual(TimeSpan.Zero, mediaElement.Duration);

@@ -286,7 +286,7 @@ public partial class GestureManagerCollectionViewTests : TouchBehaviorTestBase
 	}
 #endif
 
-	(CollectionView CollectionView, List<Label> Labels, Item[] Items) CreateCollectionView(SelectionMode selectionMode, bool nested)
+	static (CollectionView CollectionView, List<Label> Labels, Item[] Items) CreateCollectionView(SelectionMode selectionMode, bool nested)
 	{
 		var items = new[] { new Item("a"), new Item("b"), new Item("c") };
 		var labels = new List<Label>();
@@ -310,7 +310,7 @@ public partial class GestureManagerCollectionViewTests : TouchBehaviorTestBase
 		return (collectionView, labels, items);
 	}
 
-	async Task<Label> WaitForAttachedLabelAsync(List<Label> labels, int index)
+	static async Task<Label> WaitForAttachedLabelAsync(List<Label> labels, int index)
 	{
 		await WaitUntilAsync(
 			() => labels.Count > index && labels[index].Handler is not null && labels[index].Behaviors.OfType<TouchBehavior>().Single().Element is not null,
@@ -319,6 +319,7 @@ public partial class GestureManagerCollectionViewTests : TouchBehaviorTestBase
 		return labels[index];
 	}
 
+#pragma warning disable CA1822 // Android and Apple press through the instance's NativePress
 	void Tap(Label label)
 	{
 #if WINDOWS
@@ -333,6 +334,7 @@ public partial class GestureManagerCollectionViewTests : TouchBehaviorTestBase
 		NativeRelease(handler, 10, 10);
 #endif
 	}
+#pragma warning restore CA1822
 
 	static void AssertSelection(CollectionView collectionView, Item? expected) =>
 		Assert.Equal(expected, collectionView.SelectedItem);

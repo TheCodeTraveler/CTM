@@ -268,7 +268,7 @@ public partial class MauiDrawingViewTests
 	static bool IsDisposed(MauiDrawingView view) =>
 		(bool)typeof(MauiDrawingView).GetField("isDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view)!;
 
-	static void LoseCapture(MauiDrawingView view, uint pointerId = DrawingViewTestPlatform.DefaultPointerId) =>
+	static void LoseCapture(MauiDrawingView view, uint pointerId = DrawingViewTestPlatform.defaultPointerId) =>
 		DrawingViewTestPlatform.Invoke(view, "OnCaptureLost", pointerId);
 
 	sealed class DisposeProbe : MauiDrawingView

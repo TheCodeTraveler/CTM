@@ -584,11 +584,11 @@ public class MediaManagerLifecycleAppleTests : AppleMediaElementTestBase
 			await manager.TakeSourceUpdates();
 			Assert.Null(manager.NativeCurrentItemErrorObserver);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			var firstObserver = manager.NativeCurrentItemErrorObserver;
 			Assert.NotNull(firstObserver);
 
-			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(audioResource));
 			var secondObserver = manager.NativeCurrentItemErrorObserver;
 			Assert.NotNull(secondObserver);
 			Assert.NotSame(firstObserver, secondObserver);
@@ -614,7 +614,7 @@ public class MediaManagerLifecycleAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			var manager = handler.Manager!;
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			await LoadAsync(mediaElement, handler, ResourceSource(videoResource));
 			Assert.NotNull(manager.NativeCurrentItemErrorObserver);
 
 			manager.Dispose();

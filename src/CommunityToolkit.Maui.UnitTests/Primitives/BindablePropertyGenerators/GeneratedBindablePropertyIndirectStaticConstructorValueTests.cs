@@ -90,11 +90,11 @@ public partial class IndirectReaderOtherTypeReaderHost : BindableObject
 {
 	public const int ValueAssignedInStaticConstructor = 7;
 
-	internal static readonly int CountAssignedInStaticConstructor;
+	internal static readonly int countAssignedInStaticConstructor;
 
 	static IndirectReaderOtherTypeReaderHost()
 	{
-		CountAssignedInStaticConstructor = ValueAssignedInStaticConstructor;
+		countAssignedInStaticConstructor = ValueAssignedInStaticConstructor;
 	}
 
 	[BindableProperty]
@@ -103,7 +103,7 @@ public partial class IndirectReaderOtherTypeReaderHost : BindableObject
 
 public static class IndirectReaderOtherTypeReaderDefaults
 {
-	public static readonly int Count = IndirectReaderOtherTypeReaderHost.CountAssignedInStaticConstructor;
+	public static readonly int Count = IndirectReaderOtherTypeReaderHost.countAssignedInStaticConstructor;
 }
 
 public partial class IndirectReaderReferencedFieldHost : BindableObject

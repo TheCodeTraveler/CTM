@@ -19,7 +19,7 @@ sealed partial class CameraManager(
 	Action onLoaded) : IDisposable
 {
 	// Marks the exception of a start that the view must not report again: the connection that the start waited for reported the same failure
-	internal const string ReportedByTheConnectionKey = "CommunityToolkit.Maui.Camera.ReportedByTheConnection";
+	internal const string reportedByTheConnectionKey = "CommunityToolkit.Maui.Camera.ReportedByTheConnection";
 
 	const string cancelledByStopCameraPreviewMessage = $"{nameof(StopCameraPreview)} cancelled the operation.";
 
@@ -91,7 +91,9 @@ sealed partial class CameraManager(
 	/// <summary>
 	/// Disconnects from the camera.
 	/// </summary>
+#pragma warning disable CA1822 // CameraViewHandler calls it on the instance, like the other lifecycle methods
 	public void Disconnect() => PlatformDisconnect();
+#pragma warning restore CA1822
 
 	/// <summary>
 	/// Takes a picture using the camera.
@@ -118,7 +120,7 @@ sealed partial class CameraManager(
 			// caller instead of raising ErrorOccurred a second time
 			if (waitsForTheConnection && connectionReportedFailure)
 			{
-				ex.Data[ReportedByTheConnectionKey] = true;
+				ex.Data[reportedByTheConnectionKey] = true;
 				throw;
 			}
 
@@ -243,7 +245,7 @@ sealed partial class CameraManager(
 	/// <summary>
 	/// Disconnects from the camera, at the platform-specific level.
 	/// </summary>
-	private partial void PlatformDisconnect();
+	private static partial void PlatformDisconnect();
 
 	/// <summary>
 	/// Stops the preview from the camera, at the platform-specific level.
@@ -289,7 +291,7 @@ sealed partial class CameraManager(
 	// The stop can also make the platform fail the operation (on Windows it releases the MediaCapture that the operation still uses): the caller
 	// gets the OperationCanceledException of a cancelled operation all the same. The exception of a cancellation of the caller's own token keeps
 	// its type and names that token instead of the linked token, as when the platform observed that token itself
-	async Task RunUntilStopped(Func<CancellationToken, Task> operation, CancellationToken stopCameraPreviewToken, CancellationToken token)
+	static async Task RunUntilStopped(Func<CancellationToken, Task> operation, CancellationToken stopCameraPreviewToken, CancellationToken token)
 	{
 		using var operationTokenSource = CancellationTokenSource.CreateLinkedTokenSource(token, stopCameraPreviewToken);
 
