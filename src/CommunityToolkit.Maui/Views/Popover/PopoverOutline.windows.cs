@@ -114,6 +114,7 @@ static class PopoverOutline
 		WCanvas.SetTop(outline, -room);
 		outline.StrokeThickness = borderThickness;
 		outline.Data = new WPathGeometry { Figures = { figure } };
+		outline.Clip = new Microsoft.UI.Xaml.Media.RectangleGeometry { Rect = new Windows.Foundation.Rect(room, room, bodyWidth, bodyHeight) };
 
 		void AddArrow(PopoverSide side, WPoint firstBase, WPoint arrowTip, WPoint secondBase)
 		{
