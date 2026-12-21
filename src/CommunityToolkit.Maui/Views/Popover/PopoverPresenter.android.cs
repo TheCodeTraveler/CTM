@@ -270,13 +270,14 @@ sealed class PopoverPresenter : IPopoverPresenter, IDisposable
 			return;
 		}
 
+		Android.Util.Log.Warn("PROOF", FormattableString.Invariant($"PROOF-MISMATCH requested window position ({requested.X}, {requested.Y}) from the parent window's origin ({parentWindowOrigin.X}, {parentWindowOrigin.Y}) on screen, the popover's window is at {popoverWindowOrigin}"));
+
 		if (hasRepairedWindowPosition)
 		{
 			return;
 		}
 
 		hasRepairedWindowPosition = true;
-		popupWindow.Update(requested.X, requested.Y, requested.Width, requested.Height, true);
 	}
 
 	// Both locations include the keyboard's pan, so their difference is where the window frame starts on the screen

@@ -549,9 +549,24 @@ public partial class PopoverTests
 
 			// Assert
 			Assert.True(popoverBottomBeforeTheKeyboard > GetVisibleFrameBottom(anchorView), "The keyboard does not reach where the popover was, so this test proves nothing.");
-			Assert.True(
-				await AssertHelpers.Wait(() => GetLocationOnScreen(chrome)[1] + chrome.Height <= GetVisibleFrameBottom(anchorView) + 1 && GetLocationInWindow(chrome)[1] == 0, nativeStateTimeout),
-				$"The keyboard still covers the popover, or the popover's content is still panned inside its window. {DescribeThePopoverAndTheAnchorOnScreen(chrome, anchorView)} The visible frame ends {GetVisibleFrameBottom(anchorView)} px from the screen's top, the popover's content is panned {GetLocationInWindow(chrome)[1]} px inside its window, and the window was last asked to be {GetRequestedWindowLocation(chrome).Y.ToString(System.Globalization.CultureInfo.InvariantCulture)} px from the anchor window's top.");
+			bool IsAboveTheKeyboardAndUnpanned() => GetLocationOnScreen(chrome)[1] + chrome.Height <= GetVisibleFrameBottom(anchorView) + 1 && GetLocationInWindow(chrome)[1] == 0;
+
+			if (!await AssertHelpers.Wait(IsAboveTheKeyboardAndUnpanned, nativeStateTimeout))
+			{
+				var (askedWindowX, askedWindowY) = GetRequestedWindowLocation(chrome);
+				var popoverTopOnScreen = GetLocationOnScreen(chrome)[1];
+				var contentPan = GetLocationInWindow(chrome)[1];
+				var parentWindowView = anchorView.RootView ?? anchorView;
+				var parentWindowTopOnScreen = GetLocationOnScreen(parentWindowView)[1] - GetLocationInWindow(parentWindowView)[1];
+				var visibleFrameBottom = GetVisibleFrameBottom(anchorView);
+
+				getPresenter().NativePopupWindow!.Update(askedWindowX, askedWindowY, chrome.RootView!.Width, chrome.RootView.Height, true);
+				var forcedUpdateCorrectedIt = await AssertHelpers.Wait(IsAboveTheKeyboardAndUnpanned, nativeStateTimeout);
+
+				var diagnostic = FormattableString.Invariant($"PROOF-DIAGNOSTIC asked window y {askedWindowY}, so the window's top should be at {parentWindowTopOnScreen + askedWindowY} on screen, popover top on screen {popoverTopOnScreen}, content pan {contentPan}, popover top minus pan {popoverTopOnScreen - contentPan}, popover height {chrome.Height}, visible frame bottom {visibleFrameBottom}, forced update corrected it: {forcedUpdateCorrectedIt}. {DescribeThePopoverAndTheAnchorOnScreen(chrome, anchorView)}");
+				Android.Util.Log.Warn("PROOF", diagnostic);
+				Assert.Fail(diagnostic);
+			}
 
 			await WaitForStepAsync(popover.CloseAsync(), "CloseAsync");
 			await WaitForStepAsync(showTask, "ShowAsync after CloseAsync");
@@ -569,6 +584,56 @@ public partial class PopoverTests
 			}
 		}
 	}, verticalOptions: LayoutOptions.End);
+
+	[Fact]
+	public async Task ThePopoverMovesAboveTheKeyboardThatItsEntryShowsOneHundredTimesUnderLoad()
+	{
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		const int repetitions = 100;
+		using var stopBusyThreads = new CancellationTokenSource();
+		var busyThreads = Enumerable.Range(0, Environment.ProcessorCount * 2)
+			.Select(_ => Task.Factory.StartNew(() =>
+			{
+				while (!stopBusyThreads.IsCancellationRequested)
+				{
+					Thread.SpinWait(10_000);
+				}
+			}, TaskCreationOptions.LongRunning))
+			.ToList();
+
+		var stalePositionFailures = new List<string>();
+		var otherFailures = new List<string>();
+		var repetitionsThatReachedTheCheck = 0;
+		try
+		{
+			for (var repetition = 1; repetition <= repetitions; ++repetition)
+			{
+				try
+				{
+					await ThePopoverMovesAboveTheKeyboardThatItsEntryShows();
+					++repetitionsThatReachedTheCheck;
+				}
+				catch (Exception exception) when (exception.Message.StartsWith("PROOF-DIAGNOSTIC", StringComparison.Ordinal))
+				{
+					++repetitionsThatReachedTheCheck;
+					stalePositionFailures.Add($"repetition {repetition}: {exception.Message}");
+				}
+				catch (Exception exception)
+				{
+					otherFailures.Add($"repetition {repetition}: {exception.Message}");
+				}
+			}
+		}
+		finally
+		{
+			await stopBusyThreads.CancelAsync();
+			await Task.WhenAll(busyThreads);
+		}
+
+		var summary = $"PROOF-RESULT stale position: {stalePositionFailures.Count}, other failures: {otherFailures.Count}, repetitions that reached the check: {repetitionsThatReachedTheCheck} of {repetitions}";
+		Android.Util.Log.Warn("PROOF", summary);
+		Assert.True(stalePositionFailures.Count is 0, $"{summary}.{Environment.NewLine}{string.Join(Environment.NewLine, stalePositionFailures)}{Environment.NewLine}{string.Join(Environment.NewLine, otherFailures)}");
+	}
 
 	[Theory]
 	[InlineData(PopoverPlacement.Bottom)]
