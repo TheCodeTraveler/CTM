@@ -285,7 +285,6 @@ sealed class PopoverPresenter : IPopoverPresenter
 		style.Setters.Add(new WSetter(WFrameworkElement.MaxWidthProperty, xamlRoot.Size.Width));
 		style.Setters.Add(new WSetter(WFrameworkElement.MaxHeightProperty, xamlRoot.Size.Height));
 		style.Setters.Add(new WSetter(WControl.PaddingProperty, new WThickness(arrowRoom)));
-		style.Setters.Add(new WSetter(WControl.CornerRadiusProperty, GetFlyoutCornerRadius()));
 
 		// The presenter draws the theme background and border, so fading it fades the whole popover, not only the content
 		style.Setters.Add(new WSetter(WUIElement.OpacityProperty, opacity));
