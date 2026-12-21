@@ -19,6 +19,16 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		return jpeg;
 	}
 
+	sealed class StreamThatWritesSlowly : MemoryStream
+	{
+		public override void Write(byte[] buffer, int offset, int count)
+		{
+			SetLength(Position + count);
+			Thread.Sleep(500);
+			base.Write(buffer, offset, count);
+		}
+	}
+
 	static Task WaitUntilAsync(Func<bool> condition, string message) => AssertionExtensions.AssertEventually(condition, 30000, 50, message);
 
 	static object CreateImageCallbackOf(CameraView view)
@@ -539,7 +549,7 @@ public class CameraViewAndroidTests : CameraAndroidTestBase
 		SetupBuilder();
 		RequireVideoRecording();
 		var before = ListRecordingFiles();
-		var stream = new MemoryStream();
+		var stream = new StreamThatWritesSlowly();
 
 		await RunWithCameraViewAsync(async host =>
 		{
