@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.DeviceTests.Runners.HeadlessRunner;
@@ -55,6 +56,7 @@ public partial class PopoverTests
 
 		// Act
 		await SaveSnapshotAsync(root, (getPresenter().NativeFlyout?.Content is Microsoft.UI.Xaml.FrameworkElement flyoutContent ? FindFlyoutPresenter(flyoutContent) : null) ?? throw new InvalidOperationException("The flyout is not shown."), Path.Combine(folder ?? string.Empty, $"popover-{scenario}-{(isDarkTheme ? "dark" : "light")}.png"));
+		await SaveScreenAsync(Path.Combine(folder ?? string.Empty, $"screen-{scenario}-{(isDarkTheme ? "dark" : "light")}.png"));
 
 		// Assert
 		await WaitForStepAsync(popover.CloseAsync(), "CloseAsync");
@@ -104,4 +106,55 @@ public partial class PopoverTests
 		await bitmap.RenderAsync(element);
 		return (bitmap.PixelWidth, bitmap.PixelHeight, (await bitmap.GetPixelsAsync()).ToArray());
 	}
+
+	static async Task SaveScreenAsync(string path)
+	{
+		var (width, height) = (GetSystemMetrics(0), GetSystemMetrics(1));
+		var pixels = new byte[width * height * 4];
+		var screen = GetDC(0);
+		var memory = CreateCompatibleDC(screen);
+		var bitmap = CreateCompatibleBitmap(screen, width, height);
+		var previous = SelectObject(memory, bitmap);
+		var isCopied = BitBlt(memory, 0, 0, width, height, screen, 0, 0, 0x00CC0020 | 0x40000000);
+		SelectObject(memory, previous);
+		var header = new ScreenBitmapHeader { Size = 40, Width = width, Height = -height, Planes = 1, BitCount = 32 };
+		var lines = GetDIBits(memory, bitmap, 0, (uint)height, pixels, ref header, 0);
+		DeleteObject(bitmap);
+		DeleteDC(memory);
+		ReleaseDC(0, screen);
+		Trace.WriteLine($"SCREEN copied {isCopied}, {lines} lines, {width} x {height}");
+
+		await using var fileStream = File.Create(path);
+		var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, fileStream.AsRandomAccessStream());
+		encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96, 96, pixels);
+		await encoder.FlushAsync();
+	}
+
+	[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+	struct ScreenBitmapHeader
+	{
+		public uint Size;
+		public int Width;
+		public int Height;
+		public ushort Planes;
+		public ushort BitCount;
+		public uint Compression;
+		public uint SizeImage;
+		public int XPelsPerMeter;
+		public int YPelsPerMeter;
+		public uint ClrUsed;
+		public uint ClrImportant;
+		public uint Color;
+	}
+
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern nint GetDC(nint window);
+	[System.Runtime.InteropServices.DllImport("user32.dll")] static extern int ReleaseDC(nint window, nint deviceContext);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint deviceContext);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern nint CreateCompatibleBitmap(nint deviceContext, int width, int height);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern nint SelectObject(nint deviceContext, nint gdiObject);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool BitBlt(nint target, int x, int y, int width, int height, nint source, int sourceX, int sourceY, uint operation);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern int GetDIBits(nint deviceContext, nint bitmap, uint start, uint lines, [System.Runtime.InteropServices.Out] byte[] bits, ref ScreenBitmapHeader header, uint usage);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteObject(nint gdiObject);
+	[System.Runtime.InteropServices.DllImport("gdi32.dll")] static extern bool DeleteDC(nint deviceContext);
 }
