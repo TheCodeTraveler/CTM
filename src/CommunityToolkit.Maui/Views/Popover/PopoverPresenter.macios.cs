@@ -111,9 +111,9 @@ sealed class PopoverPresenter : IPopoverPresenter
 		var anchorBounds = GetVisibleAnchorRect(anchorView, platformWindow);
 
 		// UIKit keeps the popover out of the area a docked keyboard covers and gives that area back when the keyboard hides, so the keyboard decides only the side
-		var side = PopoverPlacementCalculator.CalculateLayout(anchorBounds, contentSize, usableBoundsAboveTheKeyboard, options.Placement, isRightToLeft, arrow).Side;
-		var layout = PopoverPlacementCalculator.CalculateLayoutOnSide(side, anchorBounds, contentSize, usableBounds, arrow);
-		layout = PopoverPlacementCalculator.CalculateLayoutAtTheNarrowedWidth(layout, anchorBounds, contentSize, usableBounds, arrow, width => ((IView)popover).Measure(width, usableBounds.Height));
+		Size MeasureAtWidth(double width) => ((IView)popover).Measure(width, usableBounds.Height);
+		var side = PopoverPlacementCalculator.CalculateLayout(anchorBounds, contentSize, usableBoundsAboveTheKeyboard, options.Placement, isRightToLeft, arrow, MeasureAtWidth).Side;
+		var layout = PopoverPlacementCalculator.CalculateLayoutOnSide(side, anchorBounds, contentSize, usableBounds, arrow, MeasureAtWidth);
 
 		CurrentLayout = layout;
 		popoverViewController.PreferredContentSize = new CGSize(layout.Bounds.Width, layout.Bounds.Height);
@@ -285,9 +285,11 @@ sealed class PopoverPresenter : IPopoverPresenter
 			return usableBounds;
 		}
 
-		// The guide is created on first use and has a frame only after a layout pass
+		// UIKit creates the guide on first use and gives it a frame only in a layout pass, so it must exist before the pass
+		var keyboardLayoutGuide = rootView.KeyboardLayoutGuide;
+		rootView.SetNeedsLayout();
 		rootView.LayoutIfNeeded();
-		var keyboardFrame = rootView.ConvertRectToView(rootView.KeyboardLayoutGuide.LayoutFrame, null);
+		var keyboardFrame = rootView.ConvertRectToView(keyboardLayoutGuide.LayoutFrame, null);
 		return PopoverPlacementCalculator.CalculateUsableBoundsAboveTheKeyboard(
 			usableBounds,
 			new Rect(keyboardFrame.X, keyboardFrame.Y, keyboardFrame.Width, keyboardFrame.Height),
@@ -437,8 +439,7 @@ sealed class PopoverPresenter : IPopoverPresenter
 		lastMeasuredUsableSize = usableBounds.Size;
 		var contentSize = ((IView)popover).Measure(usableBounds.Width, usableBounds.Height);
 		var anchorBounds = GetVisibleAnchorRect(anchorView, platformWindow);
-		var layout = PopoverPlacementCalculator.CalculateLayoutOnSide(side, anchorBounds, contentSize, usableBounds, arrow);
-		layout = PopoverPlacementCalculator.CalculateLayoutAtTheNarrowedWidth(layout, anchorBounds, contentSize, usableBounds, arrow, width => ((IView)popover).Measure(width, usableBounds.Height));
+		var layout = PopoverPlacementCalculator.CalculateLayoutOnSide(side, anchorBounds, contentSize, usableBounds, arrow, width => ((IView)popover).Measure(width, usableBounds.Height));
 		CurrentLayout = layout;
 
 		var currentSize = popoverViewController.PreferredContentSize;
