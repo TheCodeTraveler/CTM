@@ -270,6 +270,8 @@ sealed class PopoverPresenter : IPopoverPresenter, IDisposable
 			return;
 		}
 
+		Android.Util.Log.Warn("PROOF", FormattableString.Invariant($"PROOF-MISMATCH requested window position ({requested.X}, {requested.Y}) from the parent window's origin ({parentWindowOrigin.X}, {parentWindowOrigin.Y}) on screen, the popover's window is at {popoverWindowOrigin}"));
+
 		if (hasRepairedWindowPosition)
 		{
 			return;
