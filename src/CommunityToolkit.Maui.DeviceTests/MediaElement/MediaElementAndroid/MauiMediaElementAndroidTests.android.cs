@@ -735,6 +735,7 @@ public class MauiMediaElementAndroidTests : MediaElementAndroidTestBase
 				}
 				else
 				{
+					hostActivity.HandleDestroy = () => Thread.Sleep(9000);
 					await FinishAsync(hostActivity);
 					Assert.Equal(runnerActivity, hostActivity.CurrentActivityWhenDestroyed);
 				}
