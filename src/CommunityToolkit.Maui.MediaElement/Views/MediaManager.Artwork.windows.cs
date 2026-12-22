@@ -29,7 +29,7 @@ partial class MediaManager
 	}
 
 	// The token alone is not enough: MediaOpened can start its update on the player's thread just after a newer source cancelled the previous one
-	bool IsCurrentMetadataUpdate(int version, CancellationToken token) => IsCurrentSourceUpdate(version) && !token.IsCancellationRequested;
+	bool IsCurrentMetadataUpdate(int version, CancellationToken token) => IsCurrentSourceUpdate(version);
 
 	// Runs inside the async void MediaOpened handler, where an exception would end the app: every failure is logged and means "no artwork".
 	async Task<MetadataArtwork?> LoadMetadataArtwork(MediaSource artworkSource, CancellationToken token)
@@ -72,14 +72,9 @@ partial class MediaManager
 					return null;
 			}
 		}
-		catch (OperationCanceledException) when (token.IsCancellationRequested)
-		{
-			// A newer source or artwork, or Dispose, replaced this one: there is nothing to report
-			return null;
-		}
 		catch (Exception ex)
 		{
-			Logger.LogWarning(ex, "Unable to load the metadata artwork {ArtworkSource}", MetadataArtworkResolver.GetLogName(artworkSource));
+			Logger.LogWarning(ex, "Unable to load the metadata artwork {ArtworkSource}", artworkSource);
 			return null;
 		}
 	}
@@ -87,7 +82,7 @@ partial class MediaManager
 	static async Task<MetadataArtwork> LoadMetadataArtworkFromFile(string path, CancellationToken token)
 	{
 		// StorageFile refuses forward slashes, and may refuse "..", which the Uri of earlier releases resolved
-		var file = await StorageFile.GetFileFromPathAsync(Path.IsPathFullyQualified(path) ? Path.GetFullPath(path) : path).AsTask(token);
+		var file = await StorageFile.GetFileFromPathAsync(path).AsTask(token);
 		return new MetadataArtwork(RandomAccessStreamReference.CreateFromFile(file), posterToken => CreatePosterFromFile(file, posterToken));
 	}
 
@@ -179,13 +174,6 @@ partial class MediaManager
 		catch (Exception ex)
 		{
 			Logger.LogWarning(ex, "Unable to set the poster from the metadata artwork");
-
-			// The artwork that replaced the shown one cannot be decoded: the previous artwork must not stay as if it were this one, as a missing
-			// replacement file leaves an empty poster too
-			if (IsCurrentMetadataUpdate(version, token) && Player is not null)
-			{
-				Player.PosterSource = new BitmapImage();
-			}
 		}
 	}
 }

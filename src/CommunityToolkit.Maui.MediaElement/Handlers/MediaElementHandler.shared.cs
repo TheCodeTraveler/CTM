@@ -17,7 +17,6 @@ public partial class MediaElementHandler
 		[nameof(IMediaElement.Aspect)] = MapAspect,
 		[nameof(IMediaElement.ShouldShowPlaybackControls)] = MapShouldShowPlaybackControls,
 		// Before Source: no media is loaded yet when the handler connects, so only the media that Source then loads reads the artwork
-		[nameof(IMediaElement.MetadataArtworkSource)] = MapMetadataArtworkSource,
 		[nameof(IMediaElement.Source)] = MapSource,
 		[nameof(IMediaElement.Speed)] = MapSpeed,
 		[nameof(IMediaElement.Volume)] = MapVolume,

@@ -28,7 +28,7 @@ static class MetadataArtworkLoader
 	/// <param name="source">The artwork.</param>
 	/// <param name="token">Ends the wait, not the read: a later load needs the image, and a stream that cannot seek gives it once.</param>
 	public static Task<byte[]> GetStreamBytesAsync(StreamMediaSource source, CancellationToken token) =>
-		source.GetOrReadBytesAsync().WaitAsync(streamReadTimeout, token);
+		Task.Run(() => source.Stream is Stream stream ? ReadStreamAsync(stream) : Task.FromResult<byte[]>([])).WaitAsync(streamReadTimeout, token);
 
 	/// <summary>
 	/// Gets the image that <paramref name="source"/> holds, as <see cref="GetStreamBytesAsync"/> does, and logs why when it cannot.
