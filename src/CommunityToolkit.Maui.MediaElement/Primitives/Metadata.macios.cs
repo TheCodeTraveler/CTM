@@ -116,13 +116,10 @@ sealed class Metadata : IDisposable
 	/// </summary>
 	public void SetMetadataOfChangedArtwork(AVPlayerItem playerItem, IMediaElement mediaElement)
 	{
-		ForgetResolvedArtwork();
 		RefreshNowPlayingInfo(playerItem, mediaElement);
 
 		// Every MediaElement shares Now Playing: a change to one that the user is not listening to must not take it over
-		if (player.TimeControlStatus is AVPlayerTimeControlStatus.Playing
-			|| nowPlayingInfoPublisher is null
-			|| ReferenceEquals(nowPlayingInfoPublisher, this))
+		if (player is not null)
 		{
 			PublishNowPlayingInfo();
 		}
@@ -266,7 +263,7 @@ sealed class Metadata : IDisposable
 			case UriMediaSource { Uri: Uri uri, HttpHeaders.Count: > 0 } uriSource when MetadataArtworkPaths.IsHttpUri(uri):
 				KeyValuePair<string, string>[] httpHeaders = [.. uriSource.HttpHeaders];
 				// LoadImage blocks its thread, which can be the main thread: no part of the download may need that thread
-				return new ResolvedArtwork(null, token => Task.Run(async () => (byte[]?)await MetadataArtworkLoader.DownloadAsync(uri, httpHeaders, token).ConfigureAwait(false), token), MetadataArtworkResolver.GetLogName(artworkSource));
+				return new ResolvedArtwork(null, token => Task.Run(async () => (byte[]?)await MetadataArtworkLoader.DownloadAsync(uri, httpHeaders, CancellationToken.None).ConfigureAwait(false), token), MetadataArtworkResolver.GetLogName(artworkSource));
 
 			case StreamMediaSource { Stream: Stream stream } when MetadataArtworkLoader.IsStreamOfTheSource(stream, mediaSource):
 				LogUnresolvedArtwork(artworkSource, $"its stream is that of {nameof(IMediaElement.Source)}, which the player reads");
@@ -284,7 +281,6 @@ sealed class Metadata : IDisposable
 					return new ResolvedArtwork(artworkUrl, null, MetadataArtworkResolver.GetLogName(artworkSource));
 				}
 
-				LogUnresolvedArtwork(artworkSource, "it cannot be found");
 				return null;
 		}
 	}
@@ -339,7 +335,7 @@ sealed class Metadata : IDisposable
 		// A load that was canceled has nothing to report
 		void LogFailure(string errorMessage)
 		{
-			if (!token.IsCancellationRequested && artwork.TryClaimFailureLog())
+			if (!token.IsCancellationRequested)
 			{
 				logger?.LogWarning("Unable to load the metadata artwork {ArtworkUrl}: {ErrorMessage}", artwork.Description, errorMessage);
 			}

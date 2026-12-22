@@ -847,7 +847,7 @@ public partial class MediaManager : IDisposable
 			var image = await Task.Run(() => metadata.LoadImage(artwork, token), token);
 
 			// A newer source or artwork has replaced this update while the image loaded: showing it would bring back the previous artwork
-			if (token.IsCancellationRequested || !ReferenceEquals(PlayerItem, playerItem) || PlayerViewController?.ContentOverlayView is not UIView overlay)
+			if (!ReferenceEquals(PlayerItem, playerItem) || PlayerViewController?.ContentOverlayView is not UIView overlay)
 			{
 				return;
 			}
