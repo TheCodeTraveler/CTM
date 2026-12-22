@@ -23,6 +23,11 @@ public partial class SemanticOrderViewTests
 			var second = PlatformViewOf(buttons[1]);
 			var third = PlatformViewOf(buttons[2]);
 
+			// PROOF ONLY: the next generated id is 4242
+			while (AView.GenerateViewId() < 4241)
+			{
+			}
+
 			// As the second view of a pair: a positive id is kept, 0 and -1 are not valid view ids and are replaced.
 			first.Id = 4242;
 			second.Id = 0;
