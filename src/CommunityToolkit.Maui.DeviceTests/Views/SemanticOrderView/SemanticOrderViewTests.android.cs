@@ -23,6 +23,11 @@ public partial class SemanticOrderViewTests
 			var second = PlatformViewOf(buttons[1]);
 			var third = PlatformViewOf(buttons[2]);
 
+			// PROOF ONLY: the next generated id is 4242
+			while (AView.GenerateViewId() < 4241)
+			{
+			}
+
 			// Generated, because Android can also generate any fixed id for one of the other views
 			var keptId = AView.GenerateViewId();
 
