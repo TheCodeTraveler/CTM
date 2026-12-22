@@ -30,7 +30,7 @@ public partial class MediaManager
 
 		// The player is used on the main thread only
 		var data = await GetMetadataArtworkBytes(token).ConfigureAwait(true);
-		if (token.IsCancellationRequested || Player?.CurrentMediaItem is not MediaItem currentMediaItem)
+		if (Player?.CurrentMediaItem is not MediaItem currentMediaItem)
 		{
 			return;
 		}
@@ -108,7 +108,7 @@ public partial class MediaManager
 			// The player and the notification still get bytes that Android cannot decode
 			if (!token.IsCancellationRequested && !IsImage(data))
 			{
-				Logger.LogWarning("Unable to load the metadata artwork {ArtworkSource}: it is not an image", MetadataArtworkResolver.GetLogName(artworkSource));
+				Logger.LogWarning("Unable to load the metadata artwork {ArtworkSource}: it is not an image", artworkSource);
 			}
 
 			return data;
@@ -120,7 +120,7 @@ public partial class MediaManager
 		}
 		catch (Exception e)
 		{
-			Logger.LogWarning(e, "Unable to load the metadata artwork {ArtworkSource}", MetadataArtworkResolver.GetLogName(artworkSource));
+			Logger.LogWarning(e, "Unable to load the metadata artwork {ArtworkSource}", artworkSource);
 			return [];
 		}
 	}
@@ -151,7 +151,7 @@ public partial class MediaManager
 				return await MetadataArtworkLoader.GetStreamBytesAsync(streamSource, token).ConfigureAwait(false);
 
 			default:
-				throw new NotSupportedException("Android loads artwork from http, https and file URIs, files, assets and streams.");
+				return [];
 		}
 	}
 
