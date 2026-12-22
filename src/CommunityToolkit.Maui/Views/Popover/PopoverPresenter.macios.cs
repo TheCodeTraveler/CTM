@@ -31,6 +31,7 @@ sealed class PopoverPresenter : IPopoverPresenter
 	WeakReference<View>? anchorReference;
 	Action? handleAnchorUnavailable;
 	readonly List<IDisposable> contentOffsetObservers = [];
+	readonly List<IDisposable> layoutObservers = [];
 	bool isPreferredContentSizeUpdatePending;
 	bool didReportAnchorUnavailable;
 	bool isAnchorCheckPending;
@@ -156,6 +157,7 @@ sealed class PopoverPresenter : IPopoverPresenter
 		popover.MeasureInvalidated += OnPopoverMeasureInvalidated;
 		popover.PropertyChanged += OnPopoverPropertyChanged;
 		ObserveScrollingOfAnchor(anchorView);
+		ObserveLayoutOfAnchor(anchorView);
 
 		try
 		{
@@ -358,6 +360,16 @@ sealed class PopoverPresenter : IPopoverPresenter
 		}
 	}
 
+	// UIKit doesn't report an anchor that a layout pass moves, so the layers of the anchor and of the views around it are watched
+	void ObserveLayoutOfAnchor(UIView anchorView)
+	{
+		for (UIView? view = anchorView; view is not null; view = view.Superview)
+		{
+			layoutObservers.Add(view.Layer.AddObserver("position", NSKeyValueObservingOptions.New, _ => ScheduleAnchorCheck()));
+			layoutObservers.Add(view.Layer.AddObserver("bounds", NSKeyValueObservingOptions.New, _ => ScheduleAnchorCheck()));
+		}
+	}
+
 	// UIKit calls WillRepositionPopover in the middle of a layout pass, so the anchor is checked on the next main-loop turn
 	void ScheduleAnchorCheck()
 	{
@@ -498,6 +510,13 @@ sealed class PopoverPresenter : IPopoverPresenter
 		}
 
 		contentOffsetObservers.Clear();
+
+		foreach (var observer in layoutObservers)
+		{
+			observer.Dispose();
+		}
+
+		layoutObservers.Clear();
 	}
 
 	void ReleaseViewController()
