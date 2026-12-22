@@ -968,8 +968,6 @@ public partial class MediaManager : IDisposable
 		playerItemCancellationTokenSource?.Cancel();
 		playerItemCancellationTokenSource?.Dispose();
 		playerItemCancellationTokenSource = null;
-
-		CancelMetadataArtworkUpdate();
 	}
 
 

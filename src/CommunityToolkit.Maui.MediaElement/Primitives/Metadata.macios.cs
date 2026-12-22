@@ -121,8 +121,7 @@ sealed class Metadata : IDisposable
 
 		// Every MediaElement shares Now Playing: a change to one that the user is not listening to must not take it over
 		if (player.TimeControlStatus is AVPlayerTimeControlStatus.Playing
-			|| nowPlayingInfoPublisher is null
-			|| ReferenceEquals(nowPlayingInfoPublisher, this))
+			|| nowPlayingInfoPublisher is null)
 		{
 			PublishNowPlayingInfo();
 		}
@@ -243,7 +242,7 @@ sealed class Metadata : IDisposable
 			return null;
 		}
 
-		if (!Equals(resolvedArtwork?.ConfiguredArtwork, configuredArtwork))
+		if (configuredArtwork is not null)
 		{
 			resolvedArtwork = (configuredArtwork, artworkSource is null || metadataArtworkUrl is not null
 				? ResolveMetadataArtworkUrl(mediaElement, artworkSource)
@@ -269,7 +268,6 @@ sealed class Metadata : IDisposable
 				return new ResolvedArtwork(null, token => Task.Run(async () => (byte[]?)await MetadataArtworkLoader.DownloadAsync(uri, httpHeaders, token).ConfigureAwait(false), token), MetadataArtworkResolver.GetLogName(artworkSource));
 
 			case StreamMediaSource { Stream: Stream stream } when MetadataArtworkLoader.IsStreamOfTheSource(stream, mediaSource):
-				LogUnresolvedArtwork(artworkSource, $"its stream is that of {nameof(IMediaElement.Source)}, which the player reads");
 				return null;
 
 			case StreamMediaSource { Stream: not null } streamSource:
