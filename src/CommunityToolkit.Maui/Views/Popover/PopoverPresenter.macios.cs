@@ -35,7 +35,6 @@ sealed class PopoverPresenter : IPopoverPresenter
 	bool didReportAnchorUnavailable;
 	bool isAnchorCheckPending;
 	Size lastMeasuredUsableSize;
-	Rect lastAnchorBounds;
 
 	internal UIViewController? ViewController => viewController;
 
@@ -113,7 +112,6 @@ sealed class PopoverPresenter : IPopoverPresenter
 		lastMeasuredUsableSize = usableBounds.Size;
 		var usableBoundsAboveTheKeyboard = GetUsableBoundsAboveTheKeyboard(platformWindow, presentationController);
 		var anchorBounds = GetVisibleAnchorRect(anchorView, platformWindow);
-		lastAnchorBounds = anchorBounds;
 
 		// UIKit keeps the popover out of the area a docked keyboard covers and gives that area back when the keyboard hides, so the keyboard decides only the side
 		Size MeasureAtWidth(double width) => ((IView)popover).Measure(width, usableBounds.Height);
@@ -372,8 +370,8 @@ sealed class PopoverPresenter : IPopoverPresenter
 			isAnchorCheckPending = false;
 			ReportAnchorIfUnavailable();
 
-			// A rotation, a resized window or an anchor that moved changes the room, and content measured for the old room, wrapped text for example, would be cut
-			ApplyPreferredContentSize(onlyIfTheRoomChanged: true);
+			// A rotation or a resized window shrinks the usable width, and content measured at the old width, wrapped text for example, would be cut
+			ApplyPreferredContentSize(onlyIfUsableSizeChanged: true);
 		});
 	}
 
@@ -444,10 +442,10 @@ sealed class PopoverPresenter : IPopoverPresenter
 	void UpdatePreferredContentSize()
 	{
 		isPreferredContentSizeUpdatePending = false;
-		ApplyPreferredContentSize(onlyIfTheRoomChanged: false);
+		ApplyPreferredContentSize(onlyIfUsableSizeChanged: false);
 	}
 
-	void ApplyPreferredContentSize(bool onlyIfTheRoomChanged)
+	void ApplyPreferredContentSize(bool onlyIfUsableSizeChanged)
 	{
 		if (viewController is not PopoverViewController popoverViewController
 			|| popoverViewController.PopoverPresentationController is not UIPopoverPresentationController presentationController
@@ -463,15 +461,14 @@ sealed class PopoverPresenter : IPopoverPresenter
 		// UIKit keeps an open popover on the side it opened on, even with UIPopoverArrowDirection.Any and room on another side, so it shrinks to the room left on that side
 		var side = GetSide(presentationController.ArrowDirection) ?? currentLayout.Side;
 		var usableBounds = GetUsableBounds(platformWindow, presentationController);
-		var anchorBounds = GetVisibleAnchorRect(anchorView, platformWindow);
-		if (onlyIfTheRoomChanged && usableBounds.Size == lastMeasuredUsableSize && anchorBounds == lastAnchorBounds)
+		if (onlyIfUsableSizeChanged && usableBounds.Size == lastMeasuredUsableSize)
 		{
 			return;
 		}
 
 		lastMeasuredUsableSize = usableBounds.Size;
-		lastAnchorBounds = anchorBounds;
 		var contentSize = ((IView)popover).Measure(usableBounds.Width, usableBounds.Height);
+		var anchorBounds = GetVisibleAnchorRect(anchorView, platformWindow);
 		var layout = currentLayout.HasArrow
 			? PopoverPlacementCalculator.CalculateLayoutOnSide(side, anchorBounds, contentSize, usableBounds, arrow, width => ((IView)popover).Measure(width, usableBounds.Height))
 			: PopoverPlacementCalculator.CalculateLayoutOverTheAnchor(anchorBounds, contentSize, usableBounds, currentLayout.Side);
