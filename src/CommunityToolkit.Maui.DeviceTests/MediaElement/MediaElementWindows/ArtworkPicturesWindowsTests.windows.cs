@@ -245,10 +245,25 @@ public class ArtworkPicturesWindowsTests : WinMediaTestBase
 		public void TakeTheVideoAway()
 		{
 			Log($"poster before the video is taken away: {DescribePoster()}");
-			player.Source = null;
+			player.SetMediaPlayer(new Windows.Media.Playback.MediaPlayer());
 		}
 
-		string DescribePoster() => player.PosterSource is BitmapImage poster ? $"{poster.PixelWidth}x{poster.PixelHeight}" : "none";
+		string DescribePoster() => (player.PosterSource is BitmapImage poster ? $"{poster.PixelWidth}x{poster.PixelHeight}" : "none")
+			+ $", poster image in the template: {FindPosterImage(player)?.Visibility.ToString() ?? "not found"}";
+
+		static Microsoft.UI.Xaml.Controls.Image? FindPosterImage(Microsoft.UI.Xaml.DependencyObject parent)
+		{
+			for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+			{
+				var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, index);
+				if ((child as Microsoft.UI.Xaml.Controls.Image ?? FindPosterImage(child)) is Microsoft.UI.Xaml.Controls.Image image)
+				{
+					return image;
+				}
+			}
+
+			return null;
+		}
 
 		public async Task WaitForTheMediaAsync()
 		{
