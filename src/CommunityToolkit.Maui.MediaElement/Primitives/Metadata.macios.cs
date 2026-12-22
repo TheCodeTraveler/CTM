@@ -120,8 +120,7 @@ sealed class Metadata : IDisposable
 		RefreshNowPlayingInfo(playerItem, mediaElement);
 
 		// Every MediaElement shares Now Playing: a change to one that the user is not listening to must not take it over
-		if (player.TimeControlStatus is AVPlayerTimeControlStatus.Playing
-			|| nowPlayingInfoPublisher is null
+		if (nowPlayingInfoPublisher is null
 			|| ReferenceEquals(nowPlayingInfoPublisher, this))
 		{
 			PublishNowPlayingInfo();
@@ -243,7 +242,7 @@ sealed class Metadata : IDisposable
 			return null;
 		}
 
-		if (!Equals(resolvedArtwork?.ConfiguredArtwork, configuredArtwork))
+		if (metadataArtworkUrl is not null || !Equals(resolvedArtwork?.ConfiguredArtwork, configuredArtwork))
 		{
 			resolvedArtwork = (configuredArtwork, artworkSource is null || metadataArtworkUrl is not null
 				? ResolveMetadataArtworkUrl(mediaElement, artworkSource)
@@ -255,7 +254,7 @@ sealed class Metadata : IDisposable
 
 	static ResolvedArtwork? ResolveMetadataArtworkUrl(IMediaElement mediaElement, MediaSource? artworkSource) =>
 		ResolveArtworkUrl(mediaElement) is NSUrl artworkUrl
-			? new ResolvedArtwork(artworkUrl, null, artworkSource is null ? "of MetadataArtworkUrl" : MetadataArtworkResolver.GetLogName(artworkSource))
+			? new ResolvedArtwork(artworkUrl, null, artworkUrl.AbsoluteString ?? string.Empty)
 			: null;
 
 	ResolvedArtwork? ResolveArtworkSource(MediaSource artworkSource, MediaSource? mediaSource)
@@ -266,7 +265,7 @@ sealed class Metadata : IDisposable
 			case UriMediaSource { Uri: Uri uri, HttpHeaders.Count: > 0 } uriSource when MetadataArtworkPaths.IsHttpUri(uri):
 				KeyValuePair<string, string>[] httpHeaders = [.. uriSource.HttpHeaders];
 				// LoadImage blocks its thread, which can be the main thread: no part of the download may need that thread
-				return new ResolvedArtwork(null, token => Task.Run(async () => (byte[]?)await MetadataArtworkLoader.DownloadAsync(uri, httpHeaders, token).ConfigureAwait(false), token), MetadataArtworkResolver.GetLogName(artworkSource));
+				return new ResolvedArtwork(null, token => Task.Run(async () => (byte[]?)await MetadataArtworkLoader.DownloadAsync(uri, httpHeaders, token).ConfigureAwait(false), token), uri.AbsoluteUri);
 
 			case StreamMediaSource { Stream: Stream stream } when MetadataArtworkLoader.IsStreamOfTheSource(stream, mediaSource):
 				LogUnresolvedArtwork(artworkSource, $"its stream is that of {nameof(IMediaElement.Source)}, which the player reads");
@@ -281,7 +280,7 @@ sealed class Metadata : IDisposable
 			default:
 				if (GetArtworkUrl(artworkSource) is NSUrl artworkUrl)
 				{
-					return new ResolvedArtwork(artworkUrl, null, MetadataArtworkResolver.GetLogName(artworkSource));
+					return new ResolvedArtwork(artworkUrl, null, artworkUrl.AbsoluteString ?? string.Empty);
 				}
 
 				LogUnresolvedArtwork(artworkSource, "it cannot be found");
@@ -339,7 +338,7 @@ sealed class Metadata : IDisposable
 		// A load that was canceled has nothing to report
 		void LogFailure(string errorMessage)
 		{
-			if (!token.IsCancellationRequested && artwork.TryClaimFailureLog())
+			if (artwork.TryClaimFailureLog())
 			{
 				logger?.LogWarning("Unable to load the metadata artwork {ArtworkUrl}: {ErrorMessage}", artwork.Description, errorMessage);
 			}

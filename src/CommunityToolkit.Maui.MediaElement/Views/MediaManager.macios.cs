@@ -302,7 +302,6 @@ public partial class MediaManager : IDisposable
 			PlayerItem = null;
 		}
 
-		metaData.ForgetResolvedArtwork();
 		metaData.SetMetadata(PlayerItem, MediaElement);
 		DestroyPlayerItemStatusObserver();
 

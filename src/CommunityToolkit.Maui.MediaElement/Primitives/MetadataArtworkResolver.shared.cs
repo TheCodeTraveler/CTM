@@ -63,7 +63,7 @@ static class MetadataArtworkResolver
 	static bool HasData(MediaSource artworkSource) => artworkSource switch
 	{
 		UriMediaSource uriSource => uriSource.Uri is not null,
-		FileMediaSource fileSource => !string.IsNullOrWhiteSpace(fileSource.Path),
+		FileMediaSource fileSource => fileSource.Path is not null,
 
 		// On Android the path of MediaSource.FromResource("") is the "Assets/" prefix alone
 		ResourceMediaSource resourceSource => MetadataArtworkPaths.GetAndroidAssetPath(resourceSource.Path) is not null,
