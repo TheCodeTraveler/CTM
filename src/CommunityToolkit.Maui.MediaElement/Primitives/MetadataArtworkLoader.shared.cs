@@ -28,7 +28,7 @@ static class MetadataArtworkLoader
 	/// <param name="source">The artwork.</param>
 	/// <param name="token">Ends the wait, not the read: a later load needs the image, and a stream that cannot seek gives it once.</param>
 	public static Task<byte[]> GetStreamBytesAsync(StreamMediaSource source, CancellationToken token) =>
-		source.GetOrReadBytesAsync().WaitAsync(streamReadTimeout, token);
+		ReadStreamAsync(source.Stream ?? Stream.Null).WaitAsync(streamReadTimeout, token);
 
 	/// <summary>
 	/// Gets the image that <paramref name="source"/> holds, as <see cref="GetStreamBytesAsync"/> does, and logs why when it cannot.
@@ -113,7 +113,7 @@ static class MetadataArtworkLoader
 	/// Adds the <see cref="UriMediaSource.HttpHeaders"/> of an artwork source to a request. A header of content, such as Content-Type, is left out.
 	/// </summary>
 	/// <exception cref="InvalidOperationException">A header cannot be sent (its name is empty or not valid).</exception>
-	static void AddHttpHeaders(HttpRequestMessage request, IEnumerable<KeyValuePair<string, string>> httpHeaders)
+	public static void AddHttpHeaders(HttpRequestMessage request, IEnumerable<KeyValuePair<string, string>> httpHeaders)
 	{
 		foreach (var (name, value) in httpHeaders)
 		{

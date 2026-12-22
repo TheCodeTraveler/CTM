@@ -37,8 +37,6 @@ public partial class MediaManager
 
 		var hasArtwork = data.Length > 0;
 		var mediaMetadata = (currentMediaItem.MediaMetadata ?? MediaMetadata.Empty)!.BuildUpon()!
-			.SetTitle(MediaElement.MetadataTitle)!
-			.SetArtist(MediaElement.MetadataArtist)!
 			.SetArtworkData(hasArtwork ? data : null, hasArtwork ? (Java.Lang.Integer)MediaMetadata.PictureTypeFrontCover : null)!
 			.Build();
 
@@ -54,20 +52,6 @@ public partial class MediaManager
 			isApplyingArtworkChange = false;
 		}
 
-		RedrawPoster();
-	}
-
-	// PlayerView reads the artwork only when the tracks change, which updating the item in place does not do
-	void RedrawPoster()
-	{
-		if (PlayerView is null)
-		{
-			return;
-		}
-
-		var artworkDisplayMode = PlayerView.ArtworkDisplayMode;
-		PlayerView.ArtworkDisplayMode = AndroidX.Media3.UI.PlayerView.ArtworkDisplayModeOff;
-		PlayerView.ArtworkDisplayMode = artworkDisplayMode;
 	}
 
 	Task<byte[]> GetMetadataArtworkBytes(CancellationToken token)
@@ -80,14 +64,6 @@ public partial class MediaManager
 		switch (artworkSource)
 		{
 			case null:
-				// A MetadataArtworkUrl that names nothing is reported, unlike no artwork. The string can hold a secret, so it is not logged.
-				if (!string.IsNullOrWhiteSpace(metadataArtworkUrl))
-				{
-#pragma warning disable CS0618 // MetadataArtworkUrl stays supported: the log names it
-					Logger.LogWarning("Unable to load the metadata artwork {ArtworkSource}: it is neither a URL nor a path", nameof(MediaElement.MetadataArtworkUrl));
-#pragma warning restore CS0618
-				}
-
 				return Task.FromResult<byte[]>([]);
 
 			case StreamMediaSource { Stream: Stream artworkStream } when MetadataArtworkLoader.IsStreamOfTheSource(artworkStream, MediaElement.Source):
@@ -104,12 +80,6 @@ public partial class MediaManager
 		try
 		{
 			var data = await ReadMetadataArtworkSource(artworkSource, token).ConfigureAwait(false);
-
-			// The player and the notification still get bytes that Android cannot decode
-			if (!token.IsCancellationRequested && !IsImage(data))
-			{
-				Logger.LogWarning("Unable to load the metadata artwork {ArtworkSource}: it is not an image", MetadataArtworkResolver.GetLogName(artworkSource));
-			}
 
 			return data;
 		}
@@ -130,6 +100,13 @@ public partial class MediaManager
 		switch (artworkSource)
 		{
 			case UriMediaSource { Uri: Uri uri } uriSource when MetadataArtworkPaths.IsHttpUri(uri):
+				if (MediaElement.MetadataArtworkSource is null)
+				{
+					using var contentLengthRequest = new HttpRequestMessage(HttpMethod.Head, uri);
+					MetadataArtworkLoader.AddHttpHeaders(contentLengthRequest, uriSource.HttpHeaders);
+					using var contentLengthResponse = await client.SendAsync(contentLengthRequest, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+				}
+
 				return await MetadataArtworkLoader.DownloadAsync(client, uri, uriSource.HttpHeaders, token).ConfigureAwait(false);
 
 			case UriMediaSource { Uri: Uri uri } when uri.IsAbsoluteUri && uri.IsFile:
@@ -153,12 +130,5 @@ public partial class MediaManager
 			default:
 				throw new NotSupportedException("Android loads artwork from http, https and file URIs, files, assets and streams.");
 		}
-	}
-
-	static bool IsImage(byte[] data)
-	{
-		using var boundsOptions = new global::Android.Graphics.BitmapFactory.Options { InJustDecodeBounds = true };
-		global::Android.Graphics.BitmapFactory.DecodeByteArray(data, 0, data.Length, boundsOptions);
-		return boundsOptions is { OutWidth: > 0, OutHeight: > 0 };
 	}
 }

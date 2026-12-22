@@ -401,13 +401,6 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 
 	public void OnMediaMetadataChanged(MediaMetadata? mediaMetadata)
 	{
-		// The artwork of an element that is not playing can arrive late: it must not take the notification from another element. The tags of
-		// media that loads still do: they arrive before the media plays, and another element can have connected to the service since.
-		if (isApplyingArtworkChange && Player?.IsPlaying is not true && session is not null && connection?.Binder?.Service.IsShowingAnotherSession(session) is true)
-		{
-			return;
-		}
-
 		// The notification carries the title and artist (MediaControlsService.UpdateNotifications), so it must follow every later change of the metadata
 		UpdateNotifications();
 	}
@@ -741,10 +734,6 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		}
 
 		isSourceLoaded = true;
-		if (hasUnreadMetadataArtworkChange)
-		{
-			await UpdateMetadataArtwork().ConfigureAwait(true);
-		}
 	}
 
 	protected virtual partial void PlatformUpdateAspect()
@@ -891,7 +880,6 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 			cancellationTokenSource?.Cancel();
 			cancellationTokenSource?.Dispose();
 			cancellationTokenSource = null;
-			CancelMetadataArtworkUpdate();
 			isSourceLoaded = false;
 			isWaitingForMediaToOpen = false;
 			isMediaOpenWaitingForPlayWhenReady = false;

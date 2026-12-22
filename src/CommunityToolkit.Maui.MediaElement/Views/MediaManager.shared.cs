@@ -156,7 +156,6 @@ public partial class MediaManager
 	{
 		// The new media reads the artwork itself
 		hasUnreadMetadataArtworkChange = false;
-		CancelMetadataArtworkUpdate();
 
 		return MediaElement.RunSourceUpdate(PlatformUpdateSource, Logger);
 	}
