@@ -486,6 +486,10 @@ function Invoke-AndroidDeviceTests {
     )
     $androidArguments += @(Get-DeviceTestCapabilityDeclarations -Context $Context | ForEach-Object { "--arg=$_" })
     $androidArguments += Get-DeviceTestCoverageArguments -Session $CoverageSession -Project $Project -ApplicationId $applicationId
+    # FORK ONLY: xharness copies the picture tests' folder into the results. Only with their filter, because it fails a run without the folder.
+    if ($null -eq $CoverageSession -and $Context.TestFilter -ceq 'Category=ArtworkPicturesAndroid') {
+        $androidArguments += "--device-out-folder=/sdcard/Android/data/$applicationId/files/fork-pictures"
+    }
     $androidArguments += $XHarnessArgs
 
     return Invoke-DeviceTestWithRetries -Context $Context -Project $Project -Directory $androidOutput -Attempt {

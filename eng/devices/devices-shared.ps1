@@ -1648,6 +1648,15 @@ function Invoke-AppleDeviceTests {
     $appleArguments += @(Get-DeviceTestCapabilityDeclarations -Context $Context | ForEach-Object { "--set-env=$_" })
     $appleArguments += $ExtraArguments
 
+    # FORK ONLY: the simulator and Mac Catalyst apps write their pictures straight into the results folder. Pictures of the screen are only
+    # taken on CI, where no person's screen is captured.
+    $pictureDirectory = Join-Path $appleOutput 'fork-pictures'
+    $takesScreenPictures = $env:CI -eq 'true' -and $Context.TestFilter -ceq 'Category=ArtworkPicturesApple'
+    $appleArguments += "--set-env=CTM_PICTURE_DIRECTORY=$pictureDirectory"
+    if ($takesScreenPictures) {
+        $appleArguments += '--set-env=CTM_SCREEN_PICTURES=1'
+    }
+
     $callerBeforeRetry = $BeforeRetry
     $appleBeforeRetry = $BeforeRetry
     if ($Platform -eq 'maccatalyst') {
@@ -1659,10 +1668,35 @@ function Invoke-AppleDeviceTests {
         }.GetNewClosure()
     }
 
+    $screenPictureJob = $null
+    if ($takesScreenPictures) {
+        $screenPictureJob = Start-Job -ArgumentList $pictureDirectory, $Platform, $Device -ScriptBlock {
+            param($directory, $platform, $udid)
+            while ($true) {
+                foreach ($request in @(Get-ChildItem -Path $directory -Filter '*.request' -File -ErrorAction SilentlyContinue)) {
+                    $picture = Join-Path $directory "$($request.BaseName).png"
+                    if ($platform -eq 'maccatalyst') {
+                        & screencapture -x $picture
+                    }
+                    else {
+                        & xcrun simctl io $udid screenshot $picture
+                    }
+                    Remove-Item -LiteralPath $request.FullName -Force -ErrorAction SilentlyContinue
+                }
+                Start-Sleep -Milliseconds 100
+            }
+        }
+    }
+
     $verdict = Invoke-DeviceTestWithRetries -Context $Context -Project $Project -Directory $appleOutput -BeforeRetry $appleBeforeRetry -Attempt {
         param($attemptNumber)
         $appleExitCode = Invoke-XHarness -ArgumentList $appleArguments -OutputDirectory $appleOutput
         Get-DeviceTestVerdict -Platform $Platform -Directory $appleOutput -RunnerExitCode $appleExitCode -Attempt $attemptNumber
+    }
+
+    if ($null -ne $screenPictureJob) {
+        Stop-Job -Job $screenPictureJob
+        Remove-Job -Job $screenPictureJob -Force
     }
 
     if ($verdict.ExitCode -ne 0 -and $null -ne $OnFailure) {
