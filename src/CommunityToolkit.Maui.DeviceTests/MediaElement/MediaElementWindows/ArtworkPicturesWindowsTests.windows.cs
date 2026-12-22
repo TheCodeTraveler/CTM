@@ -74,6 +74,30 @@ public class ArtworkPicturesWindowsTests : WinMediaTestBase
 		});
 	}
 
+	// The CI runners have no audio device, so audio never opens there. The player also shows its poster when it has no media of its own to show.
+	[Fact]
+	public async Task PicturesOfThePosterOfAPlayerWithoutAPicture()
+	{
+		// Arrange
+		await RequireMediaPlayerAsync();
+		await RequireDecoderAsync();
+		var artworkA = await CreateArtworkSourceAsync("A", WinColor.FromArgb(255, 220, 0, 0));
+		var artworkB = await CreateArtworkSourceAsync("B", WinColor.FromArgb(255, 0, 0, 220));
+
+		// Act & Assert
+		await RunInAWindowAsync("poster", artworkA, MediaSource.FromResource(WinMediaAssets.VideoRelativePath)!, async screen =>
+		{
+			screen.TakeTheVideoAway();
+			await screen.SavePictureAsync("poster-1-artwork-a", shares => shares.Red > 0.15);
+
+			screen.MediaElement.MetadataArtworkSource = artworkB;
+			await screen.SavePictureAsync("poster-2-artwork-b", shares => shares.Blue > 0.15);
+
+			screen.MediaElement.MetadataArtworkSource = null;
+			await screen.SavePictureAsync("poster-3-no-artwork", shares => shares.Red + shares.Blue < 0.02);
+		});
+	}
+
 	static async Task RunInAWindowAsync(string testName, MediaSource artwork, MediaSource source, Func<PlayerOnScreen, Task> takePictures)
 	{
 		await InvokeOnMainThreadAsync(async () =>
@@ -217,6 +241,15 @@ public class ArtworkPicturesWindowsTests : WinMediaTestBase
 		public void Log(string line) =>
 			File.AppendAllText(Path.Combine(PictureFolder, $"artwork-windows-{testName}.txt"), string.Create(CultureInfo.InvariantCulture, $"{DateTime.UtcNow:HH:mm:ss.fff} +{time.ElapsedMilliseconds} ms {line}\n"));
 
+		// Only the native player loses its media: the MediaElement keeps its Source, so a change of the artwork updates the media that opened
+		public void TakeTheVideoAway()
+		{
+			Log($"poster before the video is taken away: {DescribePoster()}");
+			player.Source = null;
+		}
+
+		string DescribePoster() => player.PosterSource is BitmapImage poster ? $"{poster.PixelWidth}x{poster.PixelHeight}" : "none";
+
 		public async Task WaitForTheMediaAsync()
 		{
 			var isPlaying = await AssertHelpers.Wait(() => mediaElement.CurrentState is MediaElementState.Playing, decodeTimeoutMilliseconds, 50);
@@ -253,7 +286,7 @@ public class ArtworkPicturesWindowsTests : WinMediaTestBase
 				await SavePixelsAsync(renderedPixels, rendered.PixelWidth, rendered.PixelHeight, $"{fileName}-rendered-player.png");
 			}
 
-			Log($"{fileName}-rendered-player.png: {rendered.PixelWidth}x{rendered.PixelHeight}");
+			Log($"{fileName}-rendered-player.png: {rendered.PixelWidth}x{rendered.PixelHeight}; poster {DescribePoster()}");
 			Assert.True(picture is not null, $"{fileName}.png: {captureError}");
 
 			await SavePixelsAsync(picture.Pixels, picture.Width, picture.Height, $"{fileName}.png");
