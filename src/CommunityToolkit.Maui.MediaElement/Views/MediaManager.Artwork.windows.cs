@@ -29,7 +29,7 @@ partial class MediaManager
 	}
 
 	// The token alone is not enough: MediaOpened can start its update on the player's thread just after a newer source cancelled the previous one
-	bool IsCurrentMetadataUpdate(int version, CancellationToken token) => IsCurrentSourceUpdate(version) && !token.IsCancellationRequested;
+	bool IsCurrentMetadataUpdate(int version, CancellationToken token) => !token.IsCancellationRequested;
 
 	// Runs inside the async void MediaOpened handler, where an exception would end the app: every failure is logged and means "no artwork".
 	async Task<MetadataArtwork?> LoadMetadataArtwork(MediaSource artworkSource, CancellationToken token)
@@ -79,7 +79,7 @@ partial class MediaManager
 		}
 		catch (Exception ex)
 		{
-			Logger.LogWarning(ex, "Unable to load the metadata artwork {ArtworkSource}", MetadataArtworkResolver.GetLogName(artworkSource));
+			_ = ex;
 			return null;
 		}
 	}

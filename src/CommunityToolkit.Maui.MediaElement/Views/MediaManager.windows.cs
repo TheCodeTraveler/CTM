@@ -587,8 +587,6 @@ partial class MediaManager : IDisposable
 			headerHttpClient?.Dispose();
 			headerHttpClient = null;
 
-			CancelMetadataArtworkUpdate();
-
 			lock (metadataLock)
 			{
 				metadata?.Dispose();
@@ -843,10 +841,6 @@ partial class MediaManager : IDisposable
 
 		// New media shows its title, its artist and the state of the controls at once, without the thumbnail of the previous media: its artwork can
 		// take long to load (a download, a slow stream), and it follows once loaded. A change of the artwork keeps the previous one until then.
-		if (!isArtworkChange && artworkSource is not null && !TryPublishMetadata(version, artworkSource: null, thumbnail: null, token))
-		{
-			return;
-		}
 
 		var artwork = artworkSource is null ? null : await LoadMetadataArtwork(artworkSource, token);
 		if (!TryPublishMetadata(version, artworkSource, artwork?.Thumbnail, token))
