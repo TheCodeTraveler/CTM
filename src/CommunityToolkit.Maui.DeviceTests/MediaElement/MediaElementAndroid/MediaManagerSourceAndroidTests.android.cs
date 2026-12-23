@@ -1305,6 +1305,10 @@ public class MediaManagerSourceAndroidTests : MediaElementAndroidTestBase
 
 			// Act
 			mediaElement.Source = MediaSource.FromResource(shortToneAsset);
+			await WaitForStateAsync(mediaElement, MediaElementState.Playing);
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
 			await WaitUntilAsync(() => recorder.OpenedCount > 1, "The source that the MediaEnded handler set never opened.");
 
 			// Assert
