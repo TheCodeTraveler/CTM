@@ -164,7 +164,7 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// FORK ONLY: the button test above, again and again, with a record of what Android reports
-	public static TheoryData<int> CloseRepeats => new(Enumerable.Range(0, 240));
+	public static TheoryData<int> CloseRepeats => new(Enumerable.Range(0, 4));
 
 	[Theory]
 	[MemberData(nameof(CloseRepeats))]
@@ -269,6 +269,75 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 			return isDone();
 		}
+	}
+
+	// FORK ONLY: the test of the controls at Home, again and again, with Android's animations off (as in CI) and on (as on a phone)
+	public static TheoryData<int> HomeRepeats => new(Enumerable.Range(0, 240));
+
+	[Theory]
+	[MemberData(nameof(HomeRepeats))]
+	public async Task RepeatHomeWhileTheControlsShow(int index)
+	{
+		SkipWithoutPictureInPicture();
+		SkipWithoutAShell();
+		var animationScale = index / 20 % 2 is 0 ? "0.0" : "1.0";
+		if (index % 20 is 0)
+		{
+			await Task.Run(() =>
+			{
+				foreach (var setting in new[] { "window_animation_scale", "transition_animation_scale", "animator_duration_scale" })
+				{
+					Record($"{setting} was {AndroidRuntimePermissions.RunShellCommand($"settings get global {setting}").Trim()}");
+					AndroidRuntimePermissions.RunShellCommand($"settings put global {setting} {animationScale}");
+				}
+			});
+		}
+
+		await WithPictureInPictureHostAsync(async (hostActivity, platformView, playerView) =>
+		{
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			void Note(string text) => Record($"#{index} mode=animations-{animationScale} +{stopwatch.ElapsedMilliseconds} {text} | controls full={playerView.IsControllerFullyVisible} shown={playerView.FindViewById<PlayerControlView>(Resource.Id.exo_controller)?.IsVisible}");
+
+			bool? wereControlsShowingWhenReported = null;
+			hostActivity.HandlePictureInPictureModeChange = isInPictureInPictureMode =>
+			{
+				wereControlsShowingWhenReported ??= playerView.IsControllerFullyVisible;
+				Note($"ANDROID reports {isInPictureInPictureMode} lifecycle={hostActivity.Lifecycle.CurrentState}");
+				foreach (var element in new Java.Lang.Throwable().GetStackTrace())
+				{
+					Record($"#{index} STACK {element}");
+				}
+			};
+			var lifecycleRecorder = new LifecycleRecorder(lifecycleEvent => Note($"LIFECYCLE {lifecycleEvent}"));
+			hostActivity.Lifecycle.AddObserver(lifecycleRecorder);
+			platformView.FullScreenStateChanged += (_, e) => Note($"ELEMENT {e.PreviousState} -> {e.NewState}");
+			var mediaElement = await ShowPlayingVideoOnThePageAsync(hostActivity, platformView, playerView);
+			mediaElement.ShouldShowPlaybackControls = true;
+			playerView.UseController = true;
+			playerView.ControllerShowTimeoutMs = 0;
+			GetFullscreenButton(playerView).PerformClick();
+			playerView.ShowController();
+			await WaitUntilAsync(() => playerView.IsControllerFullyVisible, "The controls never showed.", videoWaitTimeout);
+
+			Note("HOME");
+			await PressHomeAsync();
+			Note("HOME returned");
+
+			var deadline = System.Diagnostics.Stopwatch.StartNew();
+			while (wereControlsShowingWhenReported is null && deadline.ElapsedMilliseconds < 20000)
+			{
+				await Task.Delay(10);
+			}
+
+			await Task.Delay(300);
+			Note($"RESULT {(wereControlsShowingWhenReported is null ? "NO REPORT" : wereControlsShowingWhenReported is true ? "SHOWING" : "HIDDEN")}");
+			hostActivity.Lifecycle.RemoveObserver(lifecycleRecorder);
+			hostActivity.HandlePictureInPictureModeChange = null;
+			GC.KeepAlive(lifecycleRecorder);
+			Assert.False(wereControlsShowingWhenReported ?? true);
+		});
+
+		static void Record(string text) => Android.Util.Log.Info("CTMHOME", text);
 	}
 
 	static Task WaitUntilAndroidRecordedPictureInPictureAsync() => MauiTestInstrumentation.Current is null
