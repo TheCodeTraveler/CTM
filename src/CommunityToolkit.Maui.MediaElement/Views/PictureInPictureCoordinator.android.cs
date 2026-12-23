@@ -303,7 +303,7 @@ sealed class PictureInPictureCoordinator : Java.Lang.Object, AndroidX.Core.Util.
 	{
 		if (OperatingSystem.IsAndroidVersionAtLeast(31) && IsAutoEnterWanted)
 		{
-			FullScreenElement?.HideControlsImmediately();
+			_ = FullScreenElement;
 		}
 	}
 
