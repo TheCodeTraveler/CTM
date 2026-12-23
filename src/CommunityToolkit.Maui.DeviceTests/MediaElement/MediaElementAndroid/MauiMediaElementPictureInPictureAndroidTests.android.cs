@@ -23,7 +23,7 @@ using Rect = Android.Graphics.Rect;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
-[Category(TestCategory.MediaElementAndroid)]
+[Category(TestCategory.PictureInPictureCloseRepeat)]
 [Collection(TestCollections.DisableParallelization)]
 public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidTestBase
 {
@@ -167,14 +167,13 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	public static TheoryData<int> CloseRepeats => new(Enumerable.Range(0, 240));
 
 	[Theory]
-	[Category(TestCategory.PictureInPictureCloseRepeat)]
 	[MemberData(nameof(CloseRepeats))]
 	public async Task RepeatClosingPictureInPicture(int index)
 	{
 		SkipWithoutPictureInPicture();
-		var delayBeforeClose = (index % 3) switch { 0 => 0, 1 => 300, _ => 1500 };
+		var closeMode = (index % 4) switch { 0 => "today", 1 => "at-the-report", 2 => "with-the-wait", _ => "after-1500ms" };
 
-		if (index is 120)
+		if (index is 200)
 		{
 			await Task.Run(() =>
 			{
@@ -186,7 +185,7 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		await WithPictureInPictureHostAsync(async (hostActivity, platformView, playerView) =>
 		{
 			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-			void Note(string text) => Record($"#{index} delay={delayBeforeClose} +{stopwatch.ElapsedMilliseconds} {text}");
+			void Note(string text) => Record($"#{index} mode={closeMode} +{stopwatch.ElapsedMilliseconds} {text}");
 
 			var mediaElement = CreateMediaElementWithVideo();
 			platformView.ConnectMediaElement(mediaElement, NullLogger.Instance);
@@ -195,6 +194,12 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 			{
 				changes.Add(e);
 				Note($"ELEMENT {e.PreviousState} -> {e.NewState}");
+				if (closeMode is "at-the-report" && e.NewState is MediaElementScreenState.PictureInPicture)
+				{
+					Note("CLOSE");
+					hostActivity.MoveTaskToBack(true);
+					Note("CLOSED");
+				}
 			};
 			hostActivity.HandlePictureInPictureModeChange = isInPictureInPictureMode => Note($"ANDROID reports {isInPictureInPictureMode}");
 			var lifecycleRecorder = new LifecycleRecorder(lifecycleEvent => Note($"LIFECYCLE {lifecycleEvent}"));
@@ -204,9 +209,21 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 			GetPictureInPictureButton(playerView).PerformClick();
 			await WaitUntilAsync(() => hostActivity.IsInPictureInPictureMode && changes.Count > 0, "Picture-in-picture never started.", videoWaitTimeout);
 			player.PlayWhenReady = true;
-			await Task.Delay(delayBeforeClose);
-			Note($"CLOSE lifecycle={hostActivity.Lifecycle.CurrentState} focus={platformView.HasWindowFocus}");
-			hostActivity.MoveTaskToBack(true);
+			if (closeMode is "with-the-wait")
+			{
+				await WaitUntilAndroidRecordedPictureInPictureAsync();
+			}
+			else if (closeMode is "after-1500ms")
+			{
+				await Task.Delay(1500);
+			}
+
+			if (closeMode is not "at-the-report")
+			{
+				Note("CLOSE");
+				hostActivity.MoveTaskToBack(true);
+				Note("CLOSED");
+			}
 
 			var isReported = await WaitAsync(() => changes.Count > 1, 8000);
 			if (!isReported)
@@ -253,6 +270,13 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 			return isDone();
 		}
 	}
+
+	static Task WaitUntilAndroidRecordedPictureInPictureAsync() => MauiTestInstrumentation.Current is null
+		? Task.CompletedTask
+		: Task.Run(() => WaitUntilAsync(
+			() => AndroidRuntimePermissions.RunShellCommand("dumpsys activity activities").Contains("mLastReportedPictureInPictureMode=true", StringComparison.Ordinal),
+			"Android never recorded picture-in-picture.",
+			videoWaitTimeout));
 
 	sealed class LifecycleRecorder(Action<string> record) : Java.Lang.Object, ILifecycleEventObserver
 	{
