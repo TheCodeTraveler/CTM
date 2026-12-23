@@ -163,6 +163,102 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
+	// FORK ONLY: the button test above, again and again, with a record of what Android reports
+	public static TheoryData<int> CloseRepeats => new(Enumerable.Range(0, 240));
+
+	[Theory]
+	[Category(TestCategory.PictureInPictureCloseRepeat)]
+	[MemberData(nameof(CloseRepeats))]
+	public async Task RepeatClosingPictureInPicture(int index)
+	{
+		SkipWithoutPictureInPicture();
+		var delayBeforeClose = (index % 3) switch { 0 => 0, 1 => 300, _ => 1500 };
+
+		if (index is 120)
+		{
+			await Task.Run(() =>
+			{
+				Record($"window log: {AndroidRuntimePermissions.RunShellCommand("cmd window logging enable-text WM_DEBUG_CONFIGURATION WM_DEBUG_STATES WM_DEBUG_ADD_REMOVE WM_DEBUG_TASKS")}");
+				Record($"shell log: {AndroidRuntimePermissions.RunShellCommand("dumpsys activity service SystemUIService WMShell protolog enable-text WM_SHELL_TASK_ORG WM_SHELL_PICTURE_IN_PICTURE")}");
+			});
+		}
+
+		await WithPictureInPictureHostAsync(async (hostActivity, platformView, playerView) =>
+		{
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			void Note(string text) => Record($"#{index} delay={delayBeforeClose} +{stopwatch.ElapsedMilliseconds} {text}");
+
+			var mediaElement = CreateMediaElementWithVideo();
+			platformView.ConnectMediaElement(mediaElement, NullLogger.Instance);
+			List<FullScreenStateChangedEventArgs> changes = [];
+			platformView.FullScreenStateChanged += (_, e) =>
+			{
+				changes.Add(e);
+				Note($"ELEMENT {e.PreviousState} -> {e.NewState}");
+			};
+			hostActivity.HandlePictureInPictureModeChange = isInPictureInPictureMode => Note($"ANDROID reports {isInPictureInPictureMode}");
+			var lifecycleRecorder = new LifecycleRecorder(lifecycleEvent => Note($"LIFECYCLE {lifecycleEvent}"));
+			hostActivity.Lifecycle.AddObserver(lifecycleRecorder);
+			var player = GetPlayerOf(playerView);
+			playerView.UseController = true;
+			GetPictureInPictureButton(playerView).PerformClick();
+			await WaitUntilAsync(() => hostActivity.IsInPictureInPictureMode && changes.Count > 0, "Picture-in-picture never started.", videoWaitTimeout);
+			player.PlayWhenReady = true;
+			await Task.Delay(delayBeforeClose);
+			Note($"CLOSE lifecycle={hostActivity.Lifecycle.CurrentState} focus={platformView.HasWindowFocus}");
+			hostActivity.MoveTaskToBack(true);
+
+			var isReported = await WaitAsync(() => changes.Count > 1, 8000);
+			if (!isReported)
+			{
+				Note($"MISSING isInPictureInPicture={hostActivity.IsInPictureInPictureMode} multiWindow={hostActivity.IsInMultiWindowMode} lifecycle={hostActivity.Lifecycle.CurrentState} playWhenReady={player.PlayWhenReady} focus={platformView.HasWindowFocus} decor={GetDecorView(hostActivity).Width}x{GetDecorView(hostActivity).Height} configuration={hostActivity.Resources?.Configuration}");
+				await Task.Run(() =>
+				{
+					var activities = AndroidRuntimePermissions.RunShellCommand("dumpsys activity activities");
+					foreach (var line in activities.Split('\n'))
+					{
+						Record($"#{index} DUMP {line}");
+					}
+
+					foreach (var line in AndroidRuntimePermissions.RunShellCommand("logcat -b events -d -t 250").Split('\n').Where(line => line.Contains("wm_") || line.Contains("sysui")))
+					{
+						Record($"#{index} EVENTS {line}");
+					}
+				});
+				var isReportedLate = await WaitAsync(() => changes.Count > 1, 25000);
+				Note($"LATE {isReportedLate} lifecycle={hostActivity.Lifecycle.CurrentState} isInPictureInPicture={hostActivity.IsInPictureInPictureMode} playWhenReady={player.PlayWhenReady}");
+			}
+			else
+			{
+				var isPaused = await WaitAsync(() => !player.PlayWhenReady, 20000);
+				Note($"OK reported, paused={isPaused} lifecycle={hostActivity.Lifecycle.CurrentState}");
+			}
+
+			hostActivity.Lifecycle.RemoveObserver(lifecycleRecorder);
+			hostActivity.HandlePictureInPictureModeChange = null;
+			GC.KeepAlive(lifecycleRecorder);
+			Assert.True(isReported, "The end was not reported in 8 seconds.");
+		});
+
+		static void Record(string text) => Android.Util.Log.Info("CTMPIP", text);
+
+		static async Task<bool> WaitAsync(Func<bool> isDone, int timeout)
+		{
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (!isDone() && stopwatch.ElapsedMilliseconds < timeout)
+			{
+				await Task.Delay(20);
+			}
+
+			return isDone();
+		}
+	}
+
+	sealed class LifecycleRecorder(Action<string> record) : Java.Lang.Object, ILifecycleEventObserver
+	{
+		public void OnStateChanged(ILifecycleOwner source, Lifecycle.Event e) => record(e.ToString() ?? "");
+	}
+
 	// Android's listener reports the end of picture-in-picture while the activity is still started: the user expanded it, unless the activity stops
 	// next (ActivityThatStopsAfterTheReportedEnd_PausesAndPutsThePlayerBackOnThePage), so the video goes back where it was and keeps playing
 	[Fact]

@@ -7,6 +7,8 @@ public static partial class TestCategory
 {
 	public const string MediaElementAndroid = nameof(MediaElementAndroid);
 
+	public const string PictureInPictureCloseRepeat = nameof(PictureInPictureCloseRepeat);
+
 	public const string MediaElementApple = nameof(MediaElementApple);
 
 	public const string MediaManagerWindows = nameof(MediaManagerWindows);
