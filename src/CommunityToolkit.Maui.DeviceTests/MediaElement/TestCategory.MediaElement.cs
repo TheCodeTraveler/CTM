@@ -6,6 +6,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 public static partial class TestCategory
 {
 	public const string MediaElementAndroid = nameof(MediaElementAndroid);
+	public const string MediaElementRemovalStress = nameof(MediaElementRemovalStress);
 
 	public const string MediaElementApple = nameof(MediaElementApple);
 
