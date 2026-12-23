@@ -10,7 +10,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 [Category(TestCategory.MediaElementRemovalStress)]
 public class MediaElementRemovalStressTests : MediaElementAndroidTestBase
 {
-#if CTM_STRESS_TEXTUREVIEW
+#if true
 	const AndroidViewType viewType = AndroidViewType.TextureView;
 #else
 	const AndroidViewType viewType = AndroidViewType.SurfaceView;
