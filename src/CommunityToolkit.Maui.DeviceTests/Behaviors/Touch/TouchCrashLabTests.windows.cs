@@ -64,7 +64,7 @@ public abstract class TouchCrashLab : TouchBehaviorTestBase
 	protected static TouchBehavior GetTouchBehavior(Element element) =>
 		((VisualElement)element).Behaviors.OfType<TouchBehavior>().Single();
 
-	static void RecordUnhandledExceptions(string scenario)
+	protected static void RecordUnhandledExceptions(string scenario)
 	{
 		if (Interlocked.Exchange(ref isRecording, 1) is 1)
 		{
@@ -75,7 +75,7 @@ public abstract class TouchCrashLab : TouchBehaviorTestBase
 		Microsoft.UI.Xaml.Application.Current.UnhandledException += (_, e) => Log($"{scenario} XAML UNHANDLED handled={e.Handled} {e.Message} {e.Exception}");
 	}
 
-	static void Describe(string scenario, string step, List<View> items)
+	protected static void Describe(string scenario, string step, List<View> items)
 	{
 		foreach (var item in items)
 		{

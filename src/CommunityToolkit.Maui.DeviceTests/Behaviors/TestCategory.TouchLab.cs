@@ -21,4 +21,18 @@ public static partial class TestCategory
 	public const string TouchLabLabelRootThenAppSetsColor = nameof(TouchLabLabelRootThenAppSetsColor);
 
 	public const string TouchLabLabelRootAppSetsColorWithoutBehavior = nameof(TouchLabLabelRootAppSetsColorWithoutBehavior);
+
+	public const string TouchLabShellTitleImageWithoutBehavior = nameof(TouchLabShellTitleImageWithoutBehavior);
+
+	public const string TouchLabShellTitleImage = nameof(TouchLabShellTitleImage);
+
+	public const string TouchLabNavigationTitleImage = nameof(TouchLabNavigationTitleImage);
+
+	public const string TouchLabSwipeViewLabelWithoutBehavior = nameof(TouchLabSwipeViewLabelWithoutBehavior);
+
+	public const string TouchLabSwipeViewLabel = nameof(TouchLabSwipeViewLabel);
+
+	public const string TouchLabPageImage = nameof(TouchLabPageImage);
+
+	public const string TouchLabCommandClosesWindow = nameof(TouchLabCommandClosesWindow);
 }
