@@ -20,7 +20,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                variant: [main, fix]
+                variant: [fix]
         env:
             LAB_VARIANT: ${{ matrix.variant }}
             LAB_OUTPUT: ${{ github.workspace }}\artifacts\touch-lab
@@ -82,9 +82,11 @@ jobs:
                 shell: powershell
                 run: |
                     New-Item -ItemType Directory -Force $env:LAB_OUTPUT | Out-Null
-                    foreach ($category in 'TouchBehavior','ImageTouchBehavior') {
-                        powershell -NoProfile -ExecutionPolicy Bypass -File .\eng\devices\run.ps1 -Platform windows-unpackaged -Target testOnly -Configuration Release -TestFilter "Category=$category" -ResultsFolder "artifacts/device-tests/$category" -Timeout 00:10:00
-                        "$env:LAB_VARIANT RESULT $category exit=$LASTEXITCODE" | Tee-Object -Append "$env:LAB_OUTPUT\results.txt"
+                    $rounds = @(1..5 | ForEach-Object { @{ Category = 'TouchBehavior'; Round = $_ } }) + @(@{ Category = 'ImageTouchBehavior'; Round = 1 }, @{ Category = 'CameraWindows'; Round = 1 })
+                    foreach ($round in $rounds) {
+                        $category = $round.Category
+                        powershell -NoProfile -ExecutionPolicy Bypass -File .\eng\devices\run.ps1 -Platform windows-unpackaged -Target testOnly -Configuration Release -TestFilter "Category=$category" -ResultsFolder "artifacts/device-tests/$category-$($round.Round)" -Timeout 00:10:00
+                        "$env:LAB_VARIANT RESULT $category round $($round.Round) exit=$LASTEXITCODE" | Tee-Object -Append "$env:LAB_OUTPUT\results.txt"
                     }
                     exit 0
 
