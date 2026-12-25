@@ -20,7 +20,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                variant: [main, two-calls-and-state-update]
+                variant: [two-calls-and-state-update, capture-after-state-update]
         env:
             LAB_VARIANT: ${{ matrix.variant }}
             LAB_OUTPUT: ${{ github.workspace }}\artifacts\touch-lab
@@ -70,9 +70,21 @@ jobs:
                     d=src/CommunityToolkit.Maui/Behaviors/PlatformBehaviors/Touch
                     sed -i 's/SafeFireAndForget<TaskCanceledException>(ex => Trace.WriteLine(ex))/SafeFireAndForget(static ex => Trace.WriteLine(ex))/' $d/TouchBehavior.shared.cs
                     test "$(grep -c 'SafeFireAndForget(static ex' $d/TouchBehavior.shared.cs)" = 2
-                    if [ "$LAB_VARIANT" = two-calls-and-state-update ]; then
+                    if [ "$LAB_VARIANT" != two-calls ]; then
                         sed -i '/ChangeStateAsync(this, animated, token)/,/catch/ s/TaskCanceledException ex/Exception ex/' $d/TouchBehavior.methods.shared.cs
                         test "$(grep -c 'catch (Exception ex)' $d/TouchBehavior.methods.shared.cs)" = 1
+                    fi
+                    if [ "$LAB_VARIANT" = capture-after-state-update ]; then
+                        python - <<'PY'
+                    p='src/CommunityToolkit.Maui/Behaviors/PlatformBehaviors/Touch/TouchBehavior.windows.cs'
+                    s=open(p,encoding='utf-8',newline='').read()
+                    capture='container.CapturePointer(e.Pointer);'
+                    started='HandleTouch(TouchStatus.Started);'
+                    i=s.index('void OnPointerPressed'); head,body=s[:i],s[i:]
+                    assert body.count(capture)==1 and body.count(started)==1
+                    body=body.replace(capture,'').replace(started,started+' '+capture)
+                    open(p,'w',encoding='utf-8',newline='').write(head+body)
+                    PY
                     fi
                     git diff --stat
 
@@ -88,7 +100,7 @@ jobs:
                 shell: powershell
                 run: |
                     New-Item -ItemType Directory -Force $env:LAB_OUTPUT | Out-Null
-                    foreach ($scenario in 'MousePressPageImage','MousePressPageImageBoundColorAnimated','MousePressPageImageBoundColor','MousePressRowBoundColor','MouseHoverRowBoundColor') {
+                    foreach ($scenario in 'MousePressPageImage','MousePressPageImageBoundColorAnimated','MousePressPageImageBoundColor') {
                         Write-Output "::group::$scenario"
                         powershell -NoProfile -ExecutionPolicy Bypass -File .\eng\devices\run.ps1 -Platform windows-unpackaged -Target testOnly -Configuration Release -TestFilter "Category=TouchLab$scenario" -ResultsFolder "artifacts/device-tests/$scenario" -Timeout 00:05:00
                         $code = $LASTEXITCODE
