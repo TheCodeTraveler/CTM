@@ -149,6 +149,7 @@ public class TouchBehaviorUnhandledExceptionTests : BaseTest
 		{
 			AttachBehavior(label, behavior);
 			behavior.HandleHover(HoverStatus.Entered);
+			behavior.HandleUserInteraction(TouchInteractionStatus.Started);
 			behavior.HandleTouch(TouchStatus.Started);
 			if (throwingCode is not AppCode.LongPressCommand)
 			{

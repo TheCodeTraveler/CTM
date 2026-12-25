@@ -27,7 +27,10 @@ public class ImageTouchBehaviorTests() : BaseBehaviorTest<ImageTouchBehavior, Vi
 	public async Task StateUpdateOfAnElementThatIsNotAnImage_ThrowsInvalidOperationException()
 	{
 		// Arrange
+		// A disabled behavior attaches without the state update that this test starts itself
+		imageTouchBehavior.IsEnabled = false;
 		AttachTouchBehaviorToVisualElement(new MockView());
+		imageTouchBehavior.IsEnabled = true;
 		var gestureManager = new GestureManager();
 
 		// Act & Assert
