@@ -42,6 +42,8 @@ public static partial class TestCategory
 
 	public const string TouchLabMousePressPageImageBoundColor = nameof(TouchLabMousePressPageImageBoundColor);
 
+	public const string TouchLabMousePressPageGridShadow = nameof(TouchLabMousePressPageGridShadow);
+
 	public const string TouchLabMousePressRowBoundColor = nameof(TouchLabMousePressRowBoundColor);
 
 	public const string TouchLabMouseHoverRowBoundColor = nameof(TouchLabMouseHoverRowBoundColor);

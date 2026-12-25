@@ -75,6 +75,12 @@ public partial class TouchBehavior : IDisposable
 		{
 			Trace.TraceInformation("{0}", ex);
 		}
+#if WINDOWS
+		finally
+		{
+			LabKeepViewWrapped();
+		}
+#endif
 	}
 
 	internal void HandleTouch(TouchStatus status)

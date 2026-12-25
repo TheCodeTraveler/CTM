@@ -99,6 +99,25 @@ public partial class TouchBehavior
 		platformView.PointerExited += OnPointerExited;
 		platformView.PointerEntered += OnPointerEntered;
 		platformView.PointerCaptureLost += OnPointerCaptureLost;
+		LabKeepViewWrapped();
+	}
+
+	internal void LabKeepViewWrapped()
+	{
+		if (Environment.GetEnvironmentVariable("LAB_VARIANT") is "keep-view-wrapped" && Element?.Handler is Microsoft.Maui.Handlers.ViewHandler handler)
+		{
+			handler.HasContainer = true;
+		}
+	}
+
+	void LabLog(string pointerEvent)
+	{
+		if (Environment.GetEnvironmentVariable("LAB_OUTPUT") is string labFolder)
+		{
+			var isWrapped = (Element?.Handler as IViewHandler)?.HasContainer;
+			Directory.CreateDirectory(labFolder);
+			File.AppendAllText(Path.Combine(labFolder, "lab.log"), $"{Environment.GetEnvironmentVariable("LAB_VARIANT")} POINTER {pointerEvent} isPressed={isPressed} isIntentionalCaptureLoss={isIntentionalCaptureLoss} touch={CurrentTouchStatus} hover={CurrentHoverStatus} wrapped={isWrapped}{Environment.NewLine}");
+		}
 	}
 
 	/// <inheritdoc/>
@@ -142,6 +161,8 @@ public partial class TouchBehavior
 
 	void OnPointerEntered(object? sender, PointerRoutedEventArgs e)
 	{
+		LabLog("Entered");
+
 		if (Element is null || !IsEnabled)
 		{
 			return;
@@ -157,6 +178,8 @@ public partial class TouchBehavior
 
 	void OnPointerExited(object? sender, PointerRoutedEventArgs e)
 	{
+		LabLog("Exited");
+
 		if (Element is null || !IsEnabled)
 		{
 			return;
@@ -172,6 +195,8 @@ public partial class TouchBehavior
 
 	void OnPointerCanceled(object? sender, PointerRoutedEventArgs e)
 	{
+		LabLog("Canceled");
+
 		if (Element is null || !IsEnabled)
 		{
 			return;
@@ -186,6 +211,8 @@ public partial class TouchBehavior
 
 	void OnPointerCaptureLost(object? sender, PointerRoutedEventArgs e)
 	{
+		LabLog("CaptureLost");
+
 		if (Element is null || !IsEnabled)
 		{
 			return;
@@ -213,6 +240,8 @@ public partial class TouchBehavior
 
 	void OnPointerReleased(object? sender, PointerRoutedEventArgs e)
 	{
+		LabLog("Released");
+
 		if (Element is null || !IsEnabled || sender is not FrameworkElement container)
 		{
 			return;
@@ -224,6 +253,8 @@ public partial class TouchBehavior
 
 	void OnPointerPressed(object? sender, PointerRoutedEventArgs e)
 	{
+		LabLog("Pressed");
+
 		if (Element is null || !IsEnabled || sender is not FrameworkElement container)
 		{
 			return;
@@ -234,6 +265,7 @@ public partial class TouchBehavior
 
 		HandleUserInteraction(TouchInteractionStatus.Started);
 		HandleTouch(TouchStatus.Started);
+		LabLog("Pressed done");
 
 		isIntentionalCaptureLoss = false;
 		e.Handled = true;

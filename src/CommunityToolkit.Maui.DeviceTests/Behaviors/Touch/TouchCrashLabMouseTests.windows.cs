@@ -130,6 +130,24 @@ public sealed class TouchLabMousePressPageImageBoundColor : TouchCrashMouseLab
 	public Task Run() => RunMouseAsync("MousePressPageImageBoundColor", () => CreateImageWithABoundColor(new TouchBehavior { PressedBackgroundColor = Colors.LightGray }), CreatePage, true);
 }
 
+[Category(TestCategory.TouchLabMousePressPageGridShadow)]
+[Collection(TestCollections.DisableParallelization)]
+public sealed class TouchLabMousePressPageGridShadow : TouchCrashMouseLab
+{
+	[Fact]
+	public Task Run() => RunMouseAsync("MousePressPageGridShadow", () =>
+	{
+		var grid = new Microsoft.Maui.Controls.Grid { WidthRequest = 100, HeightRequest = 100, HorizontalOptions = LayoutOptions.Center, Behaviors = { new TouchBehavior() } };
+		var pressed = new Microsoft.Maui.Controls.VisualState { Name = TouchBehavior.PressedVisualState };
+		pressed.Setters.Add(new Microsoft.Maui.Controls.Setter { Property = VisualElement.ShadowProperty, Value = new Shadow { Brush = Brush.Black, Radius = 8, Opacity = 0.5f } });
+		var states = new Microsoft.Maui.Controls.VisualStateGroup { Name = "TouchStates" };
+		states.States.Add(new Microsoft.Maui.Controls.VisualState { Name = TouchBehavior.UnpressedVisualState });
+		states.States.Add(pressed);
+		Microsoft.Maui.Controls.VisualStateManager.SetVisualStateGroups(grid, new Microsoft.Maui.Controls.VisualStateGroupList { states });
+		return grid;
+	}, CreatePage, true);
+}
+
 [Category(TestCategory.TouchLabMousePressRowBoundColor)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabMousePressRowBoundColor : TouchCrashMouseLab

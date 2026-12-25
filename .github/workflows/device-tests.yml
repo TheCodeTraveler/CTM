@@ -20,7 +20,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                variant: [two-calls-and-state-update, capture-after-state-update]
+                variant: [two-calls-and-state-update, capture-after-state-update, keep-view-wrapped]
         env:
             LAB_VARIANT: ${{ matrix.variant }}
             LAB_OUTPUT: ${{ github.workspace }}\artifacts\touch-lab
@@ -100,7 +100,7 @@ jobs:
                 shell: powershell
                 run: |
                     New-Item -ItemType Directory -Force $env:LAB_OUTPUT | Out-Null
-                    foreach ($scenario in 'MousePressPageImage','MousePressPageImageBoundColorAnimated','MousePressPageImageBoundColor') {
+                    foreach ($scenario in 'MousePressPageImage','MousePressPageImageBoundColorAnimated','MousePressPageImageBoundColor','MousePressPageGridShadow') {
                         Write-Output "::group::$scenario"
                         powershell -NoProfile -ExecutionPolicy Bypass -File .\eng\devices\run.ps1 -Platform windows-unpackaged -Target testOnly -Configuration Release -TestFilter "Category=TouchLab$scenario" -ResultsFolder "artifacts/device-tests/$scenario" -Timeout 00:05:00
                         $code = $LASTEXITCODE
