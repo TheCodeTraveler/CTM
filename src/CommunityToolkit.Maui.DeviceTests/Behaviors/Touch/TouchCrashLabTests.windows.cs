@@ -12,8 +12,10 @@ namespace CommunityToolkit.Maui.DeviceTests;
 // FORK ONLY. One category per scenario: on Windows every category is its own launch of the app, so a crash ends only its own scenario.
 public abstract class TouchCrashLab : TouchBehaviorTestBase
 {
-	const string folder = @"C:\ctm-touch-lab";
+	static readonly string folder = Environment.GetEnvironmentVariable("LAB_OUTPUT") ?? Path.Combine(Path.GetTempPath(), "ctm-touch-lab");
 	static int isRecording;
+
+	protected sealed record Row(string Name, Color? HighlightColor);
 
 	protected static void Log(string line)
 	{
@@ -29,7 +31,7 @@ public abstract class TouchCrashLab : TouchBehaviorTestBase
 		var items = new List<View>();
 		var collectionView = new CollectionView
 		{
-			ItemsSource = new[] { "a", "b", "c" },
+			ItemsSource = new[] { new Row("row a", null), new Row("row b", null), new Row("row c", null) },
 			WidthRequest = 220,
 			HeightRequest = 200,
 			ItemTemplate = new DataTemplate(() =>
@@ -106,10 +108,32 @@ public abstract class TouchCrashLab : TouchBehaviorTestBase
 		}
 	}
 
+	protected static Label CreateLabelWithABoundColor(TouchBehavior behavior)
+	{
+		var label = CreateLabel(behavior);
+		label.SetBinding(VisualElement.BackgroundColorProperty, new Binding(nameof(Row.HighlightColor)));
+		return label;
+	}
+
+	protected static Task SetTheColorOfTheFirstRowAsync(List<View> items)
+	{
+		try
+		{
+			items[0].BackgroundColor = Colors.Yellow;
+			Log($"app set Yellow, BackgroundColor is now {items[0].BackgroundColor?.ToHex() ?? "null"}");
+		}
+		catch (Exception ex)
+		{
+			Log($"app set Yellow and got {ex.GetType().Name} {ex.Message}");
+		}
+
+		return Task.CompletedTask;
+	}
+
 	protected static Label CreateLabel(params TouchBehavior[] behaviors)
 	{
 		var label = new Label { WidthRequest = 180, HeightRequest = 40, FontSize = 20, TextColor = Colors.Blue };
-		label.SetBinding(Label.TextProperty, new Binding("."));
+		label.SetBinding(Label.TextProperty, new Binding(nameof(Row.Name)));
 		foreach (var behavior in behaviors)
 		{
 			label.Behaviors.Add(behavior);
@@ -119,7 +143,7 @@ public abstract class TouchCrashLab : TouchBehaviorTestBase
 	}
 }
 
-[Category("TouchLabLabelRootWithoutBehavior")]
+[Category(TestCategory.TouchLabLabelRootWithoutBehavior)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabLabelRootWithoutBehavior : TouchCrashLab
 {
@@ -127,7 +151,7 @@ public sealed class TouchLabLabelRootWithoutBehavior : TouchCrashLab
 	public Task Run() => RunListAsync("LabelRootWithoutBehavior", () => CreateLabel());
 }
 
-[Category("TouchLabLabelRoot")]
+[Category(TestCategory.TouchLabLabelRoot)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabLabelRoot : TouchCrashLab
 {
@@ -135,7 +159,7 @@ public sealed class TouchLabLabelRoot : TouchCrashLab
 	public Task Run() => RunListAsync("LabelRoot", () => CreateLabel(new TouchBehavior()));
 }
 
-[Category("TouchLabImageRoot")]
+[Category(TestCategory.TouchLabImageRoot)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabImageRoot : TouchCrashLab
 {
@@ -143,7 +167,7 @@ public sealed class TouchLabImageRoot : TouchCrashLab
 	public Task Run() => RunListAsync("ImageRoot", () => new Microsoft.Maui.Controls.Image { WidthRequest = 40, HeightRequest = 40, Source = "touch_red.png", Behaviors = { new ImageTouchBehavior() } });
 }
 
-[Category("TouchLabLayoutRoot")]
+[Category(TestCategory.TouchLabLayoutRoot)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabLayoutRoot : TouchCrashLab
 {
@@ -151,7 +175,7 @@ public sealed class TouchLabLayoutRoot : TouchCrashLab
 	public Task Run() => RunListAsync("LayoutRoot", () => new Microsoft.Maui.Controls.Grid { Children = { CreateLabel(new TouchBehavior()) } });
 }
 
-[Category("TouchLabLabelRootPress")]
+[Category(TestCategory.TouchLabLabelRootPress)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabLabelRootPress : TouchCrashLab
 {
@@ -164,7 +188,7 @@ public sealed class TouchLabLabelRootPress : TouchCrashLab
 }
 
 // The attach adds no container for a layout; the pressed state's Shadow does, on the first press
-[Category("TouchLabLayoutRootPressShadow")]
+[Category(TestCategory.TouchLabLayoutRootPressShadow)]
 [Collection(TestCollections.DisableParallelization)]
 public sealed class TouchLabLayoutRootPressShadow : TouchCrashLab
 {
@@ -184,4 +208,45 @@ public sealed class TouchLabLayoutRootPressShadow : TouchCrashLab
 		SimulatePress(GetTouchBehavior(items[0]));
 		return Task.CompletedTask;
 	});
+}
+
+// The app binds the row's colour, which is null for these rows: the attach then leaves BackgroundColor alone, and the first press or hover paints
+[Category(TestCategory.TouchLabLabelRootBoundColorPress)]
+[Collection(TestCollections.DisableParallelization)]
+public sealed class TouchLabLabelRootBoundColorPress : TouchCrashLab
+{
+	[Fact]
+	public Task Run() => RunListAsync("LabelRootBoundColorPress", () => CreateLabelWithABoundColor(new TouchBehavior { PressedBackgroundColor = Colors.Red }), items =>
+	{
+		SimulatePress(GetTouchBehavior(items[0]));
+		return Task.CompletedTask;
+	});
+}
+
+[Category(TestCategory.TouchLabLabelRootBoundColorHover)]
+[Collection(TestCollections.DisableParallelization)]
+public sealed class TouchLabLabelRootBoundColorHover : TouchCrashLab
+{
+	[Fact]
+	public Task Run() => RunListAsync("LabelRootBoundColorHover", () => CreateLabelWithABoundColor(new TouchBehavior { HoveredBackgroundColor = Colors.Green }), items =>
+	{
+		GetTouchBehavior(items[0]).HandleHover(CommunityToolkit.Maui.Core.HoverStatus.Entered);
+		return Task.CompletedTask;
+	});
+}
+
+[Category(TestCategory.TouchLabLabelRootThenAppSetsColor)]
+[Collection(TestCollections.DisableParallelization)]
+public sealed class TouchLabLabelRootThenAppSetsColor : TouchCrashLab
+{
+	[Fact]
+	public Task Run() => RunListAsync("LabelRootThenAppSetsColor", () => CreateLabel(new TouchBehavior()), SetTheColorOfTheFirstRowAsync);
+}
+
+[Category(TestCategory.TouchLabLabelRootAppSetsColorWithoutBehavior)]
+[Collection(TestCollections.DisableParallelization)]
+public sealed class TouchLabLabelRootAppSetsColorWithoutBehavior : TouchCrashLab
+{
+	[Fact]
+	public Task Run() => RunListAsync("LabelRootAppSetsColorWithoutBehavior", () => CreateLabel(), SetTheColorOfTheFirstRowAsync);
 }

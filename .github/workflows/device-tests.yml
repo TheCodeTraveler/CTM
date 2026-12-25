@@ -23,6 +23,7 @@ jobs:
                 variant: [main, two-calls, two-calls-and-state-update]
         env:
             LAB_VARIANT: ${{ matrix.variant }}
+            LAB_OUTPUT: ${{ github.workspace }}\artifacts\touch-lab
         steps:
             -   name: Checkout code
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,13 +87,13 @@ jobs:
             -   name: Run each scenario in its own app launch
                 shell: powershell
                 run: |
-                    New-Item -ItemType Directory -Force C:\ctm-touch-lab | Out-Null
-                    foreach ($scenario in 'LabelRootWithoutBehavior','LayoutRoot','LabelRoot','ImageRoot','LabelRootPress','LayoutRootPressShadow') {
+                    New-Item -ItemType Directory -Force $env:LAB_OUTPUT | Out-Null
+                    foreach ($scenario in 'LabelRootWithoutBehavior','LayoutRoot','LabelRoot','ImageRoot','LabelRootPress','LayoutRootPressShadow','LabelRootBoundColorPress','LabelRootBoundColorHover','LabelRootThenAppSetsColor','LabelRootAppSetsColorWithoutBehavior') {
                         Write-Output "::group::$scenario"
                         powershell -NoProfile -ExecutionPolicy Bypass -File .\eng\devices\run.ps1 -Platform windows-unpackaged -Target testOnly -Configuration Release -TestFilter "Category=TouchLab$scenario" -ResultsFolder "artifacts/device-tests/$scenario" -Timeout 00:05:00
                         $code = $LASTEXITCODE
                         Write-Output "::endgroup::"
-                        "$env:LAB_VARIANT RESULT $scenario exit=$code" | Tee-Object -Append C:\ctm-touch-lab\results.txt
+                        "$env:LAB_VARIANT RESULT $scenario exit=$code" | Tee-Object -Append "$env:LAB_OUTPUT\results.txt"
                     }
                     exit 0
 
@@ -102,7 +103,7 @@ jobs:
                 with:
                     name: touch-lab-${{ matrix.variant }}
                     path: |
-                        C:/ctm-touch-lab/
+                        artifacts/touch-lab/
                         artifacts/device-tests/**/*.log
                         artifacts/device-tests/**/*.md
                         artifacts/device-tests/**/*.xml
