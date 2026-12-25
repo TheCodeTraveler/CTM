@@ -20,7 +20,7 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                variant: [two-calls-and-state-update, capture-after-state-update, keep-view-wrapped]
+                variant: [capture-late-ignore-exit]
         env:
             LAB_VARIANT: ${{ matrix.variant }}
             LAB_OUTPUT: ${{ github.workspace }}\artifacts\touch-lab

@@ -16,6 +16,19 @@ public partial class TouchBehavior
 
 	bool isIntentionalCaptureLoss;
 
+	static bool LabCapturesLate => Environment.GetEnvironmentVariable("LAB_VARIANT") is "capture-late-ignore-exit";
+
+	static bool LabIsPointerOver(object? sender, PointerRoutedEventArgs e)
+	{
+		if (sender is not FrameworkElement element)
+		{
+			return false;
+		}
+
+		var position = e.GetCurrentPoint(element).Position;
+		return position.X >= 0 && position.Y >= 0 && position.X <= element.ActualWidth && position.Y <= element.ActualHeight;
+	}
+
 	Storyboard? pointerDownStoryboard;
 
 	Storyboard? pointerUpStoryboard;
@@ -30,6 +43,11 @@ public partial class TouchBehavior
 	// does not move, so a press that starts then would never end and its Command would not run.
 	internal void HandlePointerReleased(FrameworkElement container, Windows.Foundation.Point position)
 	{
+		if (LabCapturesLate)
+		{
+			isIntentionalCaptureLoss = true;
+		}
+
 		if (isPressed)
 		{
 			var isReleasedOverElement = position.X >= 0 && position.Y >= 0 && position.X <= container.ActualWidth && position.Y <= container.ActualHeight;
@@ -185,6 +203,12 @@ public partial class TouchBehavior
 			return;
 		}
 
+		if (LabCapturesLate && isPressed && LabIsPointerOver(sender, e))
+		{
+			LabLog("Exited ignored");
+			return;
+		}
+
 		if (isPressed)
 		{
 			HandleTouch(TouchStatus.Canceled);
@@ -261,10 +285,20 @@ public partial class TouchBehavior
 		}
 
 		isPressed = true;
-		container.CapturePointer(e.Pointer);
+
+		if (!LabCapturesLate)
+		{
+			container.CapturePointer(e.Pointer);
+		}
 
 		HandleUserInteraction(TouchInteractionStatus.Started);
 		HandleTouch(TouchStatus.Started);
+
+		if (LabCapturesLate)
+		{
+			LabLog($"Captured late {container.CapturePointer(e.Pointer)}");
+		}
+
 		LabLog("Pressed done");
 
 		isIntentionalCaptureLoss = false;
