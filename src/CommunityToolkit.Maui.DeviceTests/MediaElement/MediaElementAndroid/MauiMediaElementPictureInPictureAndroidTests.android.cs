@@ -530,8 +530,9 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	{
 		SkipWithoutPictureInPicture();
 		var neverFreed = 0;
-		for (var run = 1; run <= 400 && neverFreed < 4; run++)
+		for (var run = 1; run <= 600 && neverFreed < 40; run++)
 		{
+			var arm = run % 3;
 			WeakReference? activity = null, view = null, media = null;
 			await WithPictureInPictureHostAsync(async (hostActivity, platformView, playerView) =>
 			{
@@ -539,8 +540,23 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 				platformView.ConnectMediaElement(mediaElement, NullLogger.Instance);
 				var hasPictureInPictureStarted = false;
 				platformView.FullScreenStateChanged += (_, e) => hasPictureInPictureStarted |= e.NewState is MediaElementScreenState.PictureInPicture;
+				var decorView = GetDecorView(hostActivity);
+				var fullWidth = decorView.Width;
 				GetPictureInPictureButton(playerView).PerformClick();
-				await WaitUntilAsync(() => hasPictureInPictureStarted, "Picture-in-picture never started.", videoWaitTimeout); await Task.Delay(run % 40 * 5);
+				await WaitUntilAsync(() => hasPictureInPictureStarted, "Picture-in-picture never started.", videoWaitTimeout);
+				if (arm is not 0)
+				{
+					await WaitUntilAsync(() => decorView.Width < fullWidth, "The window never became small.", videoWaitTimeout);
+				}
+
+				if (arm is 2 && OperatingSystem.IsAndroidVersionAtLeast(29))
+				{
+					var drawnSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+					(decorView.ViewTreeObserver ?? throw new InvalidOperationException("No observer.")).RegisterFrameCommitCallback(new Java.Lang.Runnable(() => drawnSource.TrySetResult()));
+					decorView.Invalidate();
+					await drawnSource.Task.WaitAsync(TimeSpan.FromSeconds(10));
+				}
+
 				platformView.DisconnectMediaElement();
 				((ViewGroup?)platformView.Parent)?.RemoveView(platformView);
 				playerView.Player?.Release();
@@ -550,21 +566,14 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 			});
 
 			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-			var pinReports = 0;
-			string alive() => $"activity={activity!.IsAlive} view={view!.IsAlive} media={media!.IsAlive}";
-			while ((activity!.IsAlive || view!.IsAlive || media!.IsAlive) && stopwatch.Elapsed.TotalSeconds < 75)
+			while ((activity!.IsAlive || view!.IsAlive || media!.IsAlive) && stopwatch.Elapsed.TotalSeconds < 20)
 			{
 				await AssertionExtensions.Collect();
-				await Task.Delay(100);
-				if (pinReports is 0 && stopwatch.Elapsed.TotalSeconds > 4 || pinReports is 1 && stopwatch.Elapsed.TotalSeconds > 25)
-				{
-					pinReports++;
-					Android.Util.Log.Info("LeakLab", FormattableString.Invariant($"run {run}: PINNED {alive()}"));
-				}
+				await Task.Delay(50);
 			}
 
 			neverFreed += activity.IsAlive ? 1 : 0;
-			Android.Util.Log.Info("LeakLab", FormattableString.Invariant($"run {run}: {(activity.IsAlive ? "NEVER FREED" : "freed")} after {stopwatch.ElapsedMilliseconds} ms {alive()}"));
+			Android.Util.Log.Info("LeakLab", FormattableString.Invariant($"run {run} arm {arm}: {(activity.IsAlive ? "LEAKED" : "freed")} after {stopwatch.ElapsedMilliseconds} ms view={view!.IsAlive} media={media!.IsAlive}"));
 		}
 	}
 
