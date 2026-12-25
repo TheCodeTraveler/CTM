@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Maui.Behaviors;
 using CommunityToolkit.Maui.Core;
@@ -34,6 +35,8 @@ public class TouchBehaviorUnhandledExceptionTests : BaseTest
 	{
 		// Arrange
 		const int elementAlreadyHasAParent = unchecked((int)0x800F1000);
+		var rejection = new COMException($"Rejected during {rejectedStateUpdate}", elementAlreadyHasAParent);
+		using var loggedErrors = new TraceErrorRecorder(rejection.Message);
 		var isRejectingBackground = false;
 		var rejectedBackgroundCount = 0;
 		var commandExecutionCount = 0;
@@ -56,7 +59,7 @@ public class TouchBehaviorUnhandledExceptionTests : BaseTest
 			isRejectingBackground = rejectedStateUpdate is StateUpdate.Attach;
 			AttachBehavior(label, behavior);
 
-			isRejectingBackground = true;
+			isRejectingBackground = rejectedStateUpdate is not StateUpdate.Attach;
 			if (rejectedStateUpdate is StateUpdate.Hover)
 			{
 				behavior.HandleHover(HoverStatus.Entered);
@@ -69,6 +72,7 @@ public class TouchBehaviorUnhandledExceptionTests : BaseTest
 		// Assert
 		Assert.Null(exception);
 		Assert.NotEqual(0, rejectedBackgroundCount);
+		Assert.NotEqual(0, loggedErrors.Count);
 		Assert.Equal(1, commandExecutionCount);
 
 		void RejectBackground(IElementHandler handler, IView view)
@@ -76,7 +80,7 @@ public class TouchBehaviorUnhandledExceptionTests : BaseTest
 			if (isRejectingBackground)
 			{
 				rejectedBackgroundCount++;
-				throw new COMException("No installed components were detected.", elementAlreadyHasAParent);
+				throw rejection;
 			}
 		}
 	}
@@ -168,4 +172,40 @@ public class TouchBehaviorUnhandledExceptionTests : BaseTest
 	}
 
 	internal sealed record Photo(Color? HighlightColor);
+
+	sealed class TraceErrorRecorder : TraceListener
+	{
+		readonly string expectedText;
+		int count;
+
+		public TraceErrorRecorder(string expectedText)
+		{
+			this.expectedText = expectedText;
+			Trace.Listeners.Add(this);
+		}
+
+		public int Count => Volatile.Read(ref count);
+
+		public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? format, params object?[]? args)
+		{
+			if (eventType is TraceEventType.Error && args?.OfType<Exception>().Any(exception => exception.Message == expectedText) is true)
+			{
+				Interlocked.Increment(ref count);
+			}
+		}
+
+		public override void Write(string? message)
+		{
+		}
+
+		public override void WriteLine(string? message)
+		{
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			Trace.Listeners.Remove(this);
+			base.Dispose(disposing);
+		}
+	}
 }
