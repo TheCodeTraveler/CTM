@@ -88,7 +88,7 @@ jobs:
                 shell: powershell
                 run: |
                     New-Item -ItemType Directory -Force $env:LAB_OUTPUT | Out-Null
-                    foreach ($scenario in 'ShellTitleImageWithoutBehavior','ShellTitleImage','NavigationTitleImage','SwipeViewLabelWithoutBehavior','SwipeViewLabel','PageImage','CommandClosesWindow') {
+                    foreach ($scenario in 'MousePressPageImage','MousePressPageImageBoundColorAnimated','MousePressPageImageBoundColor','MousePressRowBoundColor','MouseHoverRowBoundColor') {
                         Write-Output "::group::$scenario"
                         powershell -NoProfile -ExecutionPolicy Bypass -File .\eng\devices\run.ps1 -Platform windows-unpackaged -Target testOnly -Configuration Release -TestFilter "Category=TouchLab$scenario" -ResultsFolder "artifacts/device-tests/$scenario" -Timeout 00:05:00
                         $code = $LASTEXITCODE

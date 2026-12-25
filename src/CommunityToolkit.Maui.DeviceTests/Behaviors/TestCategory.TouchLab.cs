@@ -35,4 +35,14 @@ public static partial class TestCategory
 	public const string TouchLabPageImage = nameof(TouchLabPageImage);
 
 	public const string TouchLabCommandClosesWindow = nameof(TouchLabCommandClosesWindow);
+
+	public const string TouchLabMousePressPageImage = nameof(TouchLabMousePressPageImage);
+
+	public const string TouchLabMousePressPageImageBoundColorAnimated = nameof(TouchLabMousePressPageImageBoundColorAnimated);
+
+	public const string TouchLabMousePressPageImageBoundColor = nameof(TouchLabMousePressPageImageBoundColor);
+
+	public const string TouchLabMousePressRowBoundColor = nameof(TouchLabMousePressRowBoundColor);
+
+	public const string TouchLabMouseHoverRowBoundColor = nameof(TouchLabMouseHoverRowBoundColor);
 }
