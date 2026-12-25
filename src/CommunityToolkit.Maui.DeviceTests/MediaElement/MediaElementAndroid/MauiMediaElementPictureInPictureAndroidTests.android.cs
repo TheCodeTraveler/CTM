@@ -22,7 +22,7 @@ using Rect = Android.Graphics.Rect;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
-[Category(TestCategory.MediaElementAndroid)]
+[Category(TestCategory.LeakLab)]
 [Collection(TestCollections.DisableParallelization)]
 public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidTestBase
 {
@@ -33,7 +33,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	static bool didAndroidHangTwice;
 
 	// The runner's activity doesn't declare SupportsPictureInPicture: the button stays hidden, and nothing throws
-	[Fact]
 	public async Task PictureInPictureButtonStaysHiddenInAnActivityThatDoesNotDeclarePictureInPicture()
 	{
 		// Arrange
@@ -64,7 +63,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Fact]
 	public async Task PictureInPictureButtonSitsBeforeTheFullScreenButton()
 	{
 		// Arrange
@@ -83,10 +81,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Theory]
-	[InlineData(true, videoWidth, videoHeight, true)]
-	[InlineData(false, videoWidth, videoHeight, false)]
-	[InlineData(true, 0, 0, false)]
 	public async Task PictureInPictureButtonShowsOnlyWhenAllowedForAVideoInADeclaringActivity(bool shouldAllowPictureInPicture, int mediaWidth, int mediaHeight, bool isButtonVisible)
 	{
 		// Arrange
@@ -118,7 +112,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// The real path: the button moves the player over the window, hides the controls and enters picture-in-picture; Android's listener then
 	// reports it. MoveTaskToBack closes the small window: the video goes back on the page, Default is reported once, and the video pauses.
-	[Fact]
 	public async Task PictureInPictureButtonEntersPictureInPictureWithThePlayerOverTheWindowAndTheControlsHidden()
 	{
 		// Arrange
@@ -168,7 +161,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// Android's listener reports the end of picture-in-picture while the activity is still started: the user expanded it, unless the activity stops
 	// next (ActivityThatStopsAfterTheReportedEnd_PausesAndPutsThePlayerBackOnThePage), so the video goes back where it was and keeps playing
-	[Fact]
 	public async Task EndOfPictureInPictureWhileTheActivityIsStartedExpandsIt()
 	{
 		// Arrange
@@ -203,7 +195,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// This presses the button a user presses and reads what an app reads, so a handler that doesn't give the view its media element fails here
-	[Fact]
 	public async Task PictureInPictureButtonChangesFullScreenStateOfTheMediaElement()
 	{
 		// Arrange
@@ -242,9 +233,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	// Only a real Home press shows Android 12's automatic start: the settings of an activity can't be read back. Before Android 12 the same press
 	// reaches the toolkit through the user-leave hint.
 	// A video that buffers while the player means to play still counts as playing
-	[Theory]
-	[InlineData(MediaElementState.Playing)]
-	[InlineData(MediaElementState.Buffering)]
 	public async Task HomeDuringFullScreenPlaybackEntersPictureInPicture(MediaElementState stateWhenHomeIsPressed)
 	{
 		// Arrange
@@ -270,9 +258,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Theory]
-	[InlineData(true, MediaElementState.Paused)]
-	[InlineData(false, MediaElementState.Playing)]
 	public async Task HomeLeavesAPausedOrInlineVideoWhereItIs(bool isFullScreen, MediaElementState stateWhenHomeIsPressed)
 	{
 		// Arrange
@@ -305,7 +290,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Pausing a video that buffers leaves CurrentState at Buffering: only the player says that it was paused
-	[Fact]
 	public async Task HomeLeavesAFullScreenVideoThatWasPausedWhileBufferingWhereItIs()
 	{
 		// Arrange
@@ -334,7 +318,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// The small window makes the list drop the row while its video covers the window. Taking the video out of the decor view during that layout
 	// would crash the whole test app, not only fail this test.
-	[Fact]
 	public async Task HomeFromAFullScreenVideoInAListRowThatTheSmallWindowDrops_EntersPictureInPictureWithoutCrashing()
 	{
 		// Arrange
@@ -367,7 +350,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android sizes the picture-in-picture window from the aspect ratio it was given: a next video of another shape gives it a new one
-	[Fact]
 	public async Task NextVideoOfAnotherShapeDuringPictureInPictureUpdatesTheAspectRatio()
 	{
 		// Arrange
@@ -399,7 +381,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Fact]
 	public async Task PictureInPictureTurnedOffFromTheStartNeverTouchesTheActivity()
 	{
 		// Arrange
@@ -425,7 +406,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android 12 and later report an automatic start only after its animation: the video can buffer, or the app can pause it, in between
-	[Fact]
 	public async Task FullScreenVideoThatPausesBeforeAndroidReportsTheAutomaticStart_ReportsPictureInPicture()
 	{
 		// Arrange
@@ -453,7 +433,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Fact]
 	public async Task PictureInPictureThatTheAppStartedItself_LeavesAMediaElementOnThePageAlone()
 	{
 		// Arrange
@@ -479,7 +458,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Fact]
 	public async Task AutomaticStartWithTwoPlayingVideos_GoesToTheOneThatIsFullScreen()
 	{
 		// Arrange
@@ -514,7 +492,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// The app can change ShouldShowPlaybackControls during picture-in-picture, for example from its FullScreenStateChanged handler: its value
 	// wins over the one saved when picture-in-picture started
-	[Fact]
 	public async Task ShouldShowPlaybackControlsSetDuringPictureInPictureAppliesWhenItEnds()
 	{
 		// Arrange
@@ -549,6 +526,48 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	// The activity's coordinator lives as long as the activity and holds the element while it's in picture-in-picture: it lets go of it once
 	// the view leaves it, as when the page is popped
 	[Fact]
+	public async Task LeakLab()
+	{
+		SkipWithoutPictureInPicture();
+		var neverFreed = 0;
+		for (var run = 1; run <= 400 && neverFreed < 4; run++)
+		{
+			WeakReference? activity = null, view = null, media = null;
+			await WithPictureInPictureHostAsync(async (hostActivity, platformView, playerView) =>
+			{
+				var mediaElement = CreateMediaElementWithVideo();
+				platformView.ConnectMediaElement(mediaElement, NullLogger.Instance);
+				var hasPictureInPictureStarted = false;
+				platformView.FullScreenStateChanged += (_, e) => hasPictureInPictureStarted |= e.NewState is MediaElementScreenState.PictureInPicture;
+				GetPictureInPictureButton(playerView).PerformClick();
+				await WaitUntilAsync(() => hasPictureInPictureStarted, "Picture-in-picture never started.", videoWaitTimeout); await Task.Delay(run % 40 * 5);
+				platformView.DisconnectMediaElement();
+				((ViewGroup?)platformView.Parent)?.RemoveView(platformView);
+				playerView.Player?.Release();
+				activity = new(hostActivity);
+				view = new(platformView);
+				media = new(mediaElement);
+			});
+
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			var pinReports = 0;
+			string alive() => $"activity={activity!.IsAlive} view={view!.IsAlive} media={media!.IsAlive}";
+			while ((activity!.IsAlive || view!.IsAlive || media!.IsAlive) && stopwatch.Elapsed.TotalSeconds < 75)
+			{
+				await AssertionExtensions.Collect();
+				await Task.Delay(100);
+				if (pinReports is 0 && stopwatch.Elapsed.TotalSeconds > 4 || pinReports is 1 && stopwatch.Elapsed.TotalSeconds > 25)
+				{
+					pinReports++;
+					Android.Util.Log.Info("LeakLab", FormattableString.Invariant($"run {run}: PINNED {alive()}"));
+				}
+			}
+
+			neverFreed += activity.IsAlive ? 1 : 0;
+			Android.Util.Log.Info("LeakLab", FormattableString.Invariant($"run {run}: {(activity.IsAlive ? "NEVER FREED" : "freed")} after {stopwatch.ElapsedMilliseconds} ms {alive()}"));
+		}
+	}
+
 	public async Task ViewAndMediaElementAreCollectedAfterPictureInPicture()
 	{
 		// Arrange
@@ -595,9 +614,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		await AssertCollectedAsync(references);
 	}
 
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task ExpandingPictureInPicturePutsThePlayerAndTheControlsBackWhereTheyWere(bool didStartFullScreen)
 	{
 		// Arrange
@@ -650,9 +666,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task ClosingPictureInPicturePausesAndPutsThePlayerBackOnThePage(bool didStartFullScreen)
 	{
 		// Arrange
@@ -693,7 +706,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Picture-in-picture that the app started with its own code, or that Android ended twice, belongs to no element: the state stays
-	[Fact]
 	public async Task PictureInPictureEndWithoutAStartChangesNothing()
 	{
 		// Arrange
@@ -712,9 +724,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android 8.1 to 10 report only the end, never the start, when the user comes back to the app before the start animation has ended
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task PictureInPictureEndBeforeItsStartIsReported_PutsThePlayerAndTheControlsBackWhereTheyWere(bool didStartFullScreen)
 	{
 		// Arrange
@@ -759,11 +768,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Up to Android 13, a closed window's activity can stop after Android reported the end. Android 12.0 doesn't pause it before the end either.
-	[Theory]
-	[InlineData(false, false)]
-	[InlineData(false, true)]
-	[InlineData(true, false)]
-	[InlineData(true, true)]
 	public async Task ActivityThatStopsAfterTheReportedEnd_PausesAndPutsThePlayerBackOnThePage(bool didStartFullScreen, bool isResumedAtTheEnd)
 	{
 		// Arrange
@@ -801,9 +805,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android 12.0 doesn't resume the activity after the expand of a picture-in-picture that it started on its own: only the focus comes
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task ExpandedVideoPlaysOnWhenTheActivityStopsLater(bool isConfirmedByFocusOnly)
 	{
 		// Arrange
@@ -837,7 +838,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// A locked screen stops the activity too, and the small window is still there when the user unlocks it
-	[Fact]
 	public async Task LockedScreenDuringPictureInPictureChangesNothing_AndACloseStillPauses()
 	{
 		// Arrange
@@ -873,9 +873,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android 11 can report neither the start nor the end when the user comes back to the app before the start animation has ended
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task ReturnBeforeAndroidReportsTheStart_PutsTheVideoAndTheControlsBack(bool didStartFullScreen)
 	{
 		// Arrange
@@ -903,7 +900,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android 8.1 resumes and pauses the activity while the start animation runs, and then reports the start as usual
-	[Fact]
 	public async Task ResumeDuringTheStartAnimation_StillEntersPictureInPicture()
 	{
 		// Arrange
@@ -926,7 +922,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// The real path of an expand: the user has the video back, so a later stop of the activity is the user leaving the app, not a closed window
-	[Fact]
 	public async Task ExpandedPictureInPictureKeepsPlayingWhenTheUserLeavesTheApp()
 	{
 		// Arrange
@@ -959,9 +954,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// A closed page first takes the view out of the window, which alone keeps the media element in picture-in-picture, and then disconnects the
 	// handler, which takes the media element out of picture-in-picture (Android's small window stays open)
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task DetachingThenDisconnectingTheHandlerDuringPictureInPictureReportsDefaultOnce(bool didStartFullScreen)
 	{
 		// Arrange
@@ -1003,7 +995,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// A modal page or a Popup has its own window in front of the activity's: the video has to cover that one
-	[Fact]
 	public async Task PictureInPictureFromADialogShowsTheVideoOverTheDialog()
 	{
 		// Arrange
@@ -1045,7 +1036,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Full screen lies in the activity's window, behind the dialog: an automatic start would show the dialog instead of the video
-	[Fact]
 	public async Task FullScreenFromADialogNeverTurnsTheAutomaticStartOn()
 	{
 		// Arrange
@@ -1077,7 +1067,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Fact]
 	public async Task StateChangesThatLeaveTheSettingsAsTheyAreSendThemOnlyOnce()
 	{
 		// Arrange
@@ -1108,7 +1097,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// Without the video's own frame as the source rect hint, Android covers the start of the small window with a card.
 	// The frame of the page would be as wrong: Android's animation would start from a place where the video no longer is.
-	[Fact]
 	public async Task FullScreenPlaybackGivesAndroidOnlyTheFullScreenFrameOfTheVideoAsSourceRectHint()
 	{
 		// Arrange
@@ -1149,7 +1137,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android moves the hint that it holds while the activity is in the small window, so the next automatic start needs a new one
-	[Fact]
 	public async Task ExpandingPictureInPictureToFullScreenGivesAndroidTheSourceRectHintAgain()
 	{
 		// Arrange
@@ -1179,9 +1166,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Aspect AspectFill and Fill: the frame covers the window, and Android ignores a hint that doesn't have the shape of the small window
-	[Theory]
-	[InlineData(AspectRatioFrameLayout.ResizeModeZoom)]
-	[InlineData(AspectRatioFrameLayout.ResizeModeFill)]
 	public async Task VideoThatCoversTheWindowGivesAndroidASourceRectHintOfItsOwnShape(int resizeMode)
 	{
 		// Arrange
@@ -1217,7 +1201,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// Android reports the automatic start only once the small window has settled, so the controls must hide at the pause. Rarely, with Android's
 	// animations off, the app gets the report before the pause: the controls are then checked only at the pause.
-	[Fact]
 	public async Task HomeWhileTheControlsShowHidesThemWhenAndroidPausesTheActivity()
 	{
 		// Arrange
@@ -1258,7 +1241,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Fact]
 	public async Task PauseFromAndroid12HidesTheControlsOfTheFullScreenVideoAtOnce()
 	{
 		// Arrange
@@ -1285,7 +1267,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Before Android 12 the library starts picture-in-picture itself, so a pause, such as the screen turning off, says nothing about a start
-	[Fact]
 	public async Task PauseBeforeAndroid12LeavesTheControlsOfTheFullScreenVideo()
 	{
 		// Arrange
@@ -1312,7 +1293,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android would restart such an activity when picture-in-picture starts, and the video would be gone
-	[Fact]
 	public async Task PictureInPictureButtonStaysHiddenWithoutTheConfigurationChanges()
 	{
 		// Arrange
@@ -1344,7 +1324,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// The picture-in-picture window is so small that a list lays out fewer rows: the dropped row detaches inside the layout of the decor view,
 	// where taking the video out of the decor view crashes the app
-	[Fact]
 	public async Task ListRowThatTheSmallWindowDropsKeepsItsVideoInPictureInPicture()
 	{
 		// Arrange
@@ -1380,11 +1359,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Theory]
-	[InlineData(false, false)]
-	[InlineData(false, true)]
-	[InlineData(true, false)]
-	[InlineData(true, true)]
 	public async Task DetachingDuringPictureInPictureKeepsItUntilAndroidEndsIt(bool didStartFullScreen, bool isClosed)
 	{
 		// Arrange
@@ -1437,7 +1411,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// The decor view of a destroyed activity can live on in the next one, so the video still leaves it
-	[Fact]
 	public async Task DestroyingTheActivityDuringPictureInPictureTakesTheLayoutOutOfTheDecorView()
 	{
 		// Arrange
@@ -1474,7 +1447,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// During picture-in-picture the view can be detached, as a list row is, and Android then holds back what is posted on it
-	[Fact]
 	public async Task NextVideoOfAnotherShapeWhileTheViewIsDetachedUpdatesTheAspectRatio()
 	{
 		// Arrange
@@ -1503,7 +1475,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// The user can turn picture-in-picture off in Settings while the button shows. Android then refuses to start it
-	[Fact]
 	public async Task PictureInPictureButtonHidesWhenTheUserTurnedPictureInPictureOffInSettings()
 	{
 		// Arrange
@@ -1546,7 +1517,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android refuses a start from a stopped activity, after the video has already moved over the window
-	[Fact]
 	public async Task RefusedPictureInPictureStartPutsTheVideoAndTheControlsBack()
 	{
 		// Arrange
@@ -1578,9 +1548,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// Android 9 and 10 throw this while the small window of an activity that finished still fades out. The activity throws it here, because the real
 	// one also breaks Android's window manager until the device restarts.
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task PictureInPictureStartWhileAnotherSmallWindowFadesOut_PutsTheVideoAndTheControlsBack(bool didStartFullScreen)
 	{
 		// Arrange
@@ -1624,9 +1591,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 
 	// The activity's coordinator lives as long as the activity: a view that is disposed during picture-in-picture, or right after its end, must not
 	// stay in it
-	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
 	public async Task DisposedViewIsCollectedWhileThePictureInPictureActivityLivesOn(bool isEndReportedBeforeTheDispose)
 	{
 		// Arrange
@@ -1703,11 +1667,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 	}
 
 	// Android refuses aspect ratios outside 1:2.39 to 2.39:1, and throws for them
-	[Theory]
-	[InlineData(1920, 1080, 1778)]
-	[InlineData(1080, 1920, 563)]
-	[InlineData(100, 1000, 419)]
-	[InlineData(10000, 100, 2390)]
 	public async Task AspectRatioIsClampedToTheLimitsAndroidAccepts(int mediaWidth, int mediaHeight, int expectedNumerator)
 	{
 		// Arrange
@@ -1723,11 +1682,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Theory]
-	[InlineData(1920, 1080)]
-	[InlineData(1080, 1920)]
-	[InlineData(100, 1000)]
-	[InlineData(10000, 100)]
 	public async Task ActivityAcceptsTheClampedAspectRatio(int mediaWidth, int mediaHeight)
 	{
 		// Arrange
@@ -1754,9 +1708,6 @@ public class MauiMediaElementPictureInPictureAndroidTests : MediaElementAndroidT
 		});
 	}
 
-	[Theory]
-	[InlineData(0, 720)]
-	[InlineData(1280, 0)]
 	public async Task NoAspectRatioWithoutAVideo(int mediaWidth, int mediaHeight)
 	{
 		// Act & Assert

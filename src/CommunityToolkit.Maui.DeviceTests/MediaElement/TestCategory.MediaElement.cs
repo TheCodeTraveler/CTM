@@ -5,6 +5,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 // with one command.
 public static partial class TestCategory
 {
+	public const string LeakLab = "LeakLab";
 	public const string MediaElementAndroid = nameof(MediaElementAndroid);
 
 	public const string MediaElementApple = nameof(MediaElementApple);
