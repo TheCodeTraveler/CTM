@@ -14,7 +14,8 @@
     this script runs (eng/member-order.props), and the projects are restored without it at the end. StyleCop's code fix
     moves about one member of a type at a time, so the script repeats it until nothing changes. A pass must only move lines:
     a file in which it adds or removes one (dotnet format can duplicate a member of a file that several target frameworks
-    compile) goes back to how it was before that pass, with a warning.
+    compile) goes back to how it was before that pass, with a warning. The code fix can't move a
+    member past a preprocessor directive such as #if or #pragma, so -Verify keeps reporting those members.
 
     The daily format workflow (.github/workflows/dotnet-format-daily.yml) runs this script and opens a pull request with
     the result. Running it yourself is optional.
