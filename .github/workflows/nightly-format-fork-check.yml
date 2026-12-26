@@ -1,0 +1,96 @@
+name: Nightly format check on a fork
+on:
+  push:
+    branches: [ nightly-order-check ]
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet-format:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # create-pull-request sets its own credentials from its token input.
+          persist-credentials: false
+
+      - name: Load shared environment variables
+        uses: ./.github/actions/load-shared-env
+
+      - name: Pin the .NET SDK to the feature band of workload set v${{ env.CommunityToolkitSample_WorkloadSet_Version }}
+        id: sdk-band
+        uses: ./.github/actions/pin-dotnet-sdk-band
+        with:
+          workload-set: ${{ env.CommunityToolkitSample_WorkloadSet_Version }}
+
+      - name: Install the .NET SDK, v${{ steps.sdk-band.outputs.sdk-band }}
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ steps.sdk-band.outputs.sdk-band }}
+          dotnet-quality: ${{ steps.sdk-band.outputs.dotnet-quality }}
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'microsoft'
+          java-version: '21'
+
+      - name: Install .NET MAUI Workload
+        run: dotnet workload install maui --version ${{ env.CommunityToolkitSample_WorkloadSet_Version }}
+
+      - name: Build solution
+        run: dotnet build samples/CommunityToolkit.Maui.Sample.slnx
+
+      - name: Run dotnet format
+        id: format
+        shell: pwsh
+        run: ./eng/format.ps1
+
+      # create-pull-request commits every changed file, and the SDK band pin is for this run only.
+      - name: Undo the CI-only global.json edit
+        run: git checkout -- global.json
+
+      - name: Save the formatted code as a patch
+        shell: pwsh
+        run: |
+          git add -N .
+          git diff --stat | Select-Object -Last 1
+          git diff --binary --output=formatted.patch
+
+      - name: Upload the patch
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: formatted
+          path: formatted.patch
+
+      - name: Build the formatted code
+        run: dotnet build samples/CommunityToolkit.Maui.Sample.slnx
+
+      - name: Test CommunityToolkit.Maui.UnitTests
+        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
+        run: dotnet test --project src/CommunityToolkit.Maui.UnitTests
+
+      - name: Test CommunityToolkit.Maui.SourceGenerators.UnitTests
+        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
+        run: dotnet test --project src/CommunityToolkit.Maui.SourceGenerators.UnitTests
+
+      - name: Test CommunityToolkit.Maui.Analyzers.UnitTests
+        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
+        run: dotnet test --project src/CommunityToolkit.Maui.Analyzers.UnitTests
+
+      - name: Test CommunityToolkit.Maui.MediaElement.SourceGenerators.UnitTests
+        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
+        run: dotnet test --project src/CommunityToolkit.Maui.MediaElement.SourceGenerators.UnitTests
+
+      - name: Format again (must change nothing)
+        if: ${{ !cancelled() && steps.format.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          git add -A -- '*.cs'
+          ./eng/format.ps1
+          $code = $LASTEXITCODE
+          $again = @(git diff --name-only -- '*.cs')
+          "Exit code $code, $($again.Count) files changed again"
+          $again
+          if ($code -ne 0 -or $again.Count) { exit 1 }
