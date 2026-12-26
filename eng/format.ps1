@@ -12,7 +12,9 @@
 
     It then puts members in order with StyleCop's SA1201, SA1202, SA1204 and SA1214. StyleCop is referenced only while
     this script runs (eng/member-order.props), and the projects are restored without it at the end. StyleCop's code fix
-    moves about one member of a type at a time, so the script repeats it until nothing changes.
+    moves about one member of a type at a time, so the script repeats it until nothing changes. A pass must only move lines:
+    a file in which it adds or removes one (dotnet format can duplicate a member of a file that several target frameworks
+    compile) goes back to how it was before that pass, with a warning.
 
     The daily format workflow (.github/workflows/dotnet-format-daily.yml) runs this script and opens a pull request with
     the result. Running it yourself is optional.
@@ -45,8 +47,8 @@ $ErrorActionPreference = 'Stop'
 
 $excludedDiagnostics = @('CS0612', 'CS0618', 'CS0672', 'CS1062', 'CS1064')
 $memberOrderDiagnostics = @('SA1201', 'SA1202', 'SA1204', 'SA1214')
-# Each pass moves about one member of each type, so this is far more than one type needs.
-$maximumOrderPasses = 100
+# Each pass moves about one member of each type, so a type far out of order needs many passes.
+$maximumOrderPasses = 200
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 function Invoke-DotNet([string[]] $Arguments, [string[]] $IncludedFiles) {
@@ -78,6 +80,13 @@ function Get-SourceFileHashes {
     }
 
     return $hashes
+}
+
+function Get-SortedLines([byte[]] $Content) {
+    $text = [System.Text.Encoding]::UTF8.GetString($Content).Replace([string][char]0xFEFF, '')
+    $lines = [string[]] @($text.Split("`n").Trim() | Where-Object { $_ })
+    [System.Array]::Sort($lines, [System.StringComparer]::Ordinal)
+    return $lines -join "`n"
 }
 
 # The order passes choose their own rules, and after the first pass their own files.
@@ -137,11 +146,27 @@ try {
 
         Write-Host "Member order pass $pass"
         $hashesBeforePass = Get-SourceFileHashes
+        $contentsBeforePass = @{}
+        foreach ($path in $hashesBeforePass.Keys) {
+            $contentsBeforePass[$path] = [System.IO.File]::ReadAllBytes((Join-Path $repositoryRoot $path))
+        }
+
         $passArguments = if ($pass -eq 1) { $firstPassArguments } else { $laterPassArguments }
         $exitCode = Invoke-DotNet ($orderArguments + $passArguments) $filesToOrder
 
         $hashesAfterPass = Get-SourceFileHashes
-        $filesToOrder = @($hashesAfterPass.Keys | Where-Object { $hashesAfterPass[$_] -ne $hashesBeforePass[$_] } | Sort-Object)
+        $changedFiles = @($hashesAfterPass.Keys | Where-Object { $hashesAfterPass[$_] -ne $hashesBeforePass[$_] } | Sort-Object)
+        $filesToOrder = @(foreach ($path in $changedFiles) {
+            $fullPath = Join-Path $repositoryRoot $path
+            $linesAfterPass = Get-SortedLines ([System.IO.File]::ReadAllBytes($fullPath))
+            if ([string]::Equals((Get-SortedLines $contentsBeforePass[$path]), $linesAfterPass, [System.StringComparison]::Ordinal)) {
+                $path
+            }
+            else {
+                [System.IO.File]::WriteAllBytes($fullPath, $contentsBeforePass[$path])
+                Write-Warning "Not reordered, because the code fix added or removed lines: $path"
+            }
+        })
         if ($filesToOrder.Count -eq 0) {
             break
         }
