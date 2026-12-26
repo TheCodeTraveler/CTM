@@ -186,4 +186,5 @@ finally {
     $restoreExitCode = Invoke-DotNet @('restore', $Target)
 }
 
-exit (@($formatExitCode, $exitCode, $restoreExitCode, 0).Where({ $_ -ne 0 }, 'First') + 0)[0]
+$failures = @($formatExitCode, $exitCode, $restoreExitCode) -ne 0
+exit ($failures ? $failures[0] : 0)
