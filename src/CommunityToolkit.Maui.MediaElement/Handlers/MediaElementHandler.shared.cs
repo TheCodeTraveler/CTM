@@ -122,8 +122,6 @@ public partial class MediaElementHandler
 		}
 	}
 
-	partial void PlatformRefreshPlaybackControlsVisibility(bool shouldShowPlaybackControls);
-
 	/// <summary>
 	/// Maps the <see cref="Core.IMediaElement.Speed"/> property between the abstract
 	/// <see cref="MediaElement"/> and platform counterpart.
@@ -310,32 +308,6 @@ public partial class MediaElementHandler
 		}
 	}
 
-	// A property mapper cannot await an update of the MediaManager. UpdateMetadataArtwork logs its own failures. UpdateSource reports a source that it
-	// cannot apply, and the exceptions of the event handlers that it raises, through MediaFailed, so any other exception propagates: to the code that
-	// set the Source while the update runs synchronously (the whole update on iOS and Mac Catalyst), and on the dispatcher once the update has awaited.
-	// An update that a newer one replaced (OperationCanceledException) has nothing left to report.
-	static void AwaitUpdate(ValueTask update)
-	{
-		if (update.IsCompleted)
-		{
-			update.GetAwaiter().GetResult();
-			return;
-		}
-
-		AwaitRunningUpdate(update);
-
-		static async void AwaitRunningUpdate(ValueTask update)
-		{
-			try
-			{
-				await update;
-			}
-			catch (OperationCanceledException)
-			{
-			}
-		}
-	}
-
 	/// <summary>
 	/// Releases the managed and unmanaged resources used by the <see cref="MediaElement"/>.
 	/// </summary>
@@ -344,6 +316,8 @@ public partial class MediaElementHandler
 		Dispose(true);
 		GC.SuppressFinalize(this);
 	}
+
+	partial void PlatformRefreshPlaybackControlsVisibility(bool shouldShowPlaybackControls);
 
 	/// <summary>
 	/// Releases the unmanaged resources used by the <see cref="MediaElement"/> and optionally releases the managed resources.
@@ -366,6 +340,32 @@ public partial class MediaElementHandler
 				// The platform view is released while it is shown full screen (the page is left, or the app disconnects the handler): it reports
 				// nothing more, so the state it left behind would stay, and the next handler's first full screen would raise no event
 				((IMediaElement)mediaElement).ReportFullScreenState(MediaElementScreenState.Default);
+			}
+		}
+	}
+
+	// A property mapper cannot await an update of the MediaManager. UpdateMetadataArtwork logs its own failures. UpdateSource reports a source that it
+	// cannot apply, and the exceptions of the event handlers that it raises, through MediaFailed, so any other exception propagates: to the code that
+	// set the Source while the update runs synchronously (the whole update on iOS and Mac Catalyst), and on the dispatcher once the update has awaited.
+	// An update that a newer one replaced (OperationCanceledException) has nothing left to report.
+	static void AwaitUpdate(ValueTask update)
+	{
+		if (update.IsCompleted)
+		{
+			update.GetAwaiter().GetResult();
+			return;
+		}
+
+		AwaitRunningUpdate(update);
+
+		static async void AwaitRunningUpdate(ValueTask update)
+		{
+			try
+			{
+				await update;
+			}
+			catch (OperationCanceledException)
+			{
 			}
 		}
 	}
