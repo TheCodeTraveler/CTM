@@ -119,9 +119,10 @@ if ($Verify) {
 }
 $arguments += $FormatArguments
 
-$exitCode = Invoke-DotNet $arguments
-if ($exitCode -ne 0) {
-    exit $exitCode
+$formatExitCode = Invoke-DotNet $arguments
+# -Verify goes on to check the member order, so that one run reports both.
+if ($formatExitCode -ne 0 -and -not $Verify) {
+    exit $formatExitCode
 }
 
 $orderArguments = @('format', 'analyzers', $Target, '--no-restore', '--diagnostics') + $memberOrderDiagnostics
@@ -184,4 +185,4 @@ finally {
     $restoreExitCode = Invoke-DotNet @('restore', $Target)
 }
 
-exit ($exitCode -ne 0 ? $exitCode : $restoreExitCode)
+exit (@($formatExitCode, $exitCode, $restoreExitCode, 0).Where({ $_ -ne 0 }, 'First') + 0)[0]
