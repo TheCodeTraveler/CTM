@@ -139,6 +139,7 @@ try {
 
     # Null means every file; each later pass only needs the files that the pass before it changed.
     $filesToOrder = $null
+    $orderedFiles = @()
     for ($pass = 1; $exitCode -eq 0; $pass++) {
         if ($pass -gt $maximumOrderPasses) {
             throw "Members are still moving after $maximumOrderPasses passes, in:`n$($filesToOrder -join "`n")"
@@ -167,9 +168,15 @@ try {
                 Write-Warning "Not reordered, because the code fix added or removed lines: $path"
             }
         })
+        $orderedFiles += $filesToOrder
         if ($filesToOrder.Count -eq 0) {
             break
         }
+    }
+
+    # A moved member can leave a newline at the end of a file that .editorconfig doesn't want there.
+    if ($exitCode -eq 0 -and $orderedFiles) {
+        $exitCode = Invoke-DotNet @('format', 'whitespace', $Target, '--no-restore') @($orderedFiles | Sort-Object -Unique)
     }
 }
 finally {
