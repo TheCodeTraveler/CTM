@@ -208,8 +208,8 @@ jobs:
             fail-fast: false
             matrix:
                 api-level: [ '33' ]
-                repeat: [ 1, 2, 3, 4, 5 ]
-                arm: [ absent, confirmed ]
+                repeat: [ 1, 2, 3, 4, 5, 6 ]
+                arm: [ absent, absent2, confirmed ]
         env:
             DEVICE_TEST_COVERAGE: false
             # OnDeviceSpeech: the emulator image gets no Play updates, so its on-device recognizer may have no language installed or never

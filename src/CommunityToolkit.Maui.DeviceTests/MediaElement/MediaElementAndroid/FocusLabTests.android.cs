@@ -12,6 +12,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 public class FocusLabTests
 {
 	const string tag = "FocusLab";
+	const int timeout = 30000;
 
 	[Fact]
 	public async Task RunnerGetsItsFocusAndStatusBarBackAfterSystemUiEnds()
@@ -20,38 +21,52 @@ public class FocusLabTests
 		var total = Stopwatch.StartNew();
 		for (var round = 1; total.Elapsed < TimeSpan.FromMinutes(12); round++)
 		{
-			var delay = random.Next(0, 12000);
+			var delay = random.Next(0, 14000);
 			Log.Info(tag, "KILL");
+			var sinceKill = Stopwatch.StartNew();
 			await Task.Delay(delay);
-			foreach (var (name, run) in new (string, Func<MauiMediaElementPictureInPictureAndroidTests, Task>)[]
+			await RunAsync(round, sinceKill, "NextVideo", () => new MauiMediaElementPictureInPictureAndroidTests().NextVideoOfAnotherShapeDuringPictureInPictureUpdatesTheAspectRatio());
+			await RunAsync(round, sinceKill, "StateChanges", () => new MauiMediaElementPictureInPictureAndroidTests().StateChangesThatLeaveTheSettingsAsTheyAreSendThemOnlyOnce());
+			for (var i = 0; i < 3; i++)
 			{
-				("EndOfPip", tests => tests.EndOfPictureInPictureWhileTheActivityIsStartedExpandsIt()),
-				("NextVideo", tests => tests.NextVideoOfAnotherShapeDuringPictureInPictureUpdatesTheAspectRatio()),
-				("StateChanges", tests => tests.StateChangesThatLeaveTheSettingsAsTheyAreSendThemOnlyOnce()),
-			})
-			{
-				var outcome = "passed";
-				try { await run(new MauiMediaElementPictureInPictureAndroidTests()); }
-				catch (Exception e) { outcome = "FAILED " + e.Message.Split('\n')[0]; }
-
-				if (name is not "StateChanges") { Log.Info(tag, $"round {round} delay {delay} {name} {outcome}"); continue; }
-
-				var recovery = Stopwatch.StartNew();
-				var (hasFocus, statusBar) = (false, 0);
-				var healthySince = TimeSpan.MaxValue;
-				while (recovery.Elapsed < TimeSpan.FromSeconds(8))
-				{
-					(hasFocus, statusBar) = await MainThread.InvokeOnMainThreadAsync(ReadRunnerWindow);
-					if (!hasFocus || statusBar is 0) { healthySince = TimeSpan.MaxValue; }
-					else if (healthySince == TimeSpan.MaxValue) { healthySince = recovery.Elapsed; }
-					await Task.Delay(200);
-				}
-
-				Log.Info(tag, $"round {round} delay {delay} {name} {outcome} => {(healthySince == TimeSpan.MaxValue ? "STUCK" : "ok")} focus={hasFocus} statusBar={statusBar} healthyAfter={healthySince.TotalMilliseconds:0}");
+				var fullScreenTime = random.Next(0, 2000);
+				await RunAsync(round, sinceKill, $"Full{fullScreenTime}", () => MainThread.InvokeOnMainThreadAsync(() => ShowFullScreenAsync(fullScreenTime)));
 			}
 		}
 
 		Log.Info(tag, "DONE");
+	}
+
+	static async Task ShowFullScreenAsync(int milliseconds)
+	{
+		var hostActivity = await PictureInPictureHostActivity.StartAsync((AppCompatActivity)MauiPlatform.CurrentActivity!, timeout);
+		var window = hostActivity.Window!;
+		WindowCompat.GetInsetsController(window, window.DecorView)!.Hide(WindowInsetsCompat.Type.SystemBars());
+		await Task.Delay(milliseconds);
+		await hostActivity.FinishAndWaitAsync(timeout);
+	}
+
+	static async Task RunAsync(int round, Stopwatch sinceKill, string name, Func<Task> run)
+	{
+		var startedAt = sinceKill.ElapsedMilliseconds;
+		var outcome = "passed";
+		try { await run(); }
+		catch (Exception e) { outcome = "FAILED " + e.Message.Split('\n')[0]; }
+
+		var closedAt = sinceKill.ElapsedMilliseconds;
+		var recovery = Stopwatch.StartNew();
+		var (hasFocus, statusBar) = (false, 0);
+		var healthySince = TimeSpan.MaxValue;
+		while (recovery.Elapsed < TimeSpan.FromSeconds(40))
+		{
+			(hasFocus, statusBar) = await MainThread.InvokeOnMainThreadAsync(ReadRunnerWindow);
+			if (!hasFocus || statusBar is 0) { healthySince = TimeSpan.MaxValue; }
+			else if (healthySince == TimeSpan.MaxValue) { healthySince = recovery.Elapsed; }
+			else if (recovery.Elapsed - healthySince > TimeSpan.FromSeconds(2.5)) { break; }
+			await Task.Delay(200);
+		}
+
+		Log.Info(tag, $"round {round} {name} started {startedAt} closed {closedAt} {outcome} => {(healthySince == TimeSpan.MaxValue ? "STUCK" : "ok")} focus={hasFocus} statusBar={statusBar} healthyAfter={healthySince.TotalMilliseconds:0}");
 	}
 
 	static (bool HasFocus, int StatusBar) ReadRunnerWindow()
