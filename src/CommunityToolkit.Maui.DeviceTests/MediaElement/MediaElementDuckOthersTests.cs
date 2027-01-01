@@ -231,6 +231,13 @@ public partial class MediaElementDuckOthersTests :
 			{
 				await WaitUntilPlayingAsync(mediaElement);
 				await staysLoweredTask;
+
+				// Windows keeps other apps' audio low for a moment after the old stream closed, which the next wait would take for the new lowering
+				if (OperatingSystem.IsWindows())
+				{
+					await Task.Delay(TimeSpan.FromSeconds(2));
+				}
+
 				await otherAppsAudio.WaitUntilLoweredAsync();
 				await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
 
