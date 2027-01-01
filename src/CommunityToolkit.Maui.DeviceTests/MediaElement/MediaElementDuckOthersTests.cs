@@ -203,6 +203,47 @@ public partial class MediaElementDuckOthersTests :
 		});
 	}
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ReplacingThePlayingSourceLowersOtherAppsOnlyIfTheNewMediaPlays(bool shouldAutoPlay)
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, element => element.ShouldAutoPlay = shouldAutoPlay);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// Windows brings other apps' audio back while a source opens. Asserting there that it stays lowered waits for a measurement with sound
+			var staysLoweredTask = shouldAutoPlay && !OperatingSystem.IsWindows()
+				? otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(3))
+				: Task.CompletedTask;
+
+			// Act
+			mediaElement.Source = MediaSource.FromResource(shortToneResource);
+
+			// Assert
+			await WaitUntilShortToneOpenedAsync(mediaElement);
+			if (shouldAutoPlay)
+			{
+				await WaitUntilPlayingAsync(mediaElement);
+				await staysLoweredTask;
+				await otherAppsAudio.WaitUntilLoweredAsync();
+				await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
+
+				// Act
+				mediaElement.Pause();
+			}
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+			Assert.False(IsPlayingNatively(mediaElement));
+		});
+	}
+
 	[Fact]
 	public async Task OtherAppsComeBackWithTheLastMediaElementThatDucks()
 	{
@@ -310,6 +351,10 @@ public partial class MediaElementDuckOthersTests :
 
 	static Task WaitUntilOpenedAsync(MediaElement mediaElement) =>
 		AssertionExtensions.AssertEventually(() => mediaElement.Duration > TimeSpan.Zero, playerTimeout, 25, "The media did not open.");
+
+	// tone.wav lasts 3 s, so a duration below 1 s tells that tone_short.wav took its place
+	static Task WaitUntilShortToneOpenedAsync(MediaElement mediaElement) =>
+		AssertionExtensions.AssertEventually(() => mediaElement.Duration > TimeSpan.Zero && mediaElement.Duration < TimeSpan.FromSeconds(1), playerTimeout, 25, "The new media did not open.");
 
 	static async Task EndDuckingAsync(MediaElement mediaElement, EndOfDucking end)
 	{
