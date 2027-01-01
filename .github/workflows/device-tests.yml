@@ -1143,8 +1143,10 @@ jobs:
             DEVICE_TEST_COVERAGE: ${{ matrix.trimming == 'none' && github.event_name != 'workflow_dispatch' }}
             # VideoRendering: the runner has no GPU (Direct3D on WARP), and no run has shown its MediaPlayer rendering the H.264 test clip, so the
             # 48 MediaElement tests that need rendering are skipped here; local runs keep them. Delete it when a run-everything run shows them
-            # passing. Camera: the runner has none; delete it if the job gains one (for example a virtual camera).
-            DEVICE_TEST_SKIP_CAPABILITIES: ${{ !inputs.run-everything && 'VideoRendering,Camera' || '' }}
+            # passing. Camera: the runner has none; delete it if the job gains one (for example a virtual camera). AudioDucking: the runner has no
+            # playback device, so nothing can show that other apps' audio is lowered; run the Windows DuckOthers tests on a machine with a sound
+            # output before each change to ducking code.
+            DEVICE_TEST_SKIP_CAPABILITIES: ${{ !inputs.run-everything && 'VideoRendering,Camera,AudioDucking' || '' }}
             # MediaPlayback: this job installs Media Foundation, so the MediaElement tests fail, instead of skipping, when no MediaPlayer or
             # H.264 decoder works.
             DEVICE_TEST_REQUIRE_CAPABILITIES: 'MediaPlayback'
