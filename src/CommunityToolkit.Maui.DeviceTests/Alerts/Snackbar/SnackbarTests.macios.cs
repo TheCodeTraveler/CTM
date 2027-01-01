@@ -491,7 +491,7 @@ public partial class SnackbarTests
 		});
 	}
 
-	// https://github.com/CommunityToolkit/Maui/issues/3674: the user presses Save at the end of a long form, and the message is about the first field.
+	// https://github.com/CommunityToolkit/Maui/issues/3674: the user presses Save at the end of a long form, and the message is about another field.
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
@@ -500,12 +500,12 @@ public partial class SnackbarTests
 		// Arrange
 		SetupBuilder();
 
-		await RunWithLongFormAsync(async (firstField, lastField, scrollView) =>
+		await RunWithLongFormAsync(async (field, _, scrollView) =>
 		{
 			ScrollTo(scrollView, isFieldAboveTheScreen ? GetMaximumOffset(scrollView) : 0);
 
 			// Act
-			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: isFieldAboveTheScreen ? firstField : lastField).Show();
+			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 
 			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
@@ -518,61 +518,132 @@ public partial class SnackbarTests
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
-	public async Task SnackbarStaysOnTheScreenWhileItsFieldIsScrolledOffTheScreen(bool isFirstField)
+	public async Task SnackbarOfAFieldThatScrollsOntoTheScreenMovesNextToTheField(bool isFieldAboveTheScreen)
 	{
 		// Arrange
-		const int scrollSteps = 100;
 		SetupBuilder();
 
-		await RunWithLongFormAsync(async (firstField, lastField, scrollView) =>
+		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
 		{
-			var maximumOffset = GetMaximumOffset(scrollView);
-			ScrollTo(scrollView, isFirstField ? 0 : maximumOffset);
-			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: isFirstField ? firstField : lastField).Show();
+			ScrollTo(scrollView, isFieldAboveTheScreen ? GetMaximumOffset(scrollView) : 0);
+			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
+
+			// Act
+			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea());
+
+			// Assert
 			AssertIsShownInFull(alertView);
-
-			for (var step = 1; step <= scrollSteps; step++)
-			{
-				// Act
-				var distance = maximumOffset * step / scrollSteps;
-				ScrollTo(scrollView, isFirstField ? distance : maximumOffset - distance);
-
-				// Assert
-				AssertIsShownInFull(alertView);
-			}
+			AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
 		});
 	}
 
-	// The field starts in the middle of the screen with the Snackbar above it, and leaves the screen at the top.
-	[Fact]
-	public async Task SnackbarAboveItsFieldStaysOnTheScreenWhileTheFieldIsScrolledOffTheTop()
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task SnackbarFollowsItsFieldToTheEdgeOfTheSafeAreaAndBack(bool isFieldLeavingAtTheTop)
 	{
 		// Arrange
-		const int scrollSteps = 200;
 		SetupBuilder();
 
-		await RunWithLongFormAsync(async (firstField, _, scrollView) =>
+		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
 		{
-			var startOffset = -(double)AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Height / 2;
-			ScrollTo(scrollView, startOffset);
-			await Snackbar.Make(string.Join(' ', Enumerable.Repeat("A message that wraps onto several lines.", 8)), duration: longDuration, anchor: firstField).Show();
+			var middle = GetMiddleOfTheSafeArea();
+			var topOffTheScreen = isFieldLeavingAtTheTop ? -100 - (double)fieldView.Frame.Height : (double)AlertsApple.KeyWindow.Bounds.Height + 100;
+			ScrollFieldTo(scrollView, fieldView, middle);
+
+			// Act
+			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
-			var fieldView = (UIView)firstField.Handler!.PlatformView!;
-			AlertsApple.AssertClose(fieldView.ConvertRectToView(fieldView.Bounds, AlertsApple.KeyWindow).Top, alertView.Frame.Bottom);
+			void AssertFollowsItsField()
+			{
+				AssertIsShownInFull(alertView);
+				AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
+			}
+
+			// Assert
+			AssertFollowsItsField();
+
+			// Act & Assert
+			ScrollFieldInSteps(scrollView, fieldView, topOffTheScreen, AssertFollowsItsField);
+
+			// Assert
+			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
+			if (isFieldLeavingAtTheTop)
+			{
+				AlertsApple.AssertClose(safeArea.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
+			}
+			else
+			{
+				AlertsApple.AssertClose(safeArea.Bottom - AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Bottom);
+			}
+
+			// Act & Assert
+			ScrollFieldInSteps(scrollView, fieldView, middle, AssertFollowsItsField);
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarAboveItsFieldMovesBelowItWhenItNoLongerFitsAbove()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
+		{
+			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea());
+
+			// Act
+			await Snackbar.Make(string.Join(' ', Enumerable.Repeat("A message that wraps onto several lines.", 8)), duration: longDuration, anchor: field).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
 			var messageHeight = alertView.GetLabel().Frame.Height;
 
-			for (var step = 1; step <= scrollSteps; step++)
-			{
-				// Act
-				ScrollTo(scrollView, startOffset + ((GetMaximumOffset(scrollView) - startOffset) * step / scrollSteps));
+			// Assert
+			AlertsApple.AssertClose(fieldView.GetFrameInKeyWindow().Top, alertView.Frame.Bottom);
 
-				// Assert
+			// Act & Assert
+			ScrollFieldInSteps(scrollView, fieldView, -100 - (double)fieldView.Frame.Height, () =>
+			{
 				AssertIsShownInFull(alertView);
+				AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
 				AlertsApple.AssertClose(messageHeight, alertView.GetLabel().Frame.Height);
-			}
+			});
+
+			// Assert
+			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarReturnsToItsFieldAfterOneJumpOffTheScreenAndBack()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
+		{
+			var middle = GetMiddleOfTheSafeArea();
+			ScrollFieldTo(scrollView, fieldView, middle);
+			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+
+			// Act
+			ScrollTo(scrollView, GetMaximumOffset(scrollView));
+
+			// Assert
+			AssertIsShownInFull(alertView);
+			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
+
+			// Act
+			ScrollFieldTo(scrollView, fieldView, middle);
+
+			// Assert
+			AssertIsShownInFull(alertView);
+			AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
 		});
 	}
 
@@ -754,13 +825,31 @@ public partial class SnackbarTests
 
 	static double GetMaximumOffset(UIScrollView scrollView) => scrollView.ContentSize.Height - scrollView.Bounds.Height;
 
+	static double GetMiddleOfTheSafeArea() => AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.GetMidY();
+
 	static void ScrollTo(UIScrollView scrollView, double offset)
 	{
 		scrollView.SetContentOffset(new CGPoint(0, offset), false);
+		AlertsApple.KeyWindow.LayoutIfNeeded();
+	}
 
-		// UIKit moves a view whose constraints follow a scrolled view in the next layout pass, and lays it out again when that changed its size
-		AlertsApple.KeyWindow.LayoutIfNeeded();
-		AlertsApple.KeyWindow.LayoutIfNeeded();
+	static void ScrollFieldTo(UIScrollView scrollView, UIView fieldView, double top) =>
+		ScrollTo(scrollView, scrollView.ContentOffset.Y + fieldView.GetFrameInKeyWindow().Top - top);
+
+	// Small steps, like a slow finger: a placement that is only wrong on the way is gone after one jump to the end
+	static void ScrollFieldInSteps(UIScrollView scrollView, UIView fieldView, double top, Action assertPlacement)
+	{
+		var startTop = (double)fieldView.GetFrameInKeyWindow().Top;
+		var steps = (int)Math.Ceiling(Math.Abs(top - startTop) / 10);
+
+		for (var step = 1; step <= steps; step++)
+		{
+			// Act
+			ScrollFieldTo(scrollView, fieldView, startTop + ((top - startTop) * step / steps));
+
+			// Assert
+			assertPlacement();
+		}
 	}
 
 	static void AssertIsShownInFull(AlertView alertView)
@@ -772,14 +861,24 @@ public partial class SnackbarTests
 		Assert.True(label.Frame.Height >= label.IntrinsicContentSize.Height - 0.6, $"The message is {label.Frame.Height} high instead of {label.IntrinsicContentSize.Height}.");
 	}
 
-	// A page at the size of the window, with a field at each end of a form that is much longer than the screen.
-	async Task RunWithLongFormAsync(Func<Entry, Entry, UIScrollView, Task> runTest)
+	// Either side counts: after scrolling back, the Snackbar stays below its field until it no longer fits there
+	static void AssertIsNextToItsFieldOrAtTheEdge(AlertView alertView, UIView fieldView)
+	{
+		var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
+		var fieldFrame = fieldView.GetFrameInKeyWindow();
+		var topBelowTheField = Math.Max((double)fieldFrame.Bottom + 10, (double)safeArea.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy);
+		var bottomAboveTheField = Math.Min((double)fieldFrame.Top, (double)safeArea.Bottom - AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy);
+
+		Assert.True(Math.Abs(alertView.Frame.Top - topBelowTheField) <= 0.6 || Math.Abs(alertView.Frame.Bottom - bottomAboveTheField) <= 0.6,
+			$"The snackbar at {alertView.Frame} is neither below (top {topBelowTheField}) nor above (bottom {bottomAboveTheField}) its field at {fieldFrame}.");
+	}
+
+	async Task RunWithLongFormAsync(Func<Entry, UIView, UIScrollView, Task> runTest)
 	{
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			var firstField = new Entry { Text = "First", HeightRequest = 44 };
-			var lastField = new Entry { Text = "Last", HeightRequest = 44 };
-			var form = new ScrollView { Content = new VerticalStackLayout { Children = { firstField, new BoxView { HeightRequest = 3000 }, lastField } } };
+			var field = new Entry { Text = "Name", HeightRequest = 44 };
+			var form = new ScrollView { Content = new VerticalStackLayout { Children = { new BoxView { HeightRequest = 1500 }, field, new BoxView { HeightRequest = 1500 } } } };
 			var page = new ContentPage { Content = form };
 			page.ToHandler(MauiContext);
 			var pageView = (UIView)page.Handler!.PlatformView!;
@@ -790,7 +889,7 @@ public partial class SnackbarTests
 				var scrollView = Assert.IsType<UIScrollView>(form.Handler!.PlatformView, exactMatch: false);
 				await AssertEventually(() => scrollView.ContentSize.Height > 3000, timeout: 10000, message: "The form was never laid out.");
 
-				await runTest(firstField, lastField, scrollView);
+				await runTest(field, (UIView)field.Handler!.PlatformView!, scrollView);
 			}
 			finally
 			{
