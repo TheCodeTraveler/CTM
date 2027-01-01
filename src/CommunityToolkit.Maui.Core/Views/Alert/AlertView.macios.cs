@@ -199,7 +199,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 		StopFollowingAnchor();
 
-		if (offScreenAnchorView is null)
+		if (offScreenAnchorView is null || anchorFollowingView is null)
 		{
 			return;
 		}
