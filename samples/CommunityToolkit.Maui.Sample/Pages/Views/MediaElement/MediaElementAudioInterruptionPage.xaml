@@ -14,7 +14,7 @@
         <VerticalStackLayout Spacing="12">
             <Label
                 TextColor="{StaticResource NormalLabelTextColor}"
-                Text="Play music in another app, then open this page: the muted video leaves the music alone. On iOS and Android, tap Unmute to stop the music; before that, pick DuckOthers to only make it quieter until you pause the video, or MixWithOthers, the default of MediaElement, to keep it playing. On Windows and Mac, other apps keep playing at their normal volume in every mode." />
+                Text="Play music in another app, then open this page: the muted video leaves the music alone. Pick a mode and tap Unmute: on iOS and Android, the music stops, gets quieter until you pause the video (DuckOthers) or keeps playing (MixWithOthers, the default of MediaElement). On Windows and Mac, it keeps playing at its normal volume in every mode." />
 
             <toolkit:MediaElement
                 x:Name="MediaElement"
