@@ -810,7 +810,6 @@ public class MediaManagerListenerAndroidTests : MediaElementAndroidTestBase
 			manager.OnCues(null);
 			manager.OnDeviceInfoChanged(null);
 			manager.OnDeviceVolumeChanged(3, true);
-			manager.OnEvents(player, null);
 			manager.OnIsLoadingChanged(true);
 			manager.OnLoadingChanged(true);
 			manager.OnMaxSeekToPreviousPositionChanged(3000);

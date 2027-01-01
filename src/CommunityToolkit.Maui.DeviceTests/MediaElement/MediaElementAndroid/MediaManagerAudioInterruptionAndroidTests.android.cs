@@ -330,6 +330,7 @@ public class MediaManagerAudioInterruptionAndroidTests : MediaElementAndroidTest
 	[InlineData(AudioInterruptionMode.DoNotMix)]
 	[InlineData(AudioInterruptionMode.MixWithOthers)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
 	public async Task UnpluggingHeadphonesPausesAudiblePlaybackInEveryMode(AudioInterruptionMode mode)
 	{
 		// Arrange
@@ -355,6 +356,7 @@ public class MediaManagerAudioInterruptionAndroidTests : MediaElementAndroidTest
 	[InlineData(AudioInterruptionMode.DoNotMix, true)]
 	[InlineData(AudioInterruptionMode.MixWithOthers, true)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true)]
+	[InlineData(AudioInterruptionMode.DuckOthers, true)]
 	[InlineData(AudioInterruptionMode.Default, false)]
 	public async Task UnpluggingHeadphonesPausesSilentPlaybackOnlyOnceAudible(AudioInterruptionMode mode, bool isSilencedByMuting)
 	{
@@ -506,7 +508,7 @@ public class MediaManagerAudioInterruptionAndroidTests : MediaElementAndroidTest
 	}
 
 	// The media loops, so near its end the position starts again before it is far enough past the starting one
-	static Task WaitUntilStillPlayingAsync(MediaElement mediaElement)
+	internal static Task WaitUntilStillPlayingAsync(MediaElement mediaElement)
 	{
 		var player = GetPlayer(mediaElement);
 		var startingPosition = player.CurrentPosition;
@@ -522,7 +524,7 @@ public class MediaManagerAudioInterruptionAndroidTests : MediaElementAndroidTest
 
 	// Only the system may send ACTION_AUDIO_BECOMING_NOISY, which it does when headphones are unplugged, so the test hands the intent to the
 	// receiver that ExoPlayer registered for it. Platforms/Android/proguard.cfg keeps the two fields.
-	static void SendAudioBecomingNoisy(IExoPlayer player)
+	internal static void SendAudioBecomingNoisy(IExoPlayer player)
 	{
 		var audioBecomingNoisyManager = GetJavaField(player.JavaCast<Java.Lang.Object>(), "audioBecomingNoisyManager");
 		var receiver = GetJavaField(audioBecomingNoisyManager, "receiver");
@@ -540,7 +542,7 @@ public class MediaManagerAudioInterruptionAndroidTests : MediaElementAndroidTest
 	}
 
 	[SupportedOSPlatform("android26.0")]
-	sealed class AudioFocusHolder : IDisposable
+	internal sealed class AudioFocusHolder : IDisposable
 	{
 		readonly AudioFocusListener listener = new();
 		readonly AudioManager audioManager;

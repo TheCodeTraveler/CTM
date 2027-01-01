@@ -411,6 +411,18 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		PlatformUpdatePosition();
 	}
 
+	/// <summary>
+	/// Occurs once after the other callbacks of a change of the player.
+	/// </summary>
+	/// <param name="player">The player that changed.</param>
+	/// <param name="playerEvents">The changes.</param>
+	/// <remarks>
+	/// This is part of the <see cref="IPlayerListener"/> implementation.
+	/// While this method does not seem to have any references, it's invoked at runtime.
+	/// The notification, headsets and the playback controls use the player directly, so its changes tell more than the calls of the app.
+	/// </remarks>
+	public void OnEvents(IPlayer? player, PlayerEvents? playerEvents) => UpdateOtherAppsAudio();
+
 	#region PlayerListener implementation method stubs
 
 	public void OnAudioAttributesChanged(AudioAttributes? audioAttributes)
@@ -434,10 +446,6 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 	}
 
 	public void OnDeviceVolumeChanged(int volume, bool muted)
-	{
-	}
-
-	public void OnEvents(IPlayer? player, PlayerEvents? playerEvents)
 	{
 	}
 
@@ -476,6 +484,12 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 
 	public void OnPlayWhenReadyChanged(bool playWhenReady, int reason)
 	{
+		// Headphones unplugged during a phone call are reported for media that is paused already: it must not play on the speaker after the call
+		if (reason is BasePlayer.InterfaceConsts.PlayWhenReadyChangeReasonAudioBecomingNoisy)
+		{
+			isPausedByShortAudioFocusLoss = false;
+		}
+
 		// Pausing a video that buffers leaves CurrentState at Buffering, and a paused video must not enter picture-in-picture by itself
 		if (MediaElement.Handler?.PlatformView is MauiMediaElement platformView)
 		{
@@ -580,6 +594,9 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		}
 
 		Player.Pause();
+
+		// A phone call has paused the media already: the player then reports no change, and the media must stay paused after the call
+		StopDuckingOtherApps();
 	}
 
 	[MemberNotNull(nameof(Player))]
@@ -695,6 +712,9 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		Player.ClearMediaItems();
 
 		Player.PlayWhenReady = MediaElement.ShouldAutoPlay;
+
+		// A phone call that paused the previous media must not start this one when it ends
+		isPausedByShortAudioFocusLoss = false;
 
 		// Only a failure to apply the source (to create its media item or media source, or to hand it to the player) is a failure of the source.
 		// An exception of an event handler is not, whether the handler is that of an event raised after this part (None for a source without
@@ -859,6 +879,9 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		{
 			previousSpeed = 0;
 			Player.Pause();
+
+			// Like Pause(): media that a phone call has paused already stays paused after the call
+			StopDuckingOtherApps();
 		}
 	}
 
@@ -950,6 +973,12 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 
 		wasAudibleWhenApplied = IsAudible;
 
+		// Before ExoPlayer requests the audio focus: a request that is still held would be told that it lost it, which pauses the media
+		if (MediaElement.AudioInterruptionMode is not Core.AudioInterruptionMode.DuckOthers)
+		{
+			StopDuckingOtherApps();
+		}
+
 		// Default keeps ExoPlayer's own default of not handling audio focus, which MediaElement has always had on Android: requesting
 		// focus by default would start pausing other apps' audio in apps that never asked for it
 		if (MediaElement.AudioInterruptionMode is Core.AudioInterruptionMode.Default)
@@ -967,12 +996,13 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		{
 			Core.AudioInterruptionMode.InterruptWhenAudible => IsAudible,
 			Core.AudioInterruptionMode.MixWithOthers => false,
-			// ExoPlayer can only take the full audio focus, which would stop the audio that this mode only lowers
+			// ExoPlayer can only take the full audio focus, which would stop the audio that this mode only lowers (see UpdateOtherAppsAudio)
 			Core.AudioInterruptionMode.DuckOthers => false,
 			_ => true,
 		};
 
 		ApplyAudioAttributes(shouldHandleAudioFocus);
+		UpdateOtherAppsAudio();
 	}
 
 	void ApplyAudioAttributes(bool shouldHandleAudioFocus)
@@ -999,7 +1029,7 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		// Audible media must not carry on through the speaker when headphones are unplugged
 		Player?.SetHandleAudioBecomingNoisy(IsAudible);
 
-		if (MediaElement.AudioInterruptionMode is Core.AudioInterruptionMode.InterruptWhenAudible
+		if (MediaElement.AudioInterruptionMode is Core.AudioInterruptionMode.InterruptWhenAudible or Core.AudioInterruptionMode.DuckOthers
 			&& IsAudible != wasAudibleWhenApplied)
 		{
 			PlatformUpdateAudioInterruptionMode();
@@ -1017,6 +1047,10 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 			StopPositionUpdates();
 			positionUpdateHandler?.Dispose();
 			positionUpdateHandler = null;
+
+			StopDuckingOtherApps();
+			otherAppsAudioDucker?.Dispose();
+			otherAppsAudioDucker = null;
 
 			// A seek that waits for the ready state of the released player would only end after its two minute timeout. It ends like a cancelled
 			// seek, once the handler has finished disconnecting: no continuation of SeekTo may run in the middle of the disconnection
