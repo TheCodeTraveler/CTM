@@ -31,10 +31,35 @@ static class SharedAudioSession
 	// Stays true when a weaker need replaces ducking on the active session: Apple documents only the deactivation as the end of ducking
 	static bool mayOtherAppsBeLowered;
 
-	// A device test replaces it to decide itself when the delay is over. On the main thread, so that a Play() there can't run in the middle of the
-	// deactivation
+	// Not null while the session is being deactivated at the end of the ducking. What arrives meanwhile runs right afterwards, in order: a player that
+	// starts during a deactivation can stay paused without an error (https://github.com/expo/expo/issues/53110)
+	static List<Action>? actionsAfterDeactivation;
+
+	// A device test replaces it to decide itself when the delay is over. The check runs on the main thread, so that no Play() there can come between
+	// the check and the start of the deactivation
 	internal static Action<TimeSpan, Action> RunOnMainThreadAfter { get; set; } = static (delay, runDelayedWork) =>
 		DispatchQueue.MainQueue.DispatchAfter(new DispatchTime(DispatchTime.Now, delay), runDelayedWork);
+
+	// SetActive(false) blocked its thread for up to 346 ms on an iPhone 17 Pro Max, and on the main thread that stops scrolling and animations.
+	// A device test replaces it to decide itself when the deactivation is over
+	internal static Action<Action, Action> RunOffThenOnMainThread { get; set; } = static (runOffMainThread, runOnMainThread) =>
+		DispatchQueue.GetGlobalQueue(DispatchQualityOfService.UserInitiated).DispatchAsync(() =>
+		{
+			runOffMainThread();
+			DispatchQueue.MainQueue.DispatchAsync(runOnMainThread);
+		});
+
+	// A device test waits for it, so that its ducking doesn't end in the next test
+	internal static bool IsDuckingOver
+	{
+		get
+		{
+			lock (sessionLock)
+			{
+				return !mayOtherAppsBeLowered && actionsAfterDeactivation is null;
+			}
+		}
+	}
 
 	internal static int HolderCount
 	{
@@ -47,10 +72,29 @@ static class SharedAudioSession
 		}
 	}
 
+	internal static bool TryPostponeUntilDeactivated(Action action)
+	{
+		lock (sessionLock)
+		{
+			if (actionsAfterDeactivation is not List<Action> waitingActions)
+			{
+				return false;
+			}
+
+			waitingActions.Add(action);
+			return true;
+		}
+	}
+
 	internal static void Join(AudioSessionParticipant participant, AudioSessionNeed need, ILogger logger)
 	{
 		lock (sessionLock)
 		{
+			if (TryPostponeUntilDeactivated(() => Join(participant, need, logger)))
+			{
+				return;
+			}
+
 			if (!participants.Contains(participant))
 			{
 				participants.Add(participant);
@@ -75,7 +119,15 @@ static class SharedAudioSession
 
 			if (need.IsWrittenBeforePlayback)
 			{
-				WriteNeed(participant, logger);
+				// The next page's media can be created within the delay. The ducking category mixes already, and without its option other apps' audio could come up
+				var isMixingAlready = mayOtherAppsBeLowered
+					&& participant.Need == AudioSessionNeed.MixingPlayback
+					&& lastWrittenNeed == AudioSessionNeed.DuckingPlayback
+					&& IsSessionUnchanged();
+				if (!isMixingAlready)
+				{
+					WriteNeed(participant, logger);
+				}
 			}
 			else
 			{
@@ -88,6 +140,11 @@ static class SharedAudioSession
 	{
 		lock (sessionLock)
 		{
+			if (TryPostponeUntilDeactivated(() => UpdateNeed(participant, need, isModeChange, logger)))
+			{
+				return;
+			}
+
 			if (need == participant.RequestedNeed)
 			{
 				return;
@@ -144,15 +201,27 @@ static class SharedAudioSession
 	{
 		lock (sessionLock)
 		{
+			if (TryPostponeUntilDeactivated(() => Leave(participant, logger)))
+			{
+				return;
+			}
+
 			participants.Remove(participant);
 
 			if (HolderCount > 0)
 			{
 				ApplyStrongestPlayingNeed(logger);
 			}
+			// The same end as after a pause: off the main thread, and not at all when the next page plays within the delay
+			else if (mayOtherAppsBeLowered && IsSessionUnchanged())
+			{
+				EndDuckingLater(logger);
+			}
 			else if (hasActivatedTheSession || mayOtherAppsBeLowered)
 			{
-				DeactivateTheSession(logger);
+				hasActivatedTheSession = false;
+				mayOtherAppsBeLowered = false;
+				Deactivate(logger);
 			}
 
 			ReplaceTheExclusiveCategoryOfClosedMedia(logger);
@@ -176,8 +245,20 @@ static class SharedAudioSession
 
 	static void EndDucking(ILogger logger)
 	{
-		if (!mayOtherAppsBeLowered || !IsSessionUnchanged())
+		if (!mayOtherAppsBeLowered)
 		{
+			return;
+		}
+
+		if (!IsSessionUnchanged())
+		{
+			// Something else, such as a recording, took the session after the last media closed: a later close mustn't deactivate it
+			if (HolderCount is 0)
+			{
+				hasActivatedTheSession = false;
+				mayOtherAppsBeLowered = false;
+			}
+
 			return;
 		}
 
@@ -188,25 +269,42 @@ static class SharedAudioSession
 			return;
 		}
 
-		DeactivateTheSession(logger);
-	}
-
-	static void DeactivateTheSession(ILogger logger)
-	{
+		// Before the deactivation starts: the next Source mustn't start its player during it
 		hasActivatedTheSession = false;
 		mayOtherAppsBeLowered = false;
+		actionsAfterDeactivation = [];
+		RunOffThenOnMainThread(() => Deactivate(logger), () => FinishDeactivation(logger));
+	}
 
+	// Runs without the lock when it is off the main thread, so that nothing there waits for it
+	static void Deactivate(ILogger logger)
+	{
 		// Activating the session interrupted or lowered other apps' audio: NotifyOthersOnDeactivation lets an app that paused for it, such as a music app, resume
 		var deactivationError = AVAudioSession.SharedInstance().SetActive(false, AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation);
 		if (deactivationError is not null)
 		{
 			logger.LogWarning("{LogMessage}: {Error}", "Failed to deactivate the audio session", deactivationError.LocalizedDescription);
 		}
+	}
 
-		// A sound that the app plays itself activates the session too, and would lower other apps' audio with the option still set
-		if (lastWrittenNeed == AudioSessionNeed.DuckingPlayback && IsSessionUnchanged())
+	static void FinishDeactivation(ILogger logger)
+	{
+		List<Action> waitingActions;
+		lock (sessionLock)
 		{
-			TrySetCategory(AudioSessionNeed.MixingPlayback, logger);
+			// A sound that the app plays itself activates the session too, and would lower other apps' audio with the option still set
+			if (lastWrittenNeed == AudioSessionNeed.DuckingPlayback && IsSessionUnchanged())
+			{
+				TrySetCategory(AudioSessionNeed.MixingPlayback, logger);
+			}
+
+			waitingActions = actionsAfterDeactivation ?? [];
+			actionsAfterDeactivation = null;
+		}
+
+		foreach (var waitingAction in waitingActions)
+		{
+			waitingAction();
 		}
 	}
 

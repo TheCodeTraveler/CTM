@@ -184,6 +184,9 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 					mediaElement.Dispose();
 				}
 			});
+
+			// DuckOthers media deactivates the audio session after a delay, which must not run during the next test
+			await AssertHelpers.Wait(() => SharedAudioSession.IsDuckingOver, timeout: 5000, interval: 20);
 		}
 	}
 

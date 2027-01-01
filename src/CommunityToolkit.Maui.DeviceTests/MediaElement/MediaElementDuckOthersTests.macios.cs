@@ -1,6 +1,7 @@
 using AVFoundation;
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.DeviceTests.Runners;
+using CommunityToolkit.Maui.Media.Services;
 using CommunityToolkit.Maui.Views;
 using Foundation;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,8 @@ public partial class MediaElementDuckOthersTests
 {
 	const AVAudioSessionCategoryOptions mixingOptions = AVAudioSessionCategoryOptions.MixWithOthers | AVAudioSessionCategoryOptions.DuckOthers;
 	const string longAudioResource = "avplayer/long.m4a";
+
+	public enum Withdrawal { Pause, Stop, NewSource, NewAutoPlaySourceThatHasNotLoaded, Dispose }
 
 	static readonly string playback = GetCategoryName(AVAudioSessionCategory.Playback);
 	static readonly string ambient = GetCategoryName(AVAudioSessionCategory.Ambient);
@@ -496,7 +499,7 @@ public partial class MediaElementDuckOthersTests
 		manager.Dispose();
 
 		// Assert
-		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		AotSafeAssert.Empty(recorder.Deactivations);
 
 		// Act
 		delayedActions.LetTheDelayPass();
@@ -619,6 +622,7 @@ public partial class MediaElementDuckOthersTests
 
 		// Act
 		manager.Dispose();
+		delayedActions.LetTheDelayPass();
 
 		// Assert
 		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
@@ -666,6 +670,358 @@ public partial class MediaElementDuckOthersTests
 		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
 		AotSafeAssert.Empty(recorder.Calls);
 		Assert.Single(Logs.Entries, static entry => entry.Level is LogLevel.Warning);
+	});
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task StartDuringTheDeactivationPlaysOnceItIsOver(bool startsNatively)
+	{
+		// Arrange
+		SetupApple();
+		using var deactivationStarted = new ManualResetEventSlim();
+		using var letTheDeactivationGo = new ManualResetEventSlim();
+		bool? wasLetGo = null;
+		var wasMadeOnTheMainThread = false;
+		var recorder = await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			return AppleAudioSessionRecorder.Install();
+		});
+
+		try
+		{
+			recorder.ObserveDeactivation = () =>
+			{
+				wasMadeOnTheMainThread |= NSThread.IsMain;
+				deactivationStarted.Set();
+				var isLetGo = letTheDeactivationGo.Wait(TimeSpan.FromSeconds(10));
+				wasLetGo ??= isLetGo;
+			};
+			var mediaElement = await CreateDuckingMediaElementAsync(longAudioResource);
+
+			await HostAsync([mediaElement], async () =>
+			{
+				var player = GetNativePlayer(mediaElement);
+				await PlayAsync(mediaElement);
+				mediaElement.Pause();
+				await WaitUntilAsync(() => deactivationStarted.IsSet, "The audio session was not deactivated.");
+				var callCount = recorder.Selectors.Count;
+				List<MediaElementState> states = [];
+				mediaElement.StateChanged += (_, args) => states.Add(args.NewState);
+
+				// Act
+				if (startsNatively)
+				{
+					player.Play();
+				}
+				else
+				{
+					mediaElement.Play();
+				}
+
+				await Task.Delay(TimeSpan.FromMilliseconds(500));
+
+				// Assert
+				Assert.Equal(callCount, recorder.Selectors.Count);
+				Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
+				AotSafeAssert.DoesNotContain(MediaElementState.Playing, states);
+				AotSafeAssert.DoesNotContain(MediaElementState.Buffering, states);
+
+				// Act
+				var secondsWhileHeld = player.CurrentTime.Seconds;
+				letTheDeactivationGo.Set();
+
+				// Assert
+				await WaitUntilAsync(() => player.CurrentTime.Seconds > secondsWhileHeld + 0.3, "The media did not play after the deactivation.");
+				AotSafeAssert.SequenceEqual(["setCategory:withOptions:error:", "setCategory:withOptions:error:", "setActive:error:"], recorder.Selectors.Skip(callCount));
+				AotSafeAssert.SequenceEqual(
+					[AVAudioSessionCategoryOptions.MixWithOthers, mixingOptions],
+					recorder.CategoryCalls.TakeLast(2).Select(static call => call.Options.GetValueOrDefault()));
+
+				// Longer than the delay before the ducking ends
+				await Task.Delay(TimeSpan.FromSeconds(1));
+				Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+				AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+				AotSafeAssert.SequenceEqual([activation], recorder.Calls.TakeLast(1));
+			});
+
+			// Assert
+			Assert.True(wasLetGo, "The main thread waited for the deactivation.");
+			Assert.False(wasMadeOnTheMainThread);
+		}
+		finally
+		{
+			letTheDeactivationGo.Set();
+			await InvokeOnMainThreadAsync(recorder.Dispose);
+		}
+	}
+
+	[Theory]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
+	[InlineData(AudioInterruptionMode.MixWithOthers)]
+	public Task PlayDuringTheDeactivationStartsThePlayerOnceAfterwards(AudioInterruptionMode mode) => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		using var manager = await CreateManagerWithMediaAsync(mode);
+		StartTheDeactivation(ducking, delayedActions);
+		var callCount = recorder.Selectors.Count;
+		var player = manager.NativePlayer;
+		var recordingPlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
+		manager.NativePlayer = recordingPlayer;
+
+		try
+		{
+			// Act
+			manager.Play();
+			manager.Play();
+
+			// Assert
+			AotSafeAssert.Empty(recordingPlayer.RatesSet);
+			Assert.Equal(callCount, recorder.Selectors.Count);
+
+			// Act
+			delayedActions.FinishDeactivation();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([1f], recordingPlayer.RatesSet);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+	});
+
+	[Theory]
+	[InlineData(Withdrawal.Pause)]
+	[InlineData(Withdrawal.Stop)]
+	[InlineData(Withdrawal.NewSource)]
+	[InlineData(Withdrawal.NewAutoPlaySourceThatHasNotLoaded)]
+	[InlineData(Withdrawal.Dispose)]
+	public Task WithdrawnPlayDoesNotStartAfterTheDeactivation(Withdrawal withdrawal) => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		StartTheDeactivation(ducking, delayedActions);
+		var activationCount = recorder.Calls.Count(static call => call.Active);
+		var player = manager.NativePlayer;
+		var recordingPlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused };
+		manager.NativePlayer = recordingPlayer;
+
+		try
+		{
+			manager.Play();
+
+			// Act
+			switch (withdrawal)
+			{
+				case Withdrawal.Pause:
+					manager.Pause();
+					break;
+				case Withdrawal.Stop:
+					manager.Stop();
+					break;
+				case Withdrawal.NewSource:
+				case Withdrawal.NewAutoPlaySourceThatHasNotLoaded:
+					mediaElement.ShouldAutoPlay = withdrawal is Withdrawal.NewAutoPlaySourceThatHasNotLoaded;
+					mediaElement.Source = ResourceSource(AudioResource);
+					await manager.UpdateSource();
+					break;
+				case Withdrawal.Dispose:
+					manager.Dispose();
+					break;
+				default:
+					throw new ArgumentOutOfRangeException(nameof(withdrawal), withdrawal, null);
+			}
+
+			delayedActions.FinishDeactivation();
+
+			// Assert
+			AotSafeAssert.Empty(recordingPlayer.RatesSet);
+			Assert.Equal(activationCount, recorder.Calls.Count(static call => call.Active));
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+	});
+
+	[Fact]
+	public Task MediaElementsChangedDuringTheDeactivationUseTheAudioSessionOnlyAfterwards() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		StartTheDeactivation(ducking, delayedActions);
+		var callCount = recorder.Selectors.Count;
+		var categoryCallCount = recorder.CategoryCalls.Count;
+
+		// Act
+		var mediaElement = CreateMediaElement();
+		mediaElement.AudioInterruptionMode = AudioInterruptionMode.InterruptWhenAudible;
+		using var audible = CreateManager(mediaElement);
+		audible.CreatePlatformView();
+		mediaElement.ShouldMute = true;
+		audible.UpdateShouldMute();
+		using var mixing = CreateConnectedManager(AudioInterruptionMode.MixWithOthers);
+		ducking.Dispose();
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+		Assert.Equal(1, SharedAudioSession.HolderCount);
+
+		// Act
+		delayedActions.FinishDeactivation();
+
+		// Assert
+		(string, AVAudioSessionCategoryOptions?) mixingPlayback = (playback, AVAudioSessionCategoryOptions.MixWithOthers);
+		(string, AVAudioSessionCategoryOptions?) mutedPlayback = (ambient, 0);
+		AotSafeAssert.SequenceEqual([mixingPlayback, mutedPlayback, mixingPlayback], recorder.CategoryCalls.Skip(categoryCallCount));
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		Assert.Equal(0, SharedAudioSession.HolderCount);
+	});
+
+	// The next page of an app: its media is created and started within the delay
+	[Fact]
+	public Task MediaThatPlaysRightAfterTheLastOneWasClosedKeepsOtherAppsLowered() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var closed = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
+		closed.Dispose();
+		var callCount = recorder.Selectors.Count;
+
+		// Act
+		using var next = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(next, AVPlayerTimeControlStatus.Playing);
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+	});
+
+	[Fact]
+	public Task MediaCreatedRightAfterTheLastOneWasClosedDoesNotKeepOtherAppsLowered() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var closed = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
+		closed.Dispose();
+
+		// Act
+		using var next = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+	});
+
+	[Fact]
+	public Task CategoryThatSomethingElseSetRightAfterTheLastMediaElementClosedSurvives() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		using var neverPlayed = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Playing);
+		ducking.Dispose();
+		var session = AVAudioSession.SharedInstance();
+		session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+
+		// Act
+		delayedActions.LetTheDelayPass();
+		neverPlayed.Dispose();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.Empty(recorder.Deactivations);
+		Assert.Equal(playAndRecord, session.Category.ToString());
+		Assert.True(SharedAudioSession.IsDuckingOver);
+	});
+
+	// As in 17.0.0: a deactivation that came later could cut what the app starts right after the close
+	[Fact]
+	public Task ClosingAfterSomethingElseSetTheCategoryDeactivatesTheAudioSessionAtOnce() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var manager = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		var session = AVAudioSession.SharedInstance();
+		session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+
+		// Act
+		manager.Dispose();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		Assert.Equal(playAndRecord, session.Category.ToString());
+	});
+
+	[Fact]
+	public Task RefusedDeactivationStillStartsThePostponedMedia() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers);
+		recorder.NextDeactivationError = new NSError(new NSString("CommunityToolkit.Maui.DeviceTests"), 1);
+		StartTheDeactivation(ducking, delayedActions);
+		var player = manager.NativePlayer;
+		var recordingPlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
+		manager.NativePlayer = recordingPlayer;
+
+		try
+		{
+			manager.Play();
+
+			// Act
+			delayedActions.FinishDeactivation();
+
+			// Assert
+			Assert.Single(Logs.Entries, static entry => entry.Level is LogLevel.Warning);
+			AotSafeAssert.SequenceEqual([1f], recordingPlayer.RatesSet);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+	});
+
+	// The pause that holds a native start back is reported during the deactivation too, and is outdated once the media plays
+	[Fact]
+	public Task PauseReportedDuringTheDeactivationDoesNotEndThePlaybackThatStartsAfterwards() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers);
+		StartTheDeactivation(ducking, delayedActions);
+		var player = manager.NativePlayer;
+		var playingPlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
+		manager.NativePlayer = playingPlayer;
+
+		try
+		{
+			manager.Play();
+
+			// The manager observes the real player
+			Poke(manager, player!, new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused }, "timeControlStatus");
+			manager.NativePlayer = playingPlayer;
+
+			// Act
+			delayedActions.FinishDeactivation();
+			delayedActions.LetTheDelayPass();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+			Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
 	});
 
 	[Fact]
@@ -769,17 +1125,45 @@ public partial class MediaElementDuckOthersTests
 		return manager;
 	}
 
-	async Task RunWithRecordedAudioSessionAsync(Action<AppleAudioSessionRecorder, AppleDelayedActions> runTest)
+	// The media has loaded no further than its item: nothing here yields to the main queue
+	async Task<AppleMediaManager> CreateManagerWithMediaAsync(AudioInterruptionMode mode, MediaElement? mediaElement = null)
+	{
+		mediaElement ??= CreateMediaElement();
+		mediaElement.AudioInterruptionMode = mode;
+		mediaElement.Source = ResourceSource(longAudioResource);
+		var manager = CreateManager(mediaElement);
+		manager.CreatePlatformView();
+		await manager.UpdateSource();
+		return manager;
+	}
+
+	// Lowers other apps with this manager, and leaves the deactivation at the end of the ducking unfinished
+	static void StartTheDeactivation(AppleMediaManager manager, AppleDelayedActions delayedActions)
+	{
+		delayedActions.HoldsDeactivation = true;
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+		delayedActions.LetTheDelayPass();
+	}
+
+	Task RunWithRecordedAudioSessionAsync(Action<AppleAudioSessionRecorder, AppleDelayedActions> runTest) =>
+		RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+		{
+			runTest(recorder, delayedActions);
+			return Task.CompletedTask;
+		});
+
+	async Task RunWithRecordedAudioSessionAsync(Func<AppleAudioSessionRecorder, AppleDelayedActions, Task> runTest)
 	{
 		SetupApple();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
 			AssertNoManagerHoldsTheAudioSession();
 			ResetAudioSession();
 			using var recorder = AppleAudioSessionRecorder.Install();
 			using var delayedActions = new AppleDelayedActions();
-			runTest(recorder, delayedActions);
+			await runTest(recorder, delayedActions);
 		});
 	}
 

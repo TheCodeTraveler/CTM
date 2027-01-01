@@ -31,6 +31,9 @@ public partial class MediaManager : IDisposable
 	bool hasMediaOpened;
 	bool hasMediaFailed;
 
+	// A play that waits for the audio session to be deactivated
+	bool isPlayPostponed;
+
 	// Opened media without a video track shows its artwork as the poster, so a change of the artwork replaces the poster
 	bool showsArtworkPoster;
 
@@ -191,6 +194,7 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial void PlatformPause()
 	{
+		isPlayPostponed = false;
 		Player?.Pause();
 	}
 
@@ -228,6 +232,8 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial void PlatformStop()
 	{
+		isPlayPostponed = false;
+
 		// There's no Stop method so pause the video and reset its position
 		Player?.Seek(CMTime.Zero);
 		Player?.Pause();
@@ -252,6 +258,9 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial ValueTask PlatformUpdateSource()
 	{
+		// A postponed play was for the previous media, and the new one mustn't be started before it has loaded
+		isPlayPostponed = false;
+
 		// First, because the Pause() below already reads the artwork of the new media: an artwork that cannot be loaded is logged once
 		metaData?.ForgetResolvedArtwork();
 
@@ -650,6 +659,12 @@ public partial class MediaManager : IDisposable
 
 	void UpdateAudioSessionPlayback()
 	{
+		// Reads the player only afterwards: the pause that holds a native start back is outdated once that start has happened
+		if (SharedAudioSession.TryPostponeUntilDeactivated(UpdateAudioSessionPlayback))
+		{
+			return;
+		}
+
 		if (Player is null || audioSessionParticipant is not AudioSessionParticipant participant)
 		{
 			return;
@@ -1219,6 +1234,11 @@ public partial class MediaManager : IDisposable
 
 	void TimeControlStatusChanged(NSObservedChange obj)
 	{
+		if (TryPostponeNativeStart())
+		{
+			return;
+		}
+
 		// Before the early return, or a player that pauses because its item failed would still decide the audio session
 		UpdateAudioSessionPlayback();
 
@@ -1371,7 +1391,7 @@ public partial class MediaManager : IDisposable
 	void PlayAtSpeed()
 	{
 		// A player without media that is told to play waits for media, which would be reported as Buffering although there is no Source
-		if (Player is null || PlayerItem is null)
+		if (Player is null || PlayerItem is null || TryPostponePlay())
 		{
 			return;
 		}
@@ -1394,6 +1414,40 @@ public partial class MediaManager : IDisposable
 
 		// The player can refuse the start
 		UpdateAudioSessionPlayback();
+	}
+
+	bool TryPostponePlay()
+	{
+		if (!SharedAudioSession.TryPostponeUntilDeactivated(PlayPostponedMedia))
+		{
+			return false;
+		}
+
+		isPlayPostponed = true;
+		return true;
+	}
+
+	void PlayPostponedMedia()
+	{
+		// Pause(), Stop() or a new Source can have withdrawn it
+		if (isPlayPostponed)
+		{
+			isPlayPostponed = false;
+			PlayAtSpeed();
+		}
+	}
+
+	// The video's own play button starts the player without PlayAtSpeed. A player that starts during the deactivation can stay paused without an
+	// error, so it is paused at once and starts again afterwards
+	bool TryPostponeNativeStart()
+	{
+		if (Player is null || PlayerItem is null || Player.TimeControlStatus is AVPlayerTimeControlStatus.Paused || !TryPostponePlay())
+		{
+			return false;
+		}
+
+		Player.Pause();
+		return true;
 	}
 
 	void OnFullScreenStateChanged(object? sender, FullScreenStateChangedEventArgs e)

@@ -1780,6 +1780,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		{
 			AssertNoManagerHoldsTheAudioSession();
 			var session = ResetAudioSession();
+			using var delayedActions = new AppleDelayedActions();
 			var mediaElement = CreateMediaElement(mode, shouldMute);
 			mediaElement.Source = ResourceSource(longAudioResource);
 			using var manager = CreateManager(mediaElement);

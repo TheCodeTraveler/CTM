@@ -21,6 +21,9 @@ sealed class AppleAudioSessionRecorder : IDisposable
 	static AppleAudioSessionRecorder? current;
 
 	readonly List<ObjectiveCMethodReplacement> replacements = [];
+
+	// The deactivation at the end of the ducking is recorded from a background thread
+	readonly Lock recordedCallsLock = new();
 	readonly List<(bool Active, AVAudioSessionSetActiveOptions Options)> calls = [];
 	readonly List<(string Category, AVAudioSessionCategoryOptions? Options)> categoryCalls = [];
 	readonly List<string> selectors = [];
@@ -46,15 +49,15 @@ sealed class AppleAudioSessionRecorder : IDisposable
 	[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 	delegate byte SetCategoryWithOptionsImplementation(IntPtr self, IntPtr selector, IntPtr category, nuint options, IntPtr outError);
 
-	public IReadOnlyList<(bool Active, AVAudioSessionSetActiveOptions Options)> Calls => calls;
+	public IReadOnlyList<(bool Active, AVAudioSessionSetActiveOptions Options)> Calls => Copy(calls);
 
 	// Options is null for a call without options, which keeps the previous ones on Mac Catalyst.
-	public IReadOnlyList<(string Category, AVAudioSessionCategoryOptions? Options)> CategoryCalls => categoryCalls;
+	public IReadOnlyList<(string Category, AVAudioSessionCategoryOptions? Options)> CategoryCalls => Copy(categoryCalls);
 
 	// Every recorded call in order, as its Objective-C selector.
-	public IReadOnlyList<string> Selectors => selectors;
+	public IReadOnlyList<string> Selectors => Copy(selectors);
 
-	public IEnumerable<(bool Active, AVAudioSessionSetActiveOptions Options)> Deactivations => calls.Where(static call => !call.Active);
+	public IEnumerable<(bool Active, AVAudioSessionSetActiveOptions Options)> Deactivations => Calls.Where(static call => !call.Active);
 
 	// The next activation fails with this error, as when the system refuses it (during a phone call, for example); later ones succeed.
 	public NSError? NextActivationError { get; set; }
@@ -67,6 +70,9 @@ sealed class AppleAudioSessionRecorder : IDisposable
 
 	// Runs inside each category call, so that a test can read what else is true at that moment
 	public Action? ObserveCategoryCall { get; set; }
+
+	// Runs inside each deactivation, on the thread that makes it, so that a test can read that thread and hold the call
+	public Action? ObserveDeactivation { get; set; }
 
 	public static AppleAudioSessionRecorder Install()
 	{
@@ -144,8 +150,13 @@ sealed class AppleAudioSessionRecorder : IDisposable
 		recorder.isInSetCategory = true;
 		try
 		{
-			recorder.selectors.Add(selector);
-			recorder.categoryCalls.Add((Runtime.GetNSObject<NSString>(category)?.ToString() ?? "(null)", options));
+			var categoryName = Runtime.GetNSObject<NSString>(category)?.ToString() ?? "(null)";
+			lock (recorder.recordedCallsLock)
+			{
+				recorder.selectors.Add(selector);
+				recorder.categoryCalls.Add((categoryName, options));
+			}
+
 			recorder.ObserveCategoryCall?.Invoke();
 			if (recorder.NextCategoryError is not NSError error)
 			{
@@ -181,8 +192,17 @@ sealed class AppleAudioSessionRecorder : IDisposable
 
 		try
 		{
-			recorder.selectors.Add(selector);
-			recorder.calls.Add((active, options));
+			lock (recorder.recordedCallsLock)
+			{
+				recorder.selectors.Add(selector);
+				recorder.calls.Add((active, options));
+			}
+
+			if (!active)
+			{
+				recorder.ObserveDeactivation?.Invoke();
+			}
+
 			if ((active ? recorder.NextActivationError : recorder.NextDeactivationError) is not NSError error)
 			{
 				return 1;
@@ -208,6 +228,14 @@ sealed class AppleAudioSessionRecorder : IDisposable
 		{
 			recorder.failures.Add(exception);
 			return 0;
+		}
+	}
+
+	IReadOnlyList<T> Copy<T>(List<T> recordedCalls)
+	{
+		lock (recordedCallsLock)
+		{
+			return [.. recordedCalls];
 		}
 	}
 
