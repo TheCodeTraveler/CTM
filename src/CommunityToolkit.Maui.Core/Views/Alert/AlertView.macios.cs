@@ -105,7 +105,6 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	static NSLayoutConstraint CreateAnchorConstraint(NSLayoutYAxisAnchor edge, NSLayoutYAxisAnchor anchorEdge, nfloat spacing)
 	{
 		var constraint = edge.ConstraintEqualTo(anchorEdge, spacing);
-		constraint.Priority = anchorConstraintPriority;
 
 		return constraint;
 	}
