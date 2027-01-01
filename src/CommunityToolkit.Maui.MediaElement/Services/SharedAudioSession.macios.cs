@@ -62,7 +62,10 @@ static class SharedAudioSession
 			if (participant.IsPlaying)
 			{
 				participant.IsPlaying = false;
-				EndDuckingLater(logger);
+				if (mayOtherAppsBeLowered)
+				{
+					EndDuckingLater(logger);
+				}
 			}
 
 			if (FindDecidingParticipant(participant) != participant)
@@ -109,7 +112,7 @@ static class SharedAudioSession
 		}
 	}
 
-	internal static void UpdateIsPlaying(AudioSessionParticipant participant, bool isPlaying, ILogger logger)
+	internal static void UpdateIsPlaying(AudioSessionParticipant participant, bool isPlaying, bool hasStopped, ILogger logger)
 	{
 		lock (sessionLock)
 		{
@@ -120,14 +123,19 @@ static class SharedAudioSession
 
 			participant.IsPlaying = isPlaying;
 
-			// A pause writes nothing at once: a looping media pauses and plays again at each end, which would switch the category twice each time
 			if (isPlaying)
 			{
 				TakeTheSessionForPlayback(participant, logger);
 			}
-			else
+			// The give-back below would clear the ducking option at once, and a looping media or the next clip can play again within the delay
+			else if (mayOtherAppsBeLowered)
 			{
 				EndDuckingLater(logger);
+			}
+			// Under a stopped media's exclusive category, music that the user starts again would interrupt the media that still plays and should mix
+			else if (hasStopped)
+			{
+				ApplyStrongestPlayingNeed(logger);
 			}
 		}
 	}
@@ -153,11 +161,6 @@ static class SharedAudioSession
 
 	static void EndDuckingLater(ILogger logger)
 	{
-		if (!mayOtherAppsBeLowered)
-		{
-			return;
-		}
-
 		var request = ++latestDuckingEndRequest;
 		RunOnMainThreadAfter(duckingEndDelay, () =>
 		{
@@ -241,7 +244,7 @@ static class SharedAudioSession
 			&& playing.Need.Strength != lastWrittenNeed?.Strength
 			&& IsSessionUnchanged())
 		{
-			WriteNeed(playing, logger);
+			WriteNeed(playing, logger, isGivingBack: true);
 		}
 	}
 
@@ -260,7 +263,7 @@ static class SharedAudioSession
 	static (string Category, AVAudioSessionCategoryOptions Options) ReadSession(AVAudioSession session) =>
 		(session.Category.ToString(), session.CategoryOptions);
 
-	static void WriteNeed(AudioSessionParticipant decidingParticipant, ILogger logger)
+	static void WriteNeed(AudioSessionParticipant decidingParticipant, ILogger logger, bool isGivingBack = false)
 	{
 		var need = decidingParticipant.Need;
 		if (!TrySetCategory(need, logger))
@@ -279,7 +282,10 @@ static class SharedAudioSession
 			return;
 		}
 
-		if (need.Category is AVAudioSessionCategory.Playback)
+		// A give-back can happen during a phone call. AVPlayer activates the session again when playback resumes. Ducking can't rely on that: Apple documents
+		// that it begins with an activation
+		var canKeepTheActivation = isGivingBack && hasActivatedTheSession && need != AudioSessionNeed.DuckingPlayback;
+		if (need.Category is AVAudioSessionCategory.Playback && !canKeepTheActivation)
 		{
 			var activationError = AVAudioSession.SharedInstance().SetActive(true);
 			if (activationError is not null)
