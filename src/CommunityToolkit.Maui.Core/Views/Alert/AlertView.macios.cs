@@ -44,7 +44,8 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	public AlertViewVisualOptions VisualOptions { get; } = new();
 
 	/// <summary>
-	/// <see cref="UIView"/> on which Alert will appear. When null, <see cref="AlertView"/> will appear at bottom of screen.
+	/// <see cref="UIView"/> on which Alert will appear. When null, off the screen when the alert is shown, or without enough room next to it,
+	/// <see cref="AlertView"/> will appear at bottom of screen. An anchor that was off the screen is used once it comes onto the screen.
 	/// </summary>
 	public UIView? AnchorView { get; set; }
 

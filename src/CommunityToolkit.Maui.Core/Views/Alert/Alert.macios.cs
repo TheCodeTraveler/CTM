@@ -27,7 +27,9 @@ public class Alert
 	public TimeSpan Duration { get; set; }
 
 	/// <summary>
-	/// <see cref="UIView"/> on which Alert will appear, in the window of that view. When null, <see cref="Alert"/> will appear at bottom of screen.
+	/// <see cref="UIView"/> on which Alert will appear, in the window of that view. When null, off the screen when the alert is shown, or without
+	/// enough room next to it, <see cref="Alert"/> will appear at bottom of screen. An anchor that was off the screen is used once it comes onto the
+	/// screen.
 	/// </summary>
 	public UIView? Anchor { get; set; }
 
