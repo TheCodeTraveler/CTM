@@ -320,12 +320,14 @@ public partial class MediaElement : View, IMediaElement, IDisposable
 	}
 
 	/// <summary>
-	/// Gets or sets whether this media element stops or lowers the audio of other apps, such as the user's music, or plays together with it.
+	/// Gets or sets whether, on iOS and Android, this media element stops or lowers the audio of other apps, such as the user's music, or plays together with it.
 	/// </summary>
 	/// <remarks>
-	/// The default is <see cref="Core.AudioInterruptionMode.Default"/>: on iOS, other apps' audio stops when the media element is created; on Android and
-	/// Windows, it keeps playing. The mode can be changed while media plays. In every mode, audible media pauses when the headphones that play it are
-	/// disconnected. See <see cref="Core.AudioInterruptionMode"/> for what each mode does on each platform, and for media elements that play at the same time.
+	/// The default is <see cref="Core.AudioInterruptionMode.MixWithOthers"/>: other apps' audio keeps playing on every platform. On Windows and Mac Catalyst,
+	/// it keeps playing at its normal volume in every mode. In this default mode, the iOS lock screen and Control Center don't show the media's title, artwork
+	/// and controls (Now Playing), because Apple leaves out apps whose audio mixes. Set <see cref="Core.AudioInterruptionMode.DoNotMix"/> if the media needs them. The mode can be
+	/// changed while media plays. In every mode, audible media pauses when the headphones that play it are disconnected.
+	/// See <see cref="Core.AudioInterruptionMode"/> for what each mode does on each platform, and for media elements that play at the same time.
 	/// </remarks>
 	public AudioInterruptionMode AudioInterruptionMode
 	{
@@ -434,8 +436,12 @@ public partial class MediaElement : View, IMediaElement, IDisposable
 	}
 
 	/// <summary>
-	/// Gets or sets the <see cref="MetadataTitle"/> of the media.
+	/// Gets or sets the title of the media, which the system media controls show, for example on the lock screen.
 	/// </summary>
+	/// <remarks>
+	/// On iOS, the lock screen and Control Center show it only if <see cref="AudioInterruptionMode"/> is
+	/// <see cref="Core.AudioInterruptionMode.DoNotMix"/>, or <see cref="Core.AudioInterruptionMode.InterruptWhenAudible"/> while the media is audible.
+	/// </remarks>
 	public string MetadataTitle
 	{
 		get => (string)GetValue(MetadataTitleProperty);
@@ -443,8 +449,12 @@ public partial class MediaElement : View, IMediaElement, IDisposable
 	}
 
 	/// <summary>
-	/// Gets or sets the <see cref="MetadataArtist"/> of the media.
+	/// Gets or sets the artist of the media, which the system media controls show, for example on the lock screen.
 	/// </summary>
+	/// <remarks>
+	/// On iOS, the lock screen and Control Center show it only if <see cref="AudioInterruptionMode"/> is
+	/// <see cref="Core.AudioInterruptionMode.DoNotMix"/>, or <see cref="Core.AudioInterruptionMode.InterruptWhenAudible"/> while the media is audible.
+	/// </remarks>
 	public string MetadataArtist
 	{
 		get => (string)GetValue(MetadataArtistProperty);
@@ -488,6 +498,10 @@ public partial class MediaElement : View, IMediaElement, IDisposable
 	/// <para>
 	/// A change of this property, or of a property of its <see cref="MediaSource"/>, updates the loaded media, with its current title and
 	/// artist, and the media plays on. Artwork that is set together with a new <see cref="Source"/> goes to that <see cref="Source"/>.
+	/// </para>
+	/// <para>
+	/// On iOS, the lock screen and Control Center show it only if <see cref="AudioInterruptionMode"/> is
+	/// <see cref="Core.AudioInterruptionMode.DoNotMix"/>, or <see cref="Core.AudioInterruptionMode.InterruptWhenAudible"/> while the media is audible.
 	/// </para>
 	/// </remarks>
 	[TypeConverter(typeof(MediaSourceConverter))]

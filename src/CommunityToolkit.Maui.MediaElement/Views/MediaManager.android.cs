@@ -979,9 +979,9 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 			StopDuckingOtherApps();
 		}
 
-		// Default keeps ExoPlayer's own default of not handling audio focus, which MediaElement has always had on Android: requesting
+		// MixWithOthers keeps ExoPlayer's own default of not handling audio focus, which MediaElement has always had on Android: requesting
 		// focus by default would start pausing other apps' audio in apps that never asked for it
-		if (MediaElement.AudioInterruptionMode is Core.AudioInterruptionMode.Default)
+		if (MediaElement.AudioInterruptionMode is Core.AudioInterruptionMode.MixWithOthers)
 		{
 			if (hasAppliedAudioAttributes)
 			{
@@ -995,7 +995,6 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		var shouldHandleAudioFocus = MediaElement.AudioInterruptionMode switch
 		{
 			Core.AudioInterruptionMode.InterruptWhenAudible => IsAudible,
-			Core.AudioInterruptionMode.MixWithOthers => false,
 			// ExoPlayer can only take the full audio focus, which would stop the audio that this mode only lowers (see UpdateOtherAppsAudio)
 			Core.AudioInterruptionMode.DuckOthers => false,
 			_ => true,

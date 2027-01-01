@@ -23,7 +23,7 @@ public partial class MediaElementDuckOthersTests
 
 	static AVAudioSessionCategoryOptions MixingAndDuckingOptions => AVAudioSession.SharedInstance().CategoryOptions & mixingOptions;
 
-	// Leaves the session as MediaElement's default mode does, which the other MediaElement tests expect
+	// Leaves the session as a MediaElement without a mode does, which the other MediaElement tests expect
 	protected override async ValueTask DisposeAsyncCore()
 	{
 		try
@@ -32,7 +32,7 @@ public partial class MediaElementDuckOthersTests
 		}
 		finally
 		{
-			await InvokeOnMainThreadAsync(() => AVAudioSession.SharedInstance().SetCategory(AVAudioSessionCategory.Playback, 0));
+			await InvokeOnMainThreadAsync(() => AVAudioSession.SharedInstance().SetCategory(AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.MixWithOthers));
 		}
 	}
 
@@ -161,7 +161,7 @@ public partial class MediaElementDuckOthersTests
 	});
 
 	[Theory]
-	[InlineData(AudioInterruptionMode.Default)]
+	[InlineData(AudioInterruptionMode.DoNotMix)]
 	[InlineData(AudioInterruptionMode.MixWithOthers)]
 	public Task PausedMediaElementDoesNotKeepOtherAppsLoweredAndActivatesTheSessionWhenItPlaysAgain(AudioInterruptionMode pausedMode) => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
 	{
@@ -184,7 +184,7 @@ public partial class MediaElementDuckOthersTests
 
 		// Assert
 		AotSafeAssert.Equal(activation, recorder.Calls[^1]);
-		Assert.Equal(pausedMode is AudioInterruptionMode.Default ? 0 : AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+		Assert.Equal(pausedMode is AudioInterruptionMode.DoNotMix ? 0 : AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
 	});
 
 	[Fact]
@@ -366,8 +366,8 @@ public partial class MediaElementDuckOthersTests
 
 	// Apple documents that ducking begins with an activation, so the option alone isn't enough on the session that the exclusive media activated
 	[Theory]
-	[InlineData(AudioInterruptionMode.Default)]
 	[InlineData(AudioInterruptionMode.DoNotMix)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
 	public Task ExclusiveMediaThatPausesLetsTheDuckingMediaThatStillPlaysLowerOtherApps(AudioInterruptionMode exclusiveMode) => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
 	{
 		// Arrange
@@ -392,6 +392,68 @@ public partial class MediaElementDuckOthersTests
 		// Assert
 		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
 		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+	});
+
+	[Fact]
+	public Task ClosingExclusiveMediaLetsTheDuckingMediaThatStillPlaysLowerOtherApps() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Playing);
+		using var exclusive = CreateConnectedManager(AudioInterruptionMode.DoNotMix);
+		ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+		Assert.Equal((AVAudioSessionCategoryOptions)0, MixingAndDuckingOptions);
+
+		// Act
+		exclusive.Dispose();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+		AotSafeAssert.SequenceEqual([activation, activation, activation], recorder.Calls);
+
+		// Act
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Paused);
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+	});
+
+	// The delay of ducking media that paused just before must not act on the session a second time. In every mode, media that has played keeps the session
+	// active when other media closes, so there is no deactivation then
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public Task ClosingExclusiveMediaLowersOtherAppsForWaitingDuckingMediaOnlyOnceItPlays(bool hasJustPaused) => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		if (hasJustPaused)
+		{
+			ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Playing);
+			ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Paused);
+		}
+
+		using var exclusive = CreateConnectedManager(AudioInterruptionMode.DoNotMix);
+		ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+		var categoryCallCount = recorder.CategoryCalls.Count;
+
+		// Act
+		exclusive.Dispose();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([(playback, (AVAudioSessionCategoryOptions?)AVAudioSessionCategoryOptions.MixWithOthers)], recorder.CategoryCalls.Skip(categoryCallCount));
+		AotSafeAssert.SequenceEqual(Enumerable.Repeat(deactivationNotifyingOthers, hasJustPaused ? 0 : 1), recorder.Deactivations);
+
+		// Act
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Playing);
+
+		// Assert
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+		AotSafeAssert.Equal(activation, recorder.Calls[^1]);
 	});
 
 	// Media that still plays gets the audio session back at once when exclusive media pauses, but not when ducking media does: that can be a loop
@@ -500,8 +562,8 @@ public partial class MediaElementDuckOthersTests
 	});
 
 	[Theory]
-	[InlineData(AudioInterruptionMode.Default, (AVAudioSessionCategoryOptions)0, 0)]
 	[InlineData(AudioInterruptionMode.DoNotMix, (AVAudioSessionCategoryOptions)0, 0)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible, (AVAudioSessionCategoryOptions)0, 0)]
 	[InlineData(AudioInterruptionMode.MixWithOthers, AVAudioSessionCategoryOptions.MixWithOthers, 1)]
 	public Task ChangingTheModeWhilePlayingReplacesDucking(AudioInterruptionMode newMode, AVAudioSessionCategoryOptions expectedOptions, int expectedDeactivationsOncePaused) => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
 	{
