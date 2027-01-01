@@ -232,7 +232,9 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	{
 		var anchorFrame = anchorView.ConvertRectToView(anchorView.Bounds, ParentView);
 
-		return anchorFrame.Bottom > ParentView.Bounds.Top && anchorFrame.Top < ParentView.Bounds.Bottom;
+		var safeArea = ParentView.SafeAreaLayoutGuide.LayoutFrame;
+
+		return anchorFrame.Bottom > safeArea.Top && anchorFrame.Top < safeArea.Bottom;
 	}
 
 	// An anchor that fills the page leaves room for a line at most, or for nothing: the view is then placed as if it had no anchor
