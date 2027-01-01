@@ -146,7 +146,7 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 	/// MauiMediaElement needs a parent page. The handlers are disconnected even when the test fails, because that releases the AVPlayer.
 	/// </summary>
 	internal Task HostAsync(MediaElement mediaElement, Func<AppleMediaElementHandler, Task> runTest) =>
-		HostAsync([mediaElement], () => runTest(Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler)));
+		HostAsync([mediaElement], () => runTest(mediaElement.Handler as AppleMediaElementHandler ?? throw new InvalidOperationException("The MediaElement has no Apple handler.")));
 
 	/// <summary>
 	/// The same for several media elements in one page.
