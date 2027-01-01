@@ -854,6 +854,32 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	// The notification of the end then reaches the manager late, when the playhead has been at the end for a while
+	[Fact]
+	public async Task LoopingMediaGoesOnWhenTheMainThreadIsBusyOverItsEnd()
+	{
+		// Arrange
+		SetupApple();
+		var mediaElement = CreateMediaElement();
+		mediaElement.ShouldLoopPlayback = true;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = handler.Manager!.NativePlayer!;
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not play.");
+
+			// Act
+			BlockMainThreadUntilTheEnd(player);
+
+			// Assert
+			await WaitUntilAsync(() => player.CurrentTime.Seconds < 1.0 && player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The media did not loop.");
+
+			mediaElement.Pause();
+		});
+	}
+
 	// A pause or a stop in the last moment of the media comes before AVPlayer's notification of the end, which is still posted
 	[Theory]
 	[InlineData(MediaElementState.Paused)]

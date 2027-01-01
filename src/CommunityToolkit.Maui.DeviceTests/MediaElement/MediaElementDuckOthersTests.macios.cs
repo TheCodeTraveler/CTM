@@ -614,13 +614,6 @@ public partial class MediaElementDuckOthersTests
 	static AVPlayer GetNativePlayer(MediaElement mediaElement) =>
 		Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler).Manager?.NativePlayer ?? throw new InvalidOperationException("The MediaElement has no AVPlayer.");
 
-	// The playhead goes on while the main thread is busy, but AVPlayer can report the end of the media only afterwards
-	static void BlockMainThreadUntilTheEnd(AVPlayer player)
-	{
-		var duration = player.CurrentItem!.Duration;
-		Assert.True(SpinWait.SpinUntil(() => player.CurrentTime >= duration, TimeSpan.FromSeconds(5)), $"The media did not reach its end: {player.CurrentTime.Seconds} of {duration.Seconds} s.");
-	}
-
 	AppleMediaManager CreateManager(MediaElement mediaElement) => new(MauiContext, mediaElement, TestDispatcher.Current);
 
 	AppleMediaManager CreateConnectedManager(AudioInterruptionMode mode, bool shouldMute = false)

@@ -241,6 +241,13 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 
 	protected static double Seconds(CMTime time) => time.Seconds;
 
+	// The playhead goes on while the main thread is busy, but AVPlayer can report the end of the media only afterwards
+	internal static void BlockMainThreadUntilTheEnd(AVPlayer player)
+	{
+		var duration = player.CurrentItem?.Duration ?? throw new InvalidOperationException("The AVPlayer has no item.");
+		Assert.True(SpinWait.SpinUntil(() => player.CurrentTime >= duration, TimeSpan.FromSeconds(5)), $"The media did not reach its end: {player.CurrentTime.Seconds} of {duration.Seconds} s.");
+	}
+
 	// Every MediaManager that updates its source creates a Metadata, which registers six targets on the process-wide MPRemoteCommandCenter
 	// (disposing the manager removes them, but a Metadata that a test creates itself keeps them) and publishes its Now Playing info on the
 	// process-wide MPNowPlayingInfoCenter. Both are reset, so that no test leaves targets behind (they keep its Metadata and AVPlayer

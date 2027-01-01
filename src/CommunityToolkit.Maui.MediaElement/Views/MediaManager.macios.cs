@@ -1280,7 +1280,8 @@ public partial class MediaManager : IDisposable
 		{
 			PlayerViewController?.Player?.Seek(CMTime.Zero);
 
-			// AVPlayer also reports the end after a pause in the last moment of the media, and playing again would undo that pause
+			// AVPlayer also reports the end after a pause in the last moment of the media, and playing again would undo that pause. The status is read
+			// at once, not dispatched: after a normal end AVPlayer turns Paused right after this notification, and looping would stop
 			if (Player.TimeControlStatus is not AVPlayerTimeControlStatus.Paused)
 			{
 				PlayAtSpeed();
