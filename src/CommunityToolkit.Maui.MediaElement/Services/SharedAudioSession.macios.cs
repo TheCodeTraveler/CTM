@@ -1,4 +1,5 @@
 ﻿using AVFoundation;
+using CoreFoundation;
 using Microsoft.Extensions.Logging;
 
 namespace CommunityToolkit.Maui.Media.Services;
@@ -20,6 +21,21 @@ static class SharedAudioSession
 	// Ambient doesn't activate the session, so MediaElements that only used Ambient leave a session that the app may have activated itself alone
 	static bool hasActivatedTheSession;
 
+	// A looping media, Stop() followed by Play() and the next clip of a playlist pause only for a moment: other apps' audio mustn't come up and go down
+	// again each time. A player that starts during or right after a deactivation can also stay paused without an error, as reported on an iPhone:
+	// https://github.com/expo/expo/issues/53110
+	static readonly TimeSpan duckingEndDelay = TimeSpan.FromMilliseconds(500);
+
+	static int latestDuckingEndRequest;
+
+	// Stays true when a weaker need replaces ducking on the active session: Apple documents only the deactivation as the end of ducking
+	static bool mayOtherAppsBeLowered;
+
+	// A device test replaces it to decide itself when the delay is over. On the main thread, so that a Play() there can't run in the middle of the
+	// deactivation
+	internal static Action<TimeSpan, Action> RunOnMainThreadAfter { get; set; } = static (delay, action) =>
+		DispatchQueue.MainQueue.DispatchAfter(new DispatchTime(DispatchTime.Now, delay), action);
+
 	internal static int HolderCount
 	{
 		get
@@ -40,8 +56,14 @@ static class SharedAudioSession
 				participants.Add(participant);
 			}
 
-			participant.Need = need;
-			participant.IsPlaying = false;
+			participant.RequestedNeed = need;
+
+			// A MediaElement that gets a new player joins again, and its previous player can't report a pause any more
+			if (participant.IsPlaying)
+			{
+				participant.IsPlaying = false;
+				EndDuckingLater(logger);
+			}
 
 			if (FindDecidingParticipant(participant) != participant)
 			{
@@ -63,12 +85,12 @@ static class SharedAudioSession
 	{
 		lock (sessionLock)
 		{
-			if (need == participant.Need)
+			if (need == participant.RequestedNeed)
 			{
 				return;
 			}
 
-			participant.Need = need;
+			participant.RequestedNeed = need;
 			var decidingParticipant = FindDecidingParticipant(participant);
 			if (!decidingParticipant.IsPlaying && !decidingParticipant.Need.IsWrittenBeforePlayback)
 			{
@@ -98,10 +120,14 @@ static class SharedAudioSession
 
 			participant.IsPlaying = isPlaying;
 
-			// A pause writes nothing: a looping media pauses and plays again at each end, which would switch the category twice each time
+			// A pause writes nothing at once: a looping media pauses and plays again at each end, which would switch the category twice each time
 			if (isPlaying)
 			{
 				TakeTheSessionForPlayback(participant, logger);
+			}
+			else
+			{
+				EndDuckingLater(logger);
 			}
 		}
 	}
@@ -118,19 +144,66 @@ static class SharedAudioSession
 				return;
 			}
 
-			if (!hasActivatedTheSession)
+			if (hasActivatedTheSession || mayOtherAppsBeLowered)
 			{
-				return;
+				DeactivateTheSession(logger);
 			}
+		}
+	}
 
-			hasActivatedTheSession = false;
+	static void EndDuckingLater(ILogger logger)
+	{
+		if (!mayOtherAppsBeLowered)
+		{
+			return;
+		}
 
-			// Activating the session interrupted other apps' audio: NotifyOthersOnDeactivation lets an app that paused for it, such as a music app, resume
-			var deactivationError = AVAudioSession.SharedInstance().SetActive(false, AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation);
-			if (deactivationError is not null)
+		var request = ++latestDuckingEndRequest;
+		RunOnMainThreadAfter(duckingEndDelay, () =>
+		{
+			lock (sessionLock)
 			{
-				logger.LogWarning("{LogMessage}: {Error}", "Failed to deactivate the audio session", deactivationError.LocalizedDescription);
+				if (request == latestDuckingEndRequest)
+				{
+					EndDucking(logger);
+				}
 			}
+		});
+	}
+
+	static void EndDucking(ILogger logger)
+	{
+		if (!mayOtherAppsBeLowered || !IsSessionUnchanged())
+		{
+			return;
+		}
+
+		// Deactivating the session would stop a MediaElement that still plays, so it only gets its own category
+		if (FindStrongestPlayingParticipant() is not null)
+		{
+			ApplyStrongestPlayingNeed(logger);
+			return;
+		}
+
+		DeactivateTheSession(logger);
+	}
+
+	static void DeactivateTheSession(ILogger logger)
+	{
+		hasActivatedTheSession = false;
+		mayOtherAppsBeLowered = false;
+
+		// Activating the session interrupted or lowered other apps' audio: NotifyOthersOnDeactivation lets an app that paused for it, such as a music app, resume
+		var deactivationError = AVAudioSession.SharedInstance().SetActive(false, AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation);
+		if (deactivationError is not null)
+		{
+			logger.LogWarning("{LogMessage}: {Error}", "Failed to deactivate the audio session", deactivationError.LocalizedDescription);
+		}
+
+		// A sound that the app plays itself activates the session too, and would lower other apps' audio with the option still set
+		if (lastWrittenNeed == AudioSessionNeed.DuckingPlayback && IsSessionUnchanged())
+		{
+			TrySetCategory(AudioSessionNeed.MixingPlayback, logger);
 		}
 	}
 
@@ -189,8 +262,48 @@ static class SharedAudioSession
 
 	static void WriteNeed(AudioSessionParticipant decidingParticipant, ILogger logger)
 	{
-		var session = AVAudioSession.SharedInstance();
 		var need = decidingParticipant.Need;
+		if (!TrySetCategory(need, logger))
+		{
+			return;
+		}
+
+		// Even if the activation below is refused: AVPlayer activates the session itself when its playback starts
+		if (need == AudioSessionNeed.DuckingPlayback)
+		{
+			mayOtherAppsBeLowered = true;
+		}
+
+		if (!decidingParticipant.IsPlaying && !need.IsActivatedBeforePlayback)
+		{
+			return;
+		}
+
+		if (need.Category is AVAudioSessionCategory.Playback)
+		{
+			var activationError = AVAudioSession.SharedInstance().SetActive(true);
+			if (activationError is not null)
+			{
+				// The session wasn't activated, so this MediaElement interrupted no app and mustn't count as holding the session
+				logger.LogWarning("{LogMessage}: {Error}", "Failed to activate the audio session", activationError.LocalizedDescription);
+				return;
+			}
+
+			hasActivatedTheSession = true;
+
+			// Other apps are now stopped instead of lowered, and resume as they do after any other exclusive media
+			if (need.Strength > AudioSessionNeed.DuckingPlayback.Strength)
+			{
+				mayOtherAppsBeLowered = false;
+			}
+		}
+
+		decidingParticipant.IsHoldingTheSession = true;
+	}
+
+	static bool TrySetCategory(AudioSessionNeed need, ILogger logger)
+	{
+		var session = AVAudioSession.SharedInstance();
 
 		// SetCategory without options keeps the previous ones on Mac Catalyst, so Default clears those that MediaElement itself has set
 		var options = need.Options;
@@ -205,38 +318,22 @@ static class SharedAudioSession
 		if (categoryError is not null)
 		{
 			logger.LogWarning("Failed to set the audio session category {Category}: {Error}", need.Category, categoryError.LocalizedDescription);
-			return;
+			return false;
 		}
 
 		lastWrittenNeed = need;
 		lastKnownSession = ReadSession(session);
-
-		if (!decidingParticipant.IsPlaying && !need.IsActivatedBeforePlayback)
-		{
-			return;
-		}
-
-		if (need.Category is AVAudioSessionCategory.Playback)
-		{
-			var activationError = session.SetActive(true);
-			if (activationError is not null)
-			{
-				// The session wasn't activated, so this MediaElement interrupted no app and mustn't count as holding the session
-				logger.LogWarning("{LogMessage}: {Error}", "Failed to activate the audio session", activationError.LocalizedDescription);
-				return;
-			}
-
-			hasActivatedTheSession = true;
-		}
-
-		decidingParticipant.IsHoldingTheSession = true;
+		return true;
 	}
 }
 
 // The session's static list keeps it until the MediaElement's player is gone, so it must never reference the MediaManager
 sealed class AudioSessionParticipant(AudioSessionNeed need)
 {
-	internal AudioSessionNeed Need { get; set; } = need;
+	internal AudioSessionNeed RequestedNeed { get; set; } = need;
+
+	// Media that doesn't play must leave other apps' audio alone, but AVPlayer activates the session itself when playback starts: it must mix by then
+	internal AudioSessionNeed Need => RequestedNeed == AudioSessionNeed.DuckingPlayback && !IsPlaying ? AudioSessionNeed.MixingPlayback : RequestedNeed;
 
 	internal bool IsPlaying { get; set; }
 
@@ -245,10 +342,11 @@ sealed class AudioSessionParticipant(AudioSessionNeed need)
 
 sealed class AudioSessionNeed(int strength, AVAudioSessionCategory category, AVAudioSessionCategoryOptions? options, bool isActivatedBeforePlayback = false)
 {
-	const int exclusiveStrength = 2;
+	const int exclusiveStrength = 3;
 
 	internal static readonly AudioSessionNeed Ambient = new(0, AVAudioSessionCategory.Ambient, 0);
 	internal static readonly AudioSessionNeed MixingPlayback = new(1, AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.MixWithOthers);
+	internal static readonly AudioSessionNeed DuckingPlayback = new(2, AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.DuckOthers | AVAudioSessionCategoryOptions.MixWithOthers);
 	internal static readonly AudioSessionNeed ExclusivePlayback = new(exclusiveStrength, AVAudioSessionCategory.Playback, 0);
 
 	// The calls from before AudioInterruptionMode existed: without options, those the app set itself stay on Mac Catalyst, such as MixWithOthers, and

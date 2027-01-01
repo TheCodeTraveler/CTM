@@ -26,14 +26,6 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 
 	AppleMediaManager CreateManager(MediaElement mediaElement) => new(MauiContext, mediaElement, TestDispatcher.Current);
 
-	static AVAudioSession ResetAudioSession()
-	{
-		var session = AVAudioSession.SharedInstance();
-		session.SetCategory(AVAudioSessionCategory.SoloAmbient, 0);
-		Assert.Equal(soloAmbient, session.Category.ToString());
-		return session;
-	}
-
 	static MediaElement CreateMediaElement(AudioInterruptionMode mode, bool shouldMute = false)
 	{
 		var mediaElement = CreateMediaElement();
@@ -58,6 +50,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 	[Theory]
 	[InlineData(AudioInterruptionMode.Default, (AVAudioSessionCategoryOptions)0)]
 	[InlineData(AudioInterruptionMode.MixWithOthers, AVAudioSessionCategoryOptions.MixWithOthers)]
+	[InlineData(AudioInterruptionMode.DuckOthers, AVAudioSessionCategoryOptions.MixWithOthers)]
 	public async Task CreatePlatformViewSetsTheCategoryOfModesThatDoNotWaitForPlayback(AudioInterruptionMode mode, AVAudioSessionCategoryOptions expectedOptions)
 	{
 		// Arrange
@@ -520,6 +513,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 	[InlineData(AudioInterruptionMode.DoNotMix)]
 	[InlineData(AudioInterruptionMode.MixWithOthers)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
 	public async Task HeadphoneDisconnectPausesAudibleMediaInEveryMode(AudioInterruptionMode mode)
 	{
 		// Arrange
@@ -553,6 +547,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible, false)]
 	[InlineData(AudioInterruptionMode.Default, false)]
+	[InlineData(AudioInterruptionMode.DuckOthers, true)]
 	public async Task HeadphoneDisconnectPausesSilentMediaOnlyOnceAudible(AudioInterruptionMode mode, bool isSilencedByMuting)
 	{
 		// Arrange
@@ -605,7 +600,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 
 	// Posted as the system does when headphones are plugged in or unplugged: by the session, with the reason, on a secondary thread. The
 	// manager's dispatch to the main thread is queued before this task's continuation, so it has run once the caller's await returns.
-	static Task PostRouteChangeAsync(AVAudioSessionRouteChangeReason reason) => Task.Run(() =>
+	internal static Task PostRouteChangeAsync(AVAudioSessionRouteChangeReason reason) => Task.Run(() =>
 	{
 		using var userInfo = NSDictionary.FromObjectAndKey(NSNumber.FromUInt64((ulong)reason), new NSString("AVAudioSessionRouteChangeReasonKey"));
 		NSNotificationCenter.DefaultCenter.PostNotificationName(AVAudioSession.RouteChangeNotification, AVAudioSession.SharedInstance(), userInfo);
@@ -1548,6 +1543,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 	[Theory]
 	[InlineData(AudioInterruptionMode.DoNotMix, false, false)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true, true)]
+	[InlineData(AudioInterruptionMode.DuckOthers, false, false)]
 	public async Task PlaySetsTheCategoryWhileThePlayerIsStillPaused(AudioInterruptionMode mode, bool shouldMute, bool isAfterAPausedExclusiveOne)
 	{
 		// Arrange

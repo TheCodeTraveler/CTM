@@ -636,7 +636,7 @@ public partial class MediaManager : IDisposable
 		Core.AudioInterruptionMode.Default => AudioSessionNeed.DefaultPlayback,
 		Core.AudioInterruptionMode.MixWithOthers => AudioSessionNeed.MixingPlayback,
 		Core.AudioInterruptionMode.InterruptWhenAudible when !IsAudible => AudioSessionNeed.Ambient,
-		// Only mixes: a session that ducks would keep other apps quiet also while nothing plays
+		Core.AudioInterruptionMode.DuckOthers when IsAudible => AudioSessionNeed.DuckingPlayback,
 		Core.AudioInterruptionMode.DuckOthers => AudioSessionNeed.MixingPlayback,
 		_ => AudioSessionNeed.ExclusivePlayback,
 	};

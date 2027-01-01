@@ -12,10 +12,10 @@ namespace CommunityToolkit.Maui.Core;
 /// <list type="bullet">
 /// <item><description>
 /// iOS: <see cref="Default"/> stops other apps' audio when the <c>MediaElement</c> is created. <see cref="DoNotMix"/> and an audible
-/// <see cref="InterruptWhenAudible"/> wait until their media starts to play. While media plays, a change of the mode,
-/// <see cref="IMediaElement.ShouldMute"/> or <see cref="IMediaElement.Volume"/> applies at once. While it is paused, such a change doesn't stop other apps'
-/// audio until the media plays, unless the new mode is <see cref="Default"/>. While the modes in use let other apps' audio play, iOS may not show the
-/// media's controls on the lock screen and in Control Center.
+/// <see cref="InterruptWhenAudible"/> wait until their media starts to play. An audible <see cref="DuckOthers"/> lowers other apps' audio from the moment its
+/// media starts to play. While media plays, a change of the mode, <see cref="IMediaElement.ShouldMute"/> or <see cref="IMediaElement.Volume"/> applies at
+/// once. While it is paused, such a change doesn't stop other apps' audio until the media plays, unless the new mode is <see cref="Default"/>. While the
+/// modes in use let other apps' audio play, iOS may not show the media's controls on the lock screen and in Control Center.
 /// </description></item>
 /// <item><description>
 /// Mac Catalyst: <c>MediaElement</c> sets up the audio in the same way as on iOS. Whether that stops other apps' audio is up to macOS.
@@ -31,15 +31,17 @@ namespace CommunityToolkit.Maui.Core;
 /// </list>
 /// <para>
 /// On iOS and Mac Catalyst, all <c>MediaElement</c>s of an app share one audio session. When several play, the strongest mode applies to all of them:
-/// <see cref="Default"/>, <see cref="DoNotMix"/> and an audible <see cref="InterruptWhenAudible"/> win over <see cref="MixWithOthers"/>, which wins over a
-/// silent <see cref="InterruptWhenAudible"/>. On iOS, a <see cref="Default"/> one stops other apps' audio when it is created, whatever modes the others use.
-/// A category that the app itself sets on that session after the <c>MediaElement</c> was created, for example to record audio, stays in place when the media
-/// plays. It then decides whether other apps' audio stops. Changing the mode replaces it, at the latest when the media plays again.
+/// <see cref="Default"/>, <see cref="DoNotMix"/> and an audible <see cref="InterruptWhenAudible"/> win over an audible <see cref="DuckOthers"/>, which wins over
+/// <see cref="MixWithOthers"/>, which wins over a silent <see cref="InterruptWhenAudible"/>. On iOS, a <see cref="Default"/> one stops other apps' audio when it is
+/// created, whatever modes the others use. A category that the app itself sets on that session after the <c>MediaElement</c> was created, for example to record
+/// audio, stays in place when the media plays. It then decides whether other apps' audio stops or is lowered. Changing the mode replaces it, at the latest when
+/// the media plays again.
 /// </para>
 /// <para>
 /// On iOS and Mac Catalyst, the apps that were stopped are told that they can resume once the handler of every <c>MediaElement</c> that has played, or has used
 /// <see cref="Default"/>, is disconnected, for example because its page was closed. Pausing or muting the media, or calling <c>MediaElement.Dispose()</c>,
-/// doesn't do that.
+/// doesn't do that. When <see cref="DuckOthers"/> media has lowered other apps' audio, and no <c>MediaElement</c> has stopped it since, those apps are told
+/// already shortly after the last media of the app pauses or ends.
 /// </para>
 /// <para>
 /// In every mode, audible media that plays is paused when the system reports that the headphones, or another device that played the sound, were unplugged or
@@ -108,7 +110,8 @@ public enum AudioInterruptionMode
 	/// <para>Where other apps' audio can't be lowered, it keeps playing at full volume. On Android, an app that plays speech, such as a podcast app,
 	/// may pause until the media is done.</para>
 	/// <para>On iOS and Mac Catalyst, other apps' audio can stay lower until no <see cref="IMediaElement"/> of the app plays, for example when the
-	/// media is muted but plays on.</para>
+	/// media is muted but plays on. It can also come back up while the user holds the slider of the playback controls.</para>
+	/// <para>On iOS and Mac Catalyst, sound that the app plays without a <c>MediaElement</c> can stop when the media pauses or ends.</para>
 	/// <para>On Windows, the user chooses on the Communications tab of the Windows sound settings by how much other apps' audio is lowered, or that it
 	/// isn't. It isn't lowered on a Bluetooth device, because Windows would switch a headset to telephone quality.</para>
 	/// </remarks>

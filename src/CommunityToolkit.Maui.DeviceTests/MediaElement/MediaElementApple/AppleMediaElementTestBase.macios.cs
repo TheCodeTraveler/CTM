@@ -145,26 +145,55 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 	/// <summary>
 	/// MauiMediaElement needs a parent page. The handlers are disconnected even when the test fails, because that releases the AVPlayer.
 	/// </summary>
-	internal async Task HostAsync(MediaElement mediaElement, Func<AppleMediaElementHandler, Task> action)
+	internal Task HostAsync(MediaElement mediaElement, Func<AppleMediaElementHandler, Task> action) =>
+		HostAsync([mediaElement], () => action((AppleMediaElementHandler)mediaElement.Handler!));
+
+	/// <summary>
+	/// The same for several media elements in one page.
+	/// </summary>
+	internal async Task HostAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> action)
 	{
-		var page = new ContentPage { Content = new VerticalStackLayout { mediaElement } };
+		var layout = new VerticalStackLayout();
+		foreach (var mediaElement in mediaElements)
+		{
+			layout.Add(mediaElement);
+		}
+
+		var page = new ContentPage { Content = layout };
 		try
 		{
 			await AttachAndRun(page, async _ =>
 			{
 				await page.OnLoadedAsync();
-				await action((AppleMediaElementHandler)mediaElement.Handler!);
+				await action();
 			});
 		}
 		finally
 		{
 			await InvokeOnMainThreadAsync(() =>
 			{
-				mediaElement.Handler?.DisconnectHandler();
+				foreach (var mediaElement in mediaElements)
+				{
+					mediaElement.Handler?.DisconnectHandler();
+				}
+
 				page.Handler?.DisconnectHandler();
-				mediaElement.Dispose();
+
+				foreach (var mediaElement in mediaElements)
+				{
+					mediaElement.Dispose();
+				}
 			});
 		}
+	}
+
+	// A test that starts from a category that no mode uses reads only what its own MediaElements set
+	internal static AVAudioSession ResetAudioSession()
+	{
+		var session = AVAudioSession.SharedInstance();
+		session.SetCategory(AVAudioSessionCategory.SoloAmbient, 0);
+		Assert.Equal(AVAudioSessionCategory.SoloAmbient.GetConstant()!.ToString(), session.Category.ToString());
+		return session;
 	}
 
 	// A MediaElement that an earlier test left undisposed would still hold the session, and disposing the last one of this test wouldn't release it

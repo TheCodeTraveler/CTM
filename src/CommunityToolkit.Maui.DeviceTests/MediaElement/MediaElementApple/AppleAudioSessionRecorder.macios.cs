@@ -59,6 +59,9 @@ sealed class AppleAudioSessionRecorder : IDisposable
 	// The next activation fails with this error, as when the system refuses it (during a phone call, for example); later ones succeed.
 	public NSError? NextActivationError { get; set; }
 
+	// The next deactivation fails with this error; later ones succeed.
+	public NSError? NextDeactivationError { get; set; }
+
 	// The next category is refused with this error and not set; later ones are set.
 	public NSError? NextCategoryError { get; set; }
 
@@ -180,12 +183,20 @@ sealed class AppleAudioSessionRecorder : IDisposable
 		{
 			recorder.selectors.Add(selector);
 			recorder.calls.Add((active, options));
-			if (!active || recorder.NextActivationError is not NSError error)
+			if ((active ? recorder.NextActivationError : recorder.NextDeactivationError) is not NSError error)
 			{
 				return 1;
 			}
 
-			recorder.NextActivationError = null;
+			if (active)
+			{
+				recorder.NextActivationError = null;
+			}
+			else
+			{
+				recorder.NextDeactivationError = null;
+			}
+
 			if (outError != IntPtr.Zero)
 			{
 				Marshal.WriteIntPtr(outError, error.Handle);
