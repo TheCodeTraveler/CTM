@@ -12,10 +12,10 @@ sealed class AppleDelayedActions : IDisposable
 
 	public AppleDelayedActions()
 	{
-		SharedAudioSession.RunOnMainThreadAfter = (delay, action) =>
+		SharedAudioSession.RunOnMainThreadAfter = (delay, runDelayedWork) =>
 		{
 			delays.Add(delay);
-			waitingActions.Enqueue(action);
+			waitingActions.Enqueue(runDelayedWork);
 		};
 	}
 

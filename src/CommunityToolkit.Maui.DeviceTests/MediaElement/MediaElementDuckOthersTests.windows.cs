@@ -442,7 +442,7 @@ public partial class MediaElementDuckOthersTests
 		WinMediaReflection.Invoke(manager, "OnPlaybackSessionPlaybackStateChanged", manager.PlayerElement?.MediaPlayer.PlaybackSession, null);
 
 	// The compiler gives the queued method group the name of the manager's method
-	static bool IsUpdateOfOtherAppsAudio(Action action) => action.Method.Name is "UpdateOtherAppsAudio";
+	static bool IsUpdateOfOtherAppsAudio(Action runQueuedUpdate) => runQueuedUpdate.Method.Name is "UpdateOtherAppsAudio";
 
 	sealed class OtherProcessObserver(ToneProcess otherApp, float levelAlone) : IOtherAppsAudioObserver
 	{

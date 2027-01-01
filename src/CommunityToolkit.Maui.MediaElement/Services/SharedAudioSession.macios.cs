@@ -33,8 +33,8 @@ static class SharedAudioSession
 
 	// A device test replaces it to decide itself when the delay is over. On the main thread, so that a Play() there can't run in the middle of the
 	// deactivation
-	internal static Action<TimeSpan, Action> RunOnMainThreadAfter { get; set; } = static (delay, action) =>
-		DispatchQueue.MainQueue.DispatchAfter(new DispatchTime(DispatchTime.Now, delay), action);
+	internal static Action<TimeSpan, Action> RunOnMainThreadAfter { get; set; } = static (delay, runDelayedWork) =>
+		DispatchQueue.MainQueue.DispatchAfter(new DispatchTime(DispatchTime.Now, delay), runDelayedWork);
 
 	internal static int HolderCount
 	{

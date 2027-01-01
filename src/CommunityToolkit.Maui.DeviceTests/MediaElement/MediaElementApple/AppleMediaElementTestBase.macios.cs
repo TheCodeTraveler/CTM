@@ -145,13 +145,13 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 	/// <summary>
 	/// MauiMediaElement needs a parent page. The handlers are disconnected even when the test fails, because that releases the AVPlayer.
 	/// </summary>
-	internal Task HostAsync(MediaElement mediaElement, Func<AppleMediaElementHandler, Task> action) =>
-		HostAsync([mediaElement], () => action(Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler)));
+	internal Task HostAsync(MediaElement mediaElement, Func<AppleMediaElementHandler, Task> runTest) =>
+		HostAsync([mediaElement], () => runTest(Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler)));
 
 	/// <summary>
 	/// The same for several media elements in one page.
 	/// </summary>
-	internal async Task HostAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> action)
+	internal async Task HostAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> runTest)
 	{
 		var layout = new VerticalStackLayout();
 		foreach (var mediaElement in mediaElements)
@@ -165,7 +165,7 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 			await AttachAndRun(page, async _ =>
 			{
 				await page.OnLoadedAsync();
-				await action();
+				await runTest();
 			});
 		}
 		finally
