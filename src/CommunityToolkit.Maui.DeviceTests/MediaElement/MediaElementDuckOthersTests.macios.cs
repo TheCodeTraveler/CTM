@@ -363,6 +363,65 @@ public partial class MediaElementDuckOthersTests
 		AotSafeAssert.Empty(recorder.Deactivations);
 	});
 
+	// Apple documents that ducking begins with an activation, so the option alone isn't enough on the session that the exclusive media activated
+	[Theory]
+	[InlineData(AudioInterruptionMode.Default)]
+	[InlineData(AudioInterruptionMode.DoNotMix)]
+	public Task ExclusiveMediaThatPausesLetsTheDuckingMediaThatStillPlaysLowerOtherApps(AudioInterruptionMode exclusiveMode) => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Playing);
+		using var exclusive = CreateConnectedManager(exclusiveMode);
+		ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+		Assert.Equal((AVAudioSessionCategoryOptions)0, MixingAndDuckingOptions);
+		AotSafeAssert.SequenceEqual([activation, activation], recorder.Calls);
+
+		// Act
+		ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Paused);
+
+		// Assert
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+		AotSafeAssert.SequenceEqual([activation, activation, activation], recorder.Calls);
+
+		// Act
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Paused);
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+	});
+
+	// Media that still plays gets the audio session back at once when exclusive media pauses, but not when ducking media does: that can be a loop
+	[Fact]
+	public Task OtherAppsStayLoweredNextToMixingMediaUntilTheDelayAfterTheDuckingMediaIsOver() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Playing);
+		using var mixing = CreateConnectedManager(AudioInterruptionMode.MixWithOthers);
+		ReportTimeControlStatus(mixing, AVPlayerTimeControlStatus.Playing);
+		var callCount = recorder.Selectors.Count;
+
+		// Act
+		ReportTimeControlStatus(mixing, AVPlayerTimeControlStatus.Paused);
+		delayedActions.LetTheDelayPass();
+		ReportTimeControlStatus(mixing, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(ducking, AVPlayerTimeControlStatus.Paused);
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+
+		// Act
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+		AotSafeAssert.SequenceEqual(["setCategory:withOptions:error:"], recorder.Selectors.Skip(callCount));
+	});
+
 	[Fact]
 	public Task ClosingTheLastMediaElementWhileItDucksDeactivatesTheAudioSessionOnce() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
 	{
