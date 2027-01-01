@@ -151,6 +151,8 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 		NSLayoutConstraint.DeactivateConstraints(verticalConstraints);
 
+		// A view whose anchor left the screen rests at that edge, spaced like a view without an anchor. The other limit of each anchored set is only
+		// reached on the way to the other side of the anchor
 		verticalConstraints = anchorView switch
 		{
 			null =>
@@ -161,7 +163,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			UIView anchor when isBelowAnchorView =>
 			[
 				CreateAnchorConstraint(this.SafeTopAnchor(), anchor.SafeBottomAnchor(), defaultSpacing),
-				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
+				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor(), defaultSpacing),
 				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
 				CreateBottomFallbackConstraint()
 			],
@@ -169,7 +171,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			[
 				CreateAnchorConstraint(this.SafeBottomAnchor(), anchor.SafeTopAnchor(), 0),
 				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
+				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing),
 				CreateBottomFallbackConstraint()
 			]
 		};

@@ -9,7 +9,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 static class AlertsApple
 {
-	public const double SpacingAtTheEdgeTheAnchorLeftBy = 0;
+	public const double SpacingAtTheEdgeTheAnchorLeftBy = 10;
 
 	public static UIWindow KeyWindow => TryGetKeyWindow() ?? throw new InvalidOperationException("The test app has no key window.");
 
