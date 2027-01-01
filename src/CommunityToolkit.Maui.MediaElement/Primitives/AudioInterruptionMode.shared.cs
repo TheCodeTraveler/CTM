@@ -113,14 +113,15 @@ public enum AudioInterruptionMode
 	/// </summary>
 	/// <remarks>
 	/// <para>Use it for a short clip over the user's music. For longer media, use <see cref="DoNotMix"/> or <see cref="MixWithOthers"/>.</para>
-	/// <para>On iOS and Android, other apps' audio stays lower while the media buffers, seeks or starts its next loop. When you replace the
-	/// <see cref="IMediaElement.Source"/>, it can come back up for a moment until the new media plays. Media at volume 0 counts as muted. Media without a
-	/// sound track counts as audible, so mute it.</para>
+	/// <para>On iOS and Android, other apps' audio stays lower while the media buffers, seeks or starts its next loop. It also stays lower while the next
+	/// <see cref="IMediaElement.Source"/> loads, if you set it while the media plays or directly in <c>MediaElement.MediaEnded</c>, and it plays by itself
+	/// (<see cref="IMediaElement.ShouldAutoPlay"/>) or you call <c>Play()</c> right away. If you set it later, other apps' audio can come back up in between.
+	/// Media at volume 0 counts as muted. Media without a sound track counts as audible, so mute it.</para>
 	/// <para>On Android, an app that plays speech, such as a podcast app, may pause until the media is done, and an app that can't be lowered keeps
 	/// playing at full volume.</para>
 	/// <para>On iOS, other apps' audio can stay lower until no <see cref="IMediaElement"/> of the app plays, for example when the
 	/// media is muted but plays on. It can also come back up while the user holds the slider of the playback controls.</para>
-	/// <para>On iOS and Mac Catalyst, sound that the app plays without a <c>MediaElement</c> can stop when the media pauses or ends.</para>
+	/// <para>On iOS and Mac Catalyst, sound that the app plays without a <c>MediaElement</c> can stop shortly after the media pauses or ends.</para>
 	/// </remarks>
 	DuckOthers = 3,
 }
