@@ -307,7 +307,7 @@ public partial class MediaElementDuckOthersTests
 		// Before the app op changes: the other app must get the audio focus
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
 		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
-		IEnumerable<string> Warnings() => loggerFactory.Entries
+		IEnumerable<string> GetMediaManagerWarnings() => loggerFactory.Entries
 			.Where(static entry => entry.Level >= LogLevel.Warning && entry.Category is nameof(MediaManager))
 			.Select(static entry => entry.Message);
 
@@ -325,10 +325,10 @@ public partial class MediaElementDuckOthersTests
 				mediaElement.Play();
 
 				// Assert
-				await WaitUntilAsync(() => Warnings().Any(), () => $"The refused audio focus was not logged ({DescribePlayback(mediaElement)}).");
+				await WaitUntilAsync(() => GetMediaManagerWarnings().Any(), () => $"The refused audio focus was not logged ({DescribePlayback(mediaElement)}).");
 				await WaitUntilPausedAsync(mediaElement);
 				await otherAppsAudio.AssertStaysUntouchedAsync(untouchedDuration);
-				Assert.Single(Warnings());
+				Assert.Single(GetMediaManagerWarnings());
 
 				// Act
 				await SetAudioFocusAppOpAsync("allow");
