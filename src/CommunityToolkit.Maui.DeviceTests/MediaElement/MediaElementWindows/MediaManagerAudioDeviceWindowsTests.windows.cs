@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Core.Views;
@@ -100,8 +99,6 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 		var player = fixture.Player ?? throw new InvalidOperationException("The fixture has no MediaPlayer.");
 		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
 		await WaitUntilPlayingAndAdvancingAsync(fixture);
-		var reportedStates = new ConcurrentQueue<MediaElementState>();
-		fixture.View.StateChanged += (_, e) => reportedStates.Enqueue(e.NewState);
 
 		foreach (var mode in (AudioInterruptionMode[])[AudioInterruptionMode.DuckOthers, AudioInterruptionMode.MixWithOthers])
 		{
@@ -114,9 +111,7 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 
 			// Assert
 			await WaitUntilPlayingAndAdvancingAsync(fixture);
-
-			// The clip loops, which can report Buffering
-			Assert.DoesNotContain(reportedStates, static state => state is not (MediaElementState.Playing or MediaElementState.Buffering));
+			AssertNotPausedByTheManager(fixture);
 			Assert.Equal(0.02, player.Volume, 3);
 			Assert.False(player.IsMuted);
 		}
@@ -518,6 +513,7 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 		var fixture = await CreateFrameServerManagerAsync(view =>
 		{
 			view.AudioInterruptionMode = mode;
+			view.ShouldKeepScreenOn = true;
 			view.Volume = 0.02;
 		});
 		await InvokeOnMainThreadAsync(() =>
