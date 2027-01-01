@@ -11,7 +11,8 @@ partial class MediaManager
 
 	// Android tells only the newest focus request of this app that a short interruption is over, so that request's MediaManager resumes all of these.
 	// Main thread only, which every player of MediaElement runs on
-	static readonly HashSet<MediaManager> managersPausedByShortAudioFocusLoss = [];
+	// Compared by reference, because the hash code of a disposed Java object throws
+	static readonly HashSet<MediaManager> managersPausedByShortAudioFocusLoss = new(ReferenceEqualityComparer.Instance);
 
 	OtherAppsAudioDucker? otherAppsAudioDucker;
 
