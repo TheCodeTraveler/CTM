@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
@@ -55,23 +56,25 @@ static partial class PlaybackDeviceMeter
 		return false;
 	}
 
-	// Null when no sound reaches the device. Two readings must agree, because a sound that is just starting is not at its level yet.
-	public static async Task<float?> WaitForSteadyPeakAsync()
+	// Two readings must agree, because a sound that is just starting is not at its level yet
+	public static async Task<float> WaitForSteadyPeakAsync()
 	{
-		var previousPeak = 0f;
+		List<float> peaks = [0f];
 		var stopwatch = Stopwatch.StartNew();
 		while (stopwatch.Elapsed < soundStartTimeout)
 		{
 			var peak = await GetPeakAsync();
-			if (peak > audiblePeak && Math.Abs(peak - previousPeak) <= peak * 0.1f)
+			if (peak > audiblePeak && Math.Abs(peak - peaks[^1]) <= peak * 0.1f)
 			{
 				return peak;
 			}
 
-			previousPeak = peak;
+			peaks.Add(peak);
 		}
 
-		return null;
+		// The peaks tell a silent device from a sound that never settles, and their number tells a PC that was too busy to measure
+		throw new TimeoutException(string.Create(CultureInfo.InvariantCulture,
+			$"The playback device played no steady sound in {stopwatch.Elapsed.TotalSeconds:F1} s. Its {peaks.Count - 1} peaks: {string.Join(", ", peaks.Skip(1).Select(static peak => peak.ToString("F4", CultureInfo.InvariantCulture)))}."));
 	}
 
 	static IAudioMeterInformation GetMeterOfTheDefaultDevice()

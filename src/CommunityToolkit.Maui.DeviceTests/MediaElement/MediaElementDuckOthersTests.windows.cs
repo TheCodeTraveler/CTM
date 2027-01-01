@@ -35,7 +35,7 @@ public partial class MediaElementDuckOthersTests
 		await RunConnectedAsync([mediaElement], async () =>
 		{
 			await PlayAsync(mediaElement);
-			var levelAlone = await PlaybackDeviceMeter.WaitForSteadyPeakAsync() ?? throw new InvalidOperationException("The media cannot be heard on the playback device.");
+			var levelAlone = await PlaybackDeviceMeter.WaitForSteadyPeakAsync();
 			await PauseAsync(mediaElement);
 			mediaElement.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
 
@@ -250,10 +250,10 @@ public partial class MediaElementDuckOthersTests
 
 	static async Task<OtherProcessObserver> StartOtherAppAsync()
 	{
-		var otherApp = ToneProcess.Start(WinMediaAssets.TonePath);
+		var otherApp = await ToneProcess.StartAsync(WinMediaAssets.TonePath);
 		try
 		{
-			var levelAlone = await PlaybackDeviceMeter.WaitForSteadyPeakAsync() ?? throw new InvalidOperationException("The second process cannot be heard on the playback device.");
+			var levelAlone = await PlaybackDeviceMeter.WaitForSteadyPeakAsync();
 			return new OtherProcessObserver(otherApp, levelAlone);
 		}
 		catch

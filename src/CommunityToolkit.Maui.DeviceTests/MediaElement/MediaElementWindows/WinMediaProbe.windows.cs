@@ -252,11 +252,8 @@ static class WinMediaProbe
 				return "The default playback device is a Bluetooth device.";
 			}
 
-			using var otherApp = ToneProcess.Start(WinMediaAssets.TonePath);
-			if (await PlaybackDeviceMeter.WaitForSteadyPeakAsync() is not float otherAppPeak)
-			{
-				return "The meter of the playback device shows no sound of a second process.";
-			}
+			using var otherApp = await ToneProcess.StartAsync(WinMediaAssets.TonePath);
+			var otherAppPeak = await PlaybackDeviceMeter.WaitForSteadyPeakAsync();
 
 			var creation = await AudioGraph.CreateAsync(new AudioGraphSettings(AudioRenderCategory.Communications) { PrimaryRenderDevice = playbackDevice });
 			if (creation.Graph is not AudioGraph communicationsStream)
