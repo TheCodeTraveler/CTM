@@ -174,6 +174,32 @@ public class MediaManagerPropertiesAppleTests : AppleMediaElementTestBase
 	}
 
 	[Fact]
+	public async Task MediaElementThatStartsMutedUnmutesToItsVolume()
+	{
+		// Arrange
+		SetupApple();
+		var mediaElement = CreateMediaElement();
+		mediaElement.Volume = 0.4;
+		mediaElement.ShouldMute = true;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = handler.Manager!.NativePlayer!;
+			await handler.Manager.TakeSourceUpdates();
+			Assert.True(player.Muted);
+			Assert.Equal(0.4, player.Volume, precision: 3);
+
+			// Act
+			mediaElement.ShouldMute = false;
+
+			// Assert
+			Assert.False(player.Muted);
+			Assert.Equal(0.4, player.Volume, precision: 3);
+			Assert.Equal(0.4, mediaElement.Volume, precision: 3);
+		});
+	}
+
+	[Fact]
 	public async Task ShouldMuteUpdateWithoutPlayerDoesNothing()
 	{
 		SetupApple();

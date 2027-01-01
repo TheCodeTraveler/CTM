@@ -210,6 +210,36 @@ public class MediaElementHandlerWindowsTests : WinMediaTestBase
 		Assert.Equal(0.25, player.Volume, 3);
 	}
 
+	[Fact]
+	public async Task MediaElementThatStartsMutedUnmutesToItsVolume()
+	{
+		// Arrange
+		SetupWindowsBuilder();
+		await RequireMediaPlayerAsync();
+		var view = NewMediaElement(static view =>
+		{
+			view.Volume = 0.4;
+			view.ShouldMute = true;
+		});
+
+		// Act
+		var handler = await ConnectAsync(view);
+		var player = await GetPlayerAsync(handler);
+		await WaitUntilAsync(() => player.IsMuted, "The native player was not muted by the initial mapping.");
+
+		// Assert
+		Assert.Equal(0.4, player.Volume, 3);
+
+		// Act
+		await InvokeOnMainThreadAsync(() => view.ShouldMute = false);
+		await WaitUntilAsync(() => !player.IsMuted, "The native player was not unmuted.");
+		await FlushDispatcherAsync();
+
+		// Assert
+		Assert.Equal(0.4, player.Volume, 3);
+		Assert.Equal(0.4, view.Volume, 3);
+	}
+
 	[Theory]
 	[InlineData("a missing file")]
 	[InlineData("a header the platform refuses")]

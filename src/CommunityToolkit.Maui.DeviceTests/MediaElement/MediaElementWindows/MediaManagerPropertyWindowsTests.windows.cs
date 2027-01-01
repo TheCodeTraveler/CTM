@@ -117,8 +117,9 @@ public class MediaManagerPropertyWindowsTests : WinMediaTestBase
 	}
 
 	[Fact]
-	public async Task UpdateVolumeIsIgnoredWhileMuted()
+	public async Task UpdateVolumeReachesTheNativePlayerWhileMuted()
 	{
+		// Arrange
 		SetupWindowsBuilder();
 		await RequireMediaPlayerAsync();
 
@@ -128,10 +129,12 @@ public class MediaManagerPropertyWindowsTests : WinMediaTestBase
 			view.Volume = 0.25;
 		});
 
+		// Act
 		await InvokeOnMainThreadAsync(() => fixture.Manager.UpdateVolume());
 		await FlushDispatcherAsync();
 
-		Assert.Equal(1.0, fixture.Player!.Volume, 3);
+		// Assert
+		Assert.Equal(0.25, fixture.Player!.Volume, 3);
 	}
 
 	[Fact]

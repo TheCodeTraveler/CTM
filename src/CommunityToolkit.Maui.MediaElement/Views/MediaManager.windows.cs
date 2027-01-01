@@ -330,12 +330,6 @@ partial class MediaManager : IDisposable
 			return;
 		}
 
-		// If currently muted, ignore
-		if (MediaElement.ShouldMute)
-		{
-			return;
-		}
-
 		if (Dispatcher.IsDispatchRequired)
 		{
 			Dispatcher.Dispatch(() => UpdateVolume(Player, MediaElement.Volume));
@@ -418,12 +412,6 @@ partial class MediaManager : IDisposable
 		{
 			if (Player?.MediaPlayer is WindowsMediaElement mediaPlayer)
 			{
-				// PlatformUpdateVolume ignores Volume while muted: unmuting applies the current one
-				if (!MediaElement.ShouldMute)
-				{
-					mediaPlayer.Volume = MediaElement.Volume;
-				}
-
 				mediaPlayer.IsMuted = MediaElement.ShouldMute;
 			}
 		});
