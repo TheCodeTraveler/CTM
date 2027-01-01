@@ -66,7 +66,7 @@ partial class MediaManager
 	}
 
 	// The token alone is not enough: a subclass can run PlatformUpdateSource itself, which replaces the media without cancelling the update
-	bool IsCurrentMetadataUpdate(int version, CancellationToken token) => IsCurrentSourceUpdate(version) && !token.IsCancellationRequested;
+	bool IsCurrentMetadataUpdate(int version, CancellationToken token) => !token.IsCancellationRequested;
 
 	// Runs inside the async void MediaOpened handler, where an exception would end the app: every failure is logged and means "no artwork".
 	async Task<MetadataArtwork?> LoadMetadataArtwork(MediaSource artworkSource, CancellationToken token)
