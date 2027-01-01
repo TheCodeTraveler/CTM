@@ -910,14 +910,9 @@ partial class MediaManager : IDisposable
 	// concerns media that the player no longer has.
 	void UpdateMediaElement(Action applyPlayerEvent)
 	{
-		var version = Volatile.Read(ref sourceUpdateVersion);
-
 		RunOnUiThread(() =>
 		{
-			if (IsCurrentSourceUpdate(version))
-			{
-				applyPlayerEvent();
-			}
+			applyPlayerEvent();
 		});
 	}
 
