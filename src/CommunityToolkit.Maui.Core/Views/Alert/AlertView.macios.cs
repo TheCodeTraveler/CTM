@@ -15,7 +15,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 	// Below required, so that the safe area limits win. Above the compression resistance of the message (750), so that the view shrinks when it runs
 	// out of room: UIKit does not lay out a view again that only moves, and LayoutSubviews is what moves it to the other side of its anchor
-	const float anchorConstraintPriority = (float)UILayoutPriority.Required - 1;
+	const float anchorConstraintPriority = (float)UILayoutPriority.DefaultHigh;
 
 	readonly List<UIView> children = [];
 	readonly bool shouldFillAndExpandHorizontally = shouldFillAndExpandHorizontally;
