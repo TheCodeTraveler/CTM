@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Core.Views;
@@ -60,6 +61,65 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 
 		// Assert
 		await WaitUntilPausedAsync(fixture);
+	}
+
+	[Theory]
+	[InlineData(AudioInterruptionMode.MixWithOthers)]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
+	public async Task DuckOthersMediaPlaysPausesAndPlaysAgainAsMixWithOthersMediaDoes(AudioInterruptionMode mode)
+	{
+		// Arrange
+		SetupWindowsBuilder();
+		var fixture = await OpenQuietClipAsync(mode);
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+
+		// Assert
+		await WaitUntilPlayingAndAdvancingAsync(fixture);
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Pause());
+
+		// Assert
+		await WaitUntilPausedAsync(fixture);
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+
+		// Assert
+		await WaitUntilPlayingAndAdvancingAsync(fixture);
+	}
+
+	[Fact]
+	public async Task SwitchingToAndFromDuckOthersDoesNotInterruptThePlayingMedia()
+	{
+		// Arrange
+		SetupWindowsBuilder();
+		var fixture = await OpenQuietClipAsync(AudioInterruptionMode.MixWithOthers);
+		var player = fixture.Player ?? throw new InvalidOperationException("The fixture has no MediaPlayer.");
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+		await WaitUntilPlayingAndAdvancingAsync(fixture);
+		var reportedStates = new ConcurrentQueue<MediaElementState>();
+		fixture.View.StateChanged += (_, e) => reportedStates.Enqueue(e.NewState);
+
+		foreach (var mode in (AudioInterruptionMode[])[AudioInterruptionMode.DuckOthers, AudioInterruptionMode.MixWithOthers])
+		{
+			// Act
+			await InvokeOnMainThreadAsync(() =>
+			{
+				fixture.View.AudioInterruptionMode = mode;
+				fixture.Manager.UpdateAudioInterruptionMode();
+			});
+
+			// Assert
+			await WaitUntilPlayingAndAdvancingAsync(fixture);
+
+			// The clip loops, which can report Buffering
+			Assert.DoesNotContain(reportedStates, static state => state is not (MediaElementState.Playing or MediaElementState.Buffering));
+			Assert.Equal(0.02, player.Volume, 3);
+			Assert.False(player.IsMuted);
+		}
 	}
 
 	[Fact]
@@ -443,6 +503,31 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 	{
 		await WaitUntilAsync(() => fixture.View.CurrentState is MediaElementState.Paused, () => $"MediaElement.CurrentState is {fixture.View.CurrentState}, not Paused.");
 		Assert.Equal(MediaPlaybackState.Paused, fixture.Player!.PlaybackSession.PlaybackState);
+	}
+
+	static async Task WaitUntilPlayingAndAdvancingAsync(WinMediaManagerFixture fixture)
+	{
+		await WaitUntilAsync(() => fixture.View.CurrentState is MediaElementState.Playing, () => $"MediaElement.CurrentState is {fixture.View.CurrentState}, not Playing.");
+		var position = fixture.View.Position;
+		await WaitUntilAsync(() => fixture.View.Position != position, () => $"MediaElement.Position stays at {position}.");
+	}
+
+	async Task<WinMediaManagerFixture> OpenQuietClipAsync(AudioInterruptionMode mode)
+	{
+		var clip = await FindClipThatPlaysAsync();
+		var fixture = await CreateFrameServerManagerAsync(view =>
+		{
+			view.AudioInterruptionMode = mode;
+			view.Volume = 0.02;
+		});
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.Manager.UpdateVolume();
+			fixture.Manager.UpdateShouldMute();
+			fixture.Manager.UpdateAudioInterruptionMode();
+		});
+		await OpenAsync(fixture.View, MediaSource.FromFile(clip), fixture.Manager);
+		return fixture;
 	}
 
 	static object? GetDeviceChangedHandler(WinMediaManagerFixture fixture) =>

@@ -10,6 +10,7 @@ using AudioFocusHolder = CommunityToolkit.Maui.DeviceTests.MediaManagerAudioInte
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
+[Category(TestCategory.MediaElementDuckOthers)]
 [SupportedOSPlatform("android26.0")]
 public partial class MediaElementDuckOthersTests
 {

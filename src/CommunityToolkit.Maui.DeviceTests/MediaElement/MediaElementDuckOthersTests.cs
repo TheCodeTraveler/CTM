@@ -1,17 +1,16 @@
+// Windows has no way to lower other apps' audio, so there is no lowering to test there
+#if !WINDOWS
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Views;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
-// DuckOthers promises the same on every platform, so these tests run on every platform. The platform files read what the operating system was
-// told or reports about other apps' audio, and the state of the platform's own player: never a ducking flag or count of the toolkit.
-[Category(TestCategory.MediaElementDuckOthers)]
+// DuckOthers promises the same on iOS, Mac Catalyst and Android, so these tests run on all of them. The platform files read what the operating
+// system was told or reports about other apps' audio, and the state of the platform's own player: never a ducking flag or count of the toolkit.
 [Collection(TestCollections.DisableParallelization)]
 public partial class MediaElementDuckOthersTests :
 #if ANDROID
 	MediaElementAndroidTestBase
-#elif WINDOWS
-	WinMediaTestBase
 #else
 	AppleMediaElementTestBase
 #endif
@@ -20,10 +19,9 @@ public partial class MediaElementDuckOthersTests :
 	const string shortToneResource = "exoplayer/tone_short.wav"; // 0.6 s
 	const string corruptResource = "mediaplayer/corrupt.mp4";
 
-	// Audible for MediaElement, and too quiet to hide the other app from a meter that measures the whole playback device
+	// Audible for MediaElement, without being loud
 	const double quietVolume = 0.02;
 
-	// A Windows player can take more than 8 s to open its first media
 	const int playerTimeout = 20000;
 
 	static readonly TimeSpan untouchedDuration = TimeSpan.FromSeconds(1.5);
@@ -42,7 +40,6 @@ public partial class MediaElementDuckOthersTests :
 		/// Waits until other apps' audio is lowered, and fails after 8 s.
 		/// Android: the second focus holder's last change is <c>LossTransientCanDuck</c>, and it never saw <c>Loss</c> or <c>LossTransient</c>.
 		/// iOS and Mac Catalyst: the audio session has the <c>DuckOthers</c> option, and the last activation call was "on".
-		/// Windows: the playback device's peak of the second process is below half.
 		/// </summary>
 		Task WaitUntilLoweredAsync();
 
@@ -51,14 +48,12 @@ public partial class MediaElementDuckOthersTests :
 		/// Android: the focus holder's last change is <c>Gain</c>.
 		/// iOS and Mac Catalyst: the <c>DuckOthers</c> option is gone. Unless <paramref name="isMediaStillPlaying"/>, the session was also
 		/// deactivated once with <c>NotifyOthersOnDeactivation</c> since it was last lowered.
-		/// Windows: the peak is above 80 %.
 		/// </summary>
 		Task WaitUntilRestoredAsync(bool isMediaStillPlaying);
 
 		/// <summary>
 		/// Asserts that other apps' audio is lowered and stays so, without a break, for <paramref name="duration"/>.
 		/// Android: no further focus change. iOS and Mac Catalyst: the option stays and no deactivation is recorded.
-		/// Windows: the peak stays below half.
 		/// </summary>
 		Task AssertStaysLoweredAsync(TimeSpan duration);
 
@@ -66,7 +61,7 @@ public partial class MediaElementDuckOthersTests :
 		/// Asserts that other apps' audio has been neither lowered nor stopped since the observer started, and watches for
 		/// <paramref name="duration"/> longer.
 		/// Android: no focus change at all. iOS and Mac Catalyst: never the <c>DuckOthers</c> option, and no activation of a session without
-		/// <c>MixWithOthers</c>. Windows: the peak stays above 80 %.
+		/// <c>MixWithOthers</c>.
 		/// </summary>
 		Task AssertStaysUntouchedAsync(TimeSpan duration);
 	}
@@ -157,7 +152,6 @@ public partial class MediaElementDuckOthersTests :
 			}
 
 			// Assert
-			// Media that lost its volume is too loud for the Windows meter to show that the other app was lowered
 			Assert.Equal(quietVolume, mediaElement.Volume, 3);
 			await otherAppsAudio.WaitUntilLoweredAsync();
 		});
@@ -217,8 +211,7 @@ public partial class MediaElementDuckOthersTests :
 			await PlayAsync(mediaElement);
 			await otherAppsAudio.WaitUntilLoweredAsync();
 
-			// Windows brings other apps' audio back while a source opens. Asserting there that it stays lowered waits for a measurement with sound
-			var staysLoweredTask = shouldAutoPlay && !OperatingSystem.IsWindows()
+			var staysLoweredTask = shouldAutoPlay
 				? otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(3))
 				: Task.CompletedTask;
 
@@ -231,12 +224,6 @@ public partial class MediaElementDuckOthersTests :
 			{
 				await WaitUntilPlayingAsync(mediaElement);
 				await staysLoweredTask;
-
-				// Windows keeps other apps' audio low for a moment after the old stream closed, which the next wait would take for the new lowering
-				if (OperatingSystem.IsWindows())
-				{
-					await Task.Delay(TimeSpan.FromSeconds(2));
-				}
 
 				await otherAppsAudio.WaitUntilLoweredAsync();
 				await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
@@ -422,8 +409,6 @@ public partial class MediaElementDuckOthersTests :
 	/// Android: a second audio-focus holder with <c>AUDIOFOCUS_GAIN</c>.
 	/// iOS and Mac Catalyst: <c>AppleAudioSessionRecorder</c>, after moving the session to <c>SoloAmbient</c>, which no mode uses; set it back to
 	/// <c>Playback</c> on dispose.
-	/// Windows: require <c>DeviceTestCapabilities.MediaPlayback</c> and <c>DeviceTestCapabilities.AudioDucking</c>, then start a second process
-	/// that plays a tone and read its peak on the playback device.
 	/// </summary>
 	private partial Task<IOtherAppsAudioObserver> ObserveOtherAppsAudioAsync();
 
@@ -435,8 +420,7 @@ public partial class MediaElementDuckOthersTests :
 	private partial Task RunConnectedAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> runTest);
 
 	/// <summary>
-	/// Whether the platform's own player plays: <c>IExoPlayer.IsPlaying</c>, <c>AVPlayer.TimeControlStatus</c> or
-	/// <c>MediaPlayer.PlaybackSession.PlaybackState</c>. Called on the UI thread.
+	/// Whether the platform's own player plays: <c>IExoPlayer.IsPlaying</c> or <c>AVPlayer.TimeControlStatus</c>. Called on the UI thread.
 	/// </summary>
 	private static partial bool IsPlayingNatively(MediaElement mediaElement);
 
@@ -451,3 +435,4 @@ public partial class MediaElementDuckOthersTests :
 	/// </summary>
 	private static partial void PauseNatively(MediaElement mediaElement);
 }
+#endif

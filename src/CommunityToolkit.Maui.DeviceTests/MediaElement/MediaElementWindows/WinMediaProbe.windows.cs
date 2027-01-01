@@ -1,12 +1,8 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Maui.DeviceTests.Runners;
-using Windows.Devices.Enumeration;
 using Windows.Media;
-using Windows.Media.Audio;
-using Windows.Media.Devices;
 using Windows.Media.Playback;
-using Windows.Media.Render;
 using Windows.Media.Streaming.Adaptive;
 using Windows.Storage.Streams;
 using Windows.System.Display;
@@ -81,11 +77,8 @@ static class WinMediaProbe
 	static readonly Lazy<Task<string?>> starvationProbe = new(ProbeStarvationBufferingAsync);
 	static readonly Lazy<Task<string?>> byteRangeProbe = new(ProbeByteRangeAsync);
 	static readonly Lazy<Task<string?>> eventSubscriptionProbe = new(ProbeEventSubscriptionKeepsTheTargetAliveAsync);
-	static readonly Lazy<Task<string?>> audioDuckingProbe = new(ProbeAudioDuckingAsync);
 
 	public static Task<string?> PlayerUnavailableReason => playerProbe.Value;
-
-	public static Task<string?> AudioDuckingUnavailableReason => audioDuckingProbe.Value;
 
 	public static Task<string?> DecoderUnavailableReason => decoderProbe.Value;
 
@@ -231,56 +224,6 @@ static class WinMediaProbe
 				return $"A Windows MediaPlayer cannot be created on this machine (is Media Foundation installed?): {ex.GetType().Name}: {ex.Message}";
 			}
 		});
-
-	static async Task<string?> ProbeAudioDuckingAsync()
-	{
-		try
-		{
-			var playbackDeviceId = MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default);
-			if (string.IsNullOrEmpty(playbackDeviceId))
-			{
-				return "Windows has no default playback device.";
-			}
-
-			var playbackDevice = await DeviceInformation.CreateFromIdAsync(playbackDeviceId, (string[])["System.Devices.ContainerId"]);
-
-			// MediaElement lowers nothing on a Bluetooth device. The devices that are built into the PC share one container with its Bluetooth radio.
-			if (playbackDevice.Properties["System.Devices.ContainerId"] is Guid containerId
-				&& containerId != new Guid("00000000-0000-0000-ffff-ffffffffffff")
-				&& (await DeviceInformation.FindAllAsync($"System.Devices.ContainerId:=\"{{{containerId}}}\" AND System.Devices.DeviceInstanceId:~<\"BTH\"", [], DeviceInformationKind.Device)).Count > 0)
-			{
-				return "The default playback device is a Bluetooth device.";
-			}
-
-			using var otherApp = await ToneProcess.StartAsync(WinMediaAssets.TonePath);
-			var otherAppPeak = await PlaybackDeviceMeter.WaitForSteadyPeakAsync();
-
-			var creation = await AudioGraph.CreateAsync(new AudioGraphSettings(AudioRenderCategory.Communications) { PrimaryRenderDevice = playbackDevice });
-			if (creation.Graph is not AudioGraph communicationsStream)
-			{
-				return $"Windows creates no communications stream: {creation.Status}.";
-			}
-
-			using (communicationsStream)
-			{
-				var output = await communicationsStream.CreateDeviceOutputNodeAsync();
-				if (output.Status is not AudioDeviceNodeCreationStatus.Success)
-				{
-					return $"Windows opens no communications stream: {output.Status}.";
-				}
-
-				communicationsStream.Start();
-				var isLowered = await PlaybackDeviceMeter.TryWaitForPeakAsync(peak => peak < otherAppPeak / 2, TimeSpan.FromSeconds(8));
-				return isLowered
-					? null
-					: "Windows does not lower a second process for a communications stream (see the Communications tab of the Windows sound settings).";
-			}
-		}
-		catch (Exception ex)
-		{
-			return $"Windows can't be asked whether it lowers other apps: {Describe(ex)}.";
-		}
-	}
 
 	static async Task<string?> ProbeDecoderAsync()
 	{
