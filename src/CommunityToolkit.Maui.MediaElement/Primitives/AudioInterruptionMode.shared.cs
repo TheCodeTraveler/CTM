@@ -40,13 +40,14 @@ namespace CommunityToolkit.Maui.Core;
 /// that still play applies.
 /// A category that the app itself sets on that session after the <c>MediaElement</c> was created, for example to record audio, stays in place when the media
 /// plays. On iOS, it then decides whether other apps' audio stops. Changing the mode replaces it, at the latest when the media plays again. Only a change between
-/// <see cref="DoNotMix"/> and an audible <see cref="InterruptWhenAudible"/> leaves it in place, because both use the same category.
+/// two modes that set up the session in the same way leaves it in place: between <see cref="DoNotMix"/> and an audible <see cref="InterruptWhenAudible"/>, or
+/// between <see cref="MixWithOthers"/> and a silent <see cref="DuckOthers"/>.
 /// </para>
 /// <para>
 /// On iOS, the apps that were stopped are told that they can resume once the handler of every <c>MediaElement</c> that has played is
 /// disconnected, for example because its page was closed. Pausing or muting the media, or calling <c>MediaElement.Dispose()</c>, doesn't do that.
-/// When <see cref="DuckOthers"/> media has lowered other apps' audio, and no <c>MediaElement</c> has stopped it since, those apps are told already shortly
-/// after the last media of the app pauses or ends.
+/// <see cref="DuckOthers"/> is different. Once an audible <see cref="DuckOthers"/> applies, and until a mode that stops other apps' audio applies again, all
+/// other apps, also those that were stopped earlier, are told that they can resume already shortly after the last media of the app pauses or ends.
 /// </para>
 /// <para>
 /// In every mode, audible media that plays is paused when the system reports that the headphones, or another device that played the sound, were unplugged or
@@ -107,16 +108,16 @@ public enum AudioInterruptionMode
 
 	/// <summary>
 	/// On iOS and Android, lowers the volume of other apps' audio while the media plays and can be heard, and brings it back when the media pauses,
-	/// stops, ends or fails. Muting brings it back too, on iOS possibly only once the media pauses. On Windows and Mac Catalyst, other apps keep playing
-	/// at their normal volume.
+	/// stops, ends or fails. Muting brings it back too, on iOS possibly only once the media pauses. On Windows and Mac Catalyst, <c>DuckOthers</c> doesn't
+	/// lower other apps' audio. They keep playing at their normal volume.
 	/// </summary>
 	/// <remarks>
 	/// <para>Use it for a short clip over the user's music. For longer media, use <see cref="DoNotMix"/> or <see cref="MixWithOthers"/>.</para>
-	/// <para>Other apps' audio stays lower while the media buffers, seeks or starts its next loop. When you replace the
+	/// <para>On iOS and Android, other apps' audio stays lower while the media buffers, seeks or starts its next loop. When you replace the
 	/// <see cref="IMediaElement.Source"/>, it can come back up for a moment until the new media plays. Media at volume 0 counts as muted. Media without a
 	/// sound track counts as audible, so mute it.</para>
-	/// <para>Where other apps' audio can't be lowered, it keeps playing at full volume. On Android, an app that plays speech, such as a podcast app,
-	/// may pause until the media is done.</para>
+	/// <para>On Android, an app that plays speech, such as a podcast app, may pause until the media is done, and an app that can't be lowered keeps
+	/// playing at full volume.</para>
 	/// <para>On iOS, other apps' audio can stay lower until no <see cref="IMediaElement"/> of the app plays, for example when the
 	/// media is muted but plays on. It can also come back up while the user holds the slider of the playback controls.</para>
 	/// <para>On iOS and Mac Catalyst, sound that the app plays without a <c>MediaElement</c> can stop when the media pauses or ends.</para>
