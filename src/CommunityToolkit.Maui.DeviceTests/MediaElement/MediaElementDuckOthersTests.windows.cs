@@ -116,6 +116,8 @@ public partial class MediaElementDuckOthersTests
 				await PlayAsync(secondMediaElement);
 			}
 
+			// The second element can report Playing a moment before it can be heard, and the first one is too quiet to satisfy this wait
+			await PlaybackDeviceMeter.WaitForSteadyPeakAsync();
 			var levelWhileLowering = await MeasureLowestPeakAsync();
 
 			// Assert
