@@ -1,7 +1,10 @@
 using System.Runtime.Versioning;
+using Android.Content;
 using Android.Media;
 using CommunityToolkit.Maui.Core;
+using CommunityToolkit.Maui.DeviceTests.Runners.HeadlessRunner;
 using CommunityToolkit.Maui.Views;
+using Microsoft.Extensions.Logging;
 using AudioFocusHolder = CommunityToolkit.Maui.DeviceTests.MediaManagerAudioInterruptionAndroidTests.AudioFocusHolder;
 
 namespace CommunityToolkit.Maui.DeviceTests;
@@ -281,12 +284,62 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
+	// The app op makes Android refuse the app's audio focus requests, as it does for an app in the background without a foreground service
+	[Fact]
+	public async Task RefusedAudioFocusLeavesTheMediaPausedWithOneWarning()
+	{
+		// Arrange
+		Skip.If(MauiTestInstrumentation.Current is null, "Shell commands need an instrumentation, which the visual runner doesn't have.");
+		var loggerFactory = new CapturingLoggerFactory();
+		SetupProbeBuilder(loggerFactory);
+
+		// Before the app op changes: the other app must get the audio focus
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+		IEnumerable<string> Warnings() => loggerFactory.Entries.Where(static entry => entry.Level >= LogLevel.Warning).Select(static entry => entry.Message);
+
+		try
+		{
+			await SetAudioFocusAppOpAsync("ignore");
+			Skip.If(!IsAudioFocusRefused(), "This Android build grants the audio focus although the app op TAKE_AUDIO_FOCUS is ignored, so it can't be made to refuse it.");
+
+			await HostDuckingMediaElementsAsync([mediaElement], async () =>
+			{
+				await WaitUntilOpenedAsync(mediaElement);
+
+				// Act
+				mediaElement.Play();
+
+				// Assert
+				await WaitUntilAsync(() => Warnings().Any(), () => $"The refused audio focus was not logged ({DescribePlayback(mediaElement)}).");
+				await WaitUntilPausedAsync(mediaElement);
+				await otherAppsAudio.AssertStaysUntouchedAsync(untouchedDuration);
+				Assert.Single(Warnings());
+
+				// Act
+				await SetAudioFocusAppOpAsync("allow");
+				await PlayAsync(mediaElement);
+
+				// Assert
+				await otherAppsAudio.WaitUntilLoweredAsync();
+			});
+		}
+		finally
+		{
+			await SetAudioFocusAppOpAsync("allow");
+		}
+	}
+
 	private partial Task<IOtherAppsAudioObserver> ObserveOtherAppsAudioAsync() => Task.FromResult<IOtherAppsAudioObserver>(new AudioFocusObserver());
 
-	private async partial Task RunConnectedAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> runTest)
+	private partial Task RunConnectedAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> runTest)
 	{
 		SetupProbeBuilder();
+		return HostDuckingMediaElementsAsync(mediaElements, runTest);
+	}
 
+	async Task HostDuckingMediaElementsAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> runTest)
+	{
 		var page = await InvokeOnMainThreadAsync(() =>
 		{
 			var layout = new VerticalStackLayout();
@@ -331,6 +384,21 @@ public partial class MediaElementDuckOthersTests
 	{
 		await WaitUntilAsync(() => !GetPlayer(mediaElement).PlayWhenReady, () => $"The player was not paused ({DescribePlayback(mediaElement)}).");
 		await WaitForStateAsync(mediaElement, MediaElementState.Paused);
+	}
+
+	static Task SetAudioFocusAppOpAsync(string mode) =>
+		Task.Run(() => AndroidRuntimePermissions.RunShellCommand($"appops set {Android.App.Application.Context.PackageName} TAKE_AUDIO_FOCUS {mode}"));
+
+	static bool IsAudioFocusRefused()
+	{
+		var audioManager = Android.App.Application.Context.GetSystemService(Context.AudioService) as AudioManager
+			?? throw new InvalidOperationException($"{nameof(AudioManager)} cannot be null");
+		using var builder = new AudioFocusRequestClass.Builder(AudioFocus.GainTransientMayDuck);
+		using var request = builder.Build() ?? throw new InvalidOperationException($"{nameof(AudioFocusRequestClass)} cannot be null");
+		var isRefused = audioManager.RequestAudioFocus(request) is AudioFocusRequest.Failed;
+		audioManager.AbandonAudioFocusRequest(request);
+
+		return isRefused;
 	}
 
 	sealed class AudioFocusObserver : IOtherAppsAudioObserver
