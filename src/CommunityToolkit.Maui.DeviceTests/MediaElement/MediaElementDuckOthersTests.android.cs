@@ -47,7 +47,8 @@ public partial class MediaElementDuckOthersTests
 	public async Task EveryMediaElementThatAShortAudioFocusLossPausedPlaysAgainAfterwards()
 	{
 		// Arrange
-		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		// A phone call stops the other app for a while, which the observer of the other tests rejects
+		using var otherApp = new AudioFocusHolder();
 		var firstMediaElement = await CreateDuckingMediaElementAsync(toneResource);
 		var secondMediaElement = await CreateDuckingMediaElementAsync(toneResource);
 
@@ -55,7 +56,9 @@ public partial class MediaElementDuckOthersTests
 		{
 			await PlayAsync(firstMediaElement);
 			await PlayAsync(secondMediaElement);
-			await otherAppsAudio.WaitUntilLoweredAsync();
+			await WaitUntilAsync(() => otherApp.Changes.LastOrDefault() is AudioFocus.LossTransientCanDuck, () => $"The other app was not lowered: {otherApp.Describe()}.");
+			AotSafeAssert.DoesNotContain(AudioFocus.Loss, otherApp.Changes);
+			AotSafeAssert.DoesNotContain(AudioFocus.LossTransient, otherApp.Changes);
 
 			// The second interruption finds the audio focus requests in the order that the first one left behind
 			for (var interruption = 0; interruption < 2; interruption++)
@@ -76,6 +79,13 @@ public partial class MediaElementDuckOthersTests
 				await MediaManagerAudioInterruptionAndroidTests.WaitUntilStillPlayingAsync(firstMediaElement);
 				await MediaManagerAudioInterruptionAndroidTests.WaitUntilStillPlayingAsync(secondMediaElement);
 			}
+
+			// Act
+			firstMediaElement.Pause();
+			secondMediaElement.Pause();
+
+			// Assert
+			await WaitUntilAsync(() => otherApp.Changes.LastOrDefault() is AudioFocus.Gain, () => $"The other app did not get the audio focus back: {otherApp.Describe()}.");
 		});
 	}
 
