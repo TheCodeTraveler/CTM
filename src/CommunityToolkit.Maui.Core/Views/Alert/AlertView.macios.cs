@@ -134,7 +134,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		// Only a new anchor has to be on the screen. The one in use can leave it while the user scrolls, or for one layout pass during a rotation, and
 		// without its constraint nothing brings the view back
 		var anchorView = AnchorView?.IsDescendantOfView(ParentView) is true
-			&& (AnchorView == placedAnchorView || IsOnScreen(AnchorView))
+			&& IsOnScreen(AnchorView)
 			&& HasRoomNextTo(AnchorView) ? AnchorView : null;
 		var isBelowAnchorView = anchorView is not null && ShouldPlaceBelow(anchorView);
 
