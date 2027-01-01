@@ -13,20 +13,12 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// The part of the safe area that a view too tall for both sides of its anchor needs on one of them to stay next to the anchor
 	const double minimumRoomNextToAnchor = 1.0 / 3;
 
-	// Below required, so that the safe area limits win. Above the compression resistance of the message (750), so that the view shrinks when it runs
-	// out of room: UIKit does not lay out a view again that only moves, and LayoutSubviews is what moves it to the other side of its anchor
-	const float anchorConstraintPriority = (float)UILayoutPriority.Required - 1;
-
 	readonly List<UIView> children = [];
 	readonly bool shouldFillAndExpandHorizontally = shouldFillAndExpandHorizontally;
 
 	NSLayoutConstraint[] verticalConstraints = [];
 	UIView? placedAnchorView;
 	bool isPlacedBelowAnchorView;
-
-	UIView? followedAnchorView;
-	UIView? anchorFollowingView;
-	NSLayoutConstraint? anchorFollowingConstraint;
 
 	/// <summary>
 	/// Parent UIView: the key window, or the window of the anchor once the <see cref="Alert"/> is shown
@@ -44,8 +36,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	public AlertViewVisualOptions VisualOptions { get; } = new();
 
 	/// <summary>
-	/// <see cref="UIView"/> on which Alert will appear. When null, off the screen when the alert is shown, or without enough room next to it,
-	/// <see cref="AlertView"/> will appear at bottom of screen. An anchor that was off the screen is used once it comes onto the screen.
+	/// <see cref="UIView"/> on which Alert will appear. When null, <see cref="AlertView"/> will appear at bottom of screen.
 	/// </summary>
 	public UIView? AnchorView { get; set; }
 
@@ -63,11 +54,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	/// <summary>
 	/// Dismisses the Popup from the screen
 	/// </summary>
-	public void Dismiss()
-	{
-		StopFollowingAnchor();
-		RemoveFromSuperview();
-	}
+	public void Dismiss() => RemoveFromSuperview();
 
 	/// <summary>
 	/// Adds a <see cref="UIView"/> to <see cref="Children"/>
@@ -112,14 +99,6 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		window.AddSubview(this);
 	}
 
-	static NSLayoutConstraint CreateAnchorConstraint(NSLayoutYAxisAnchor edge, NSLayoutYAxisAnchor anchorEdge, nfloat spacing)
-	{
-		var constraint = edge.ConstraintEqualTo(anchorEdge, spacing);
-		constraint.Priority = anchorConstraintPriority;
-
-		return constraint;
-	}
-
 	// Runs on every layout pass, so the constraints are only replaced when the placement changes (or UIKit removed them together with a view
 	// they referred to): constraints added on every pass pile up and contradict each other.
 	void UpdateVerticalConstraints()
@@ -131,15 +110,8 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			return;
 		}
 
-		// Only a new anchor has to be on the screen. The one in use can leave it while the user scrolls, or for one layout pass during a rotation, and
-		// without its constraint nothing brings the view back
-		var anchorView = AnchorView?.IsDescendantOfView(ParentView) is true
-			&& (AnchorView == placedAnchorView || IsOnScreen(AnchorView))
-			&& HasRoomNextTo(AnchorView) ? AnchorView : null;
+		var anchorView = AnchorView?.IsDescendantOfView(ParentView) is true && HasRoomNextTo(AnchorView) ? AnchorView : null;
 		var isBelowAnchorView = anchorView is not null && ShouldPlaceBelow(anchorView);
-
-		var offScreenAnchorView = anchorView is null && AnchorView?.IsDescendantOfView(ParentView) is true && !IsOnScreen(AnchorView) ? AnchorView : null;
-		FollowOffScreenAnchor(offScreenAnchorView);
 
 		if (verticalConstraints.Length > 0
 			&& anchorView == placedAnchorView
@@ -160,17 +132,13 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			],
 			UIView anchor when isBelowAnchorView =>
 			[
-				CreateAnchorConstraint(this.SafeTopAnchor(), anchor.SafeBottomAnchor(), defaultSpacing),
-				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
-				CreateBottomFallbackConstraint()
+				this.SafeTopAnchor().ConstraintEqualTo(anchor.SafeBottomAnchor(), defaultSpacing),
+				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor())
 			],
 			UIView anchor =>
 			[
-				CreateAnchorConstraint(this.SafeBottomAnchor(), anchor.SafeTopAnchor(), 0),
-				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
-				CreateBottomFallbackConstraint()
+				this.SafeBottomAnchor().ConstraintEqualTo(anchor.SafeTopAnchor()),
+				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor())
 			]
 		};
 
@@ -179,69 +147,13 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		isPlacedBelowAnchorView = isBelowAnchorView;
 	}
 
-	// UIKit removes the anchor constraint together with the anchor, and might not lay out this view again: the view then still goes to the bottom
-	NSLayoutConstraint CreateBottomFallbackConstraint()
-	{
-		var constraint = this.SafeBottomAnchor().ConstraintEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing);
-		constraint.Priority = 1;
-
-		return constraint;
-	}
-
-	// Scrolling moves an anchor without laying out this view. A subview tied to the anchor moves with it, so that UIKit does, and the view can go
-	// next to an anchor that comes onto the screen
-	void FollowOffScreenAnchor(UIView? offScreenAnchorView)
-	{
-		if (offScreenAnchorView == followedAnchorView && anchorFollowingConstraint?.Active is true)
-		{
-			return;
-		}
-
-		StopFollowingAnchor();
-
-		if (offScreenAnchorView is null)
-		{
-			return;
-		}
-
-		followedAnchorView = offScreenAnchorView;
-		anchorFollowingView = new UIView { Hidden = true, UserInteractionEnabled = false, TranslatesAutoresizingMaskIntoConstraints = false };
-		AddSubview(anchorFollowingView);
-
-		anchorFollowingConstraint = anchorFollowingView.TopAnchor.ConstraintEqualTo(offScreenAnchorView.TopAnchor);
-		NSLayoutConstraint.ActivateConstraints(
-		[
-			anchorFollowingConstraint,
-			anchorFollowingView.LeadingAnchor.ConstraintEqualTo(LeadingAnchor),
-			anchorFollowingView.WidthAnchor.ConstraintEqualTo(0),
-			anchorFollowingView.HeightAnchor.ConstraintEqualTo(0)
-		]);
-	}
-
-	void StopFollowingAnchor()
-	{
-		anchorFollowingView?.RemoveFromSuperview();
-		anchorFollowingView = null;
-		anchorFollowingConstraint = null;
-		followedAnchorView = null;
-	}
-
-	// An anchor in a list or a form can be scrolled off the screen. Compared with the window and not with the safe area, because an anchor in
-	// the title bar or behind the status bar can still be seen
-	bool IsOnScreen(UIView anchorView)
-	{
-		var anchorFrame = anchorView.ConvertRectToView(anchorView.Bounds, ParentView);
-
-		return anchorFrame.Bottom > ParentView.Bounds.Top && anchorFrame.Top < ParentView.Bounds.Bottom;
-	}
-
 	// An anchor that fills the page leaves room for a line at most, or for nothing: the view is then placed as if it had no anchor
 	bool HasRoomNextTo(UIView anchorView)
 	{
 		var (heightAbove, heightBelow) = GetHeightsNextTo(anchorView);
 		var height = Math.Max(heightAbove, heightBelow);
 
-		return height >= GetNeededHeight() || height >= minimumRoomNextToAnchor * ParentView.SafeAreaLayoutGuide.LayoutFrame.Height;
+		return height >= GetHeight() || height >= minimumRoomNextToAnchor * ParentView.SafeAreaLayoutGuide.LayoutFrame.Height;
 	}
 
 	// The view goes above its anchor unless it only fits below it, or fits on neither side and has more room below it.
@@ -249,17 +161,12 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	{
 		var (heightAbove, heightBelow) = GetHeightsNextTo(anchorView);
 
-		return GetNeededHeight() > heightAbove && heightBelow > heightAbove;
+		return GetHeight() > heightAbove && heightBelow > heightAbove;
 	}
 
-	// Not the height of a frame: a view that shrank to the room above its anchor would always fit there, and shrink to nothing while the anchor
-	// is scrolled to the top. Container already has its width, because base.LayoutSubviews runs first: without it, long text measures as one line.
-	double GetNeededHeight()
-	{
-		var fittingSize = new CGSize(Container.Frame.Width, UILayoutFittingCompressedSize.Height);
-
-		return Container.SystemLayoutSizeFittingSize(fittingSize, (float)UILayoutPriority.Required, (float)UILayoutPriority.FittingSizeLevel).Height + (2 * defaultSpacing);
-	}
+	// The height comes from Container, which base.LayoutSubviews has laid out: unlike the view's own frame, it does not depend on where the
+	// view is placed (the view grows by the safe area insets it overlaps) and it is already known on the first layout pass.
+	double GetHeight() => Container.Frame.Height + (2 * defaultSpacing);
 
 	(double Above, double Below) GetHeightsNextTo(UIView anchorView)
 	{
