@@ -829,13 +829,31 @@ partial class MediaManager : IDisposable
 		}
 	}
 
-	// UI thread only
+	// MediaOpened arrives on a worker thread, and the metadata is read from the MediaElement (UpdateMediaElement says why that needs the UI thread)
 	async ValueTask UpdateMetadataOfTheOpenedSource(int version)
 	{
-		// From now on a change of the artwork updates this media (PlatformUpdateMetadataArtwork). When a MediaOpened handler replaced Source, the
-		// version is no longer the current one: nothing is published, and the MediaOpened of the replacement updates its metadata.
-		openedSourceUpdateVersion = version;
-		await UpdateMetadataOfTheOpenedMedia(version, isArtworkChange: false);
+		if (Dispatcher.IsDispatchRequired)
+		{
+			await Dispatcher.DispatchAsync(() => UpdateMetadata());
+		}
+		else
+		{
+			await UpdateMetadata();
+		}
+
+		async Task UpdateMetadata()
+		{
+			// A MediaOpened handler can replace Source: the replacement is still opening, and its own MediaOpened updates its metadata. Marking it
+			// as opened here would let a change of the artwork read the artwork of media that is still loading.
+			if (!IsCurrentSourceUpdate(version))
+			{
+				return;
+			}
+
+			// From now on a change of the artwork updates this media (PlatformUpdateMetadataArtwork)
+			openedSourceUpdateVersion = version;
+			await UpdateMetadataOfTheOpenedMedia(version, isArtworkChange: false);
+		}
 	}
 
 	// UI thread only
@@ -923,24 +941,24 @@ partial class MediaManager : IDisposable
 
 	async void OnMediaElementMediaOpened(WindowsMediaElement sender, object args)
 	{
-		// The version of the media that opened: a newer source can replace that media before the UI thread handles the event, or in its handlers
+		if (Player is null)
+		{
+			return;
+		}
+
+		// Before MediaOpened is raised, so that a Pause() or Stop() in its handlers has the last word
+		RunOnUiThread(ApplyOpenedMedia);
+
+		// The version of the media that opened, read before its handlers run: they can replace Source
 		var version = Volatile.Read(ref sourceUpdateVersion);
 
-		// Not through UpdateMediaElement, which cannot await the metadata
-		if (Dispatcher.IsDispatchRequired)
-		{
-			await Dispatcher.DispatchAsync(() => ReportOpenedMedia());
-		}
-		else
-		{
-			await ReportOpenedMedia();
-		}
+		MediaElement.MediaOpened();
 
-		async Task ReportOpenedMedia()
+		await UpdateMetadataOfTheOpenedSource(version);
+
+		void ApplyOpenedMedia()
 		{
-			if (Player is null
-				|| mediaPlayer is not WindowsMediaElement player
-				|| !IsCurrentSourceUpdate(version))
+			if (mediaPlayer is not WindowsMediaElement player)
 			{
 				return;
 			}
@@ -949,15 +967,10 @@ partial class MediaManager : IDisposable
 				? TimeSpan.Zero
 				: player.NaturalDuration;
 
-			// Before MediaOpened is raised, so that a Pause() or Stop() in its handlers has the last word
 			if (isPlayRequested)
 			{
 				player.Play();
 			}
-
-			MediaElement.MediaOpened();
-
-			await UpdateMetadataOfTheOpenedSource(version);
 		}
 	}
 
@@ -1113,10 +1126,10 @@ partial class MediaManager : IDisposable
 	// Stop set Position themselves.
 	void OnPlaybackSessionPositionChanged(MediaPlaybackSession sender, object args) => Dispatcher.Dispatch(PlatformUpdatePosition);
 
-	void OnPlaybackSessionSeekCompleted(MediaPlaybackSession sender, object args) => UpdateMediaElement(() =>
+	void OnPlaybackSessionSeekCompleted(MediaPlaybackSession sender, object args)
 	{
 		// SeekTo wrote the position it asked for, and the player can settle elsewhere
-		PlatformUpdatePosition();
-		MediaElement.SeekCompleted();
-	});
+		Dispatcher.Dispatch(PlatformUpdatePosition);
+		MediaElement?.SeekCompleted();
+	}
 }
