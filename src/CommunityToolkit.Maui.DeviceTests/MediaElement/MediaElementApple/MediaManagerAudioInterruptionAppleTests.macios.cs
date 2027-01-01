@@ -4,6 +4,7 @@ using CommunityToolkit.Maui.Core.Views;
 using CommunityToolkit.Maui.DeviceTests.Runners;
 using CommunityToolkit.Maui.Views;
 using Foundation;
+using Microsoft.Extensions.Logging;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
@@ -13,38 +14,17 @@ namespace CommunityToolkit.Maui.DeviceTests;
 [Collection(TestCollections.DisableParallelization)]
 public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 {
+	const string longAudioResource = "avplayer/long.m4a";
 	const AVAudioSessionCategoryOptions mixingOptions = AVAudioSessionCategoryOptions.MixWithOthers | AVAudioSessionCategoryOptions.DuckOthers;
 
 	static readonly string playback = AVAudioSessionCategory.Playback.GetConstant()!.ToString();
 	static readonly string ambient = AVAudioSessionCategory.Ambient.GetConstant()!.ToString();
 	static readonly string soloAmbient = AVAudioSessionCategory.SoloAmbient.GetConstant()!.ToString();
-
-	public enum PlaybackEnd
-	{
-		Pause,
-		Stop,
-		EndOfTheMedia
-	}
+	static readonly string playAndRecord = AVAudioSessionCategory.PlayAndRecord.GetConstant()!.ToString();
+	static readonly (bool Active, AVAudioSessionSetActiveOptions Options) activation = (true, default);
+	static readonly (bool Active, AVAudioSessionSetActiveOptions Options) deactivationNotifyingOthers = (false, AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation);
 
 	AppleMediaManager CreateManager(MediaElement mediaElement) => new(MauiContext, mediaElement, TestDispatcher.Current);
-
-	static void EndPlayback(MediaElement mediaElement, PlaybackEnd playbackEnd)
-	{
-		switch (playbackEnd)
-		{
-			case PlaybackEnd.Pause:
-				mediaElement.Pause();
-				break;
-
-			case PlaybackEnd.Stop:
-				mediaElement.Stop();
-				break;
-
-			// The media ends by itself
-			default:
-				break;
-		}
-	}
 
 	static AVAudioSession ResetAudioSession()
 	{
@@ -52,6 +32,14 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		session.SetCategory(AVAudioSessionCategory.SoloAmbient, 0);
 		Assert.Equal(soloAmbient, session.Category.ToString());
 		return session;
+	}
+
+	static MediaElement CreateMediaElement(AudioInterruptionMode mode, bool shouldMute = false)
+	{
+		var mediaElement = CreateMediaElement();
+		mediaElement.AudioInterruptionMode = mode;
+		mediaElement.ShouldMute = shouldMute;
+		return mediaElement;
 	}
 
 	// Leaves the session as MediaElement's default mode does, which the other MediaElement tests expect.
@@ -67,15 +55,10 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		}
 	}
 
-	// DuckOthers ducks only while the media plays (DuckOthersDucksOnlyWhileTheMediaPlays): a new view mixes until then.
 	[Theory]
-	[InlineData(AudioInterruptionMode.Default, false, (AVAudioSessionCategoryOptions)0)]
-	[InlineData(AudioInterruptionMode.DoNotMix, false, (AVAudioSessionCategoryOptions)0)]
-	[InlineData(AudioInterruptionMode.MixWithOthers, false, AVAudioSessionCategoryOptions.MixWithOthers)]
-	[InlineData(AudioInterruptionMode.DuckOthers, false, AVAudioSessionCategoryOptions.MixWithOthers)]
-	[InlineData(AudioInterruptionMode.NonInterrupting, true, (AVAudioSessionCategoryOptions)0)]
-	[InlineData(AudioInterruptionMode.InterruptWhenAudible, false, (AVAudioSessionCategoryOptions)0)]
-	public async Task CreatePlatformViewAppliesTheModeToTheAudioSession(AudioInterruptionMode mode, bool isAmbient, AVAudioSessionCategoryOptions expectedOptions)
+	[InlineData(AudioInterruptionMode.Default, (AVAudioSessionCategoryOptions)0)]
+	[InlineData(AudioInterruptionMode.MixWithOthers, AVAudioSessionCategoryOptions.MixWithOthers)]
+	public async Task CreatePlatformViewSetsTheCategoryOfModesThatDoNotWaitForPlayback(AudioInterruptionMode mode, AVAudioSessionCategoryOptions expectedOptions)
 	{
 		// Arrange
 		SetupApple();
@@ -91,11 +74,8 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			manager.CreatePlatformView();
 
 			// Assert
-			Assert.Equal(isAmbient ? ambient : playback, session.Category.ToString());
-
-			// Ambient always mixes, and iOS 15 reports that as MixWithOthers even when no option is set
-			var comparedOptions = isAmbient ? AVAudioSessionCategoryOptions.DuckOthers : mixingOptions;
-			Assert.Equal(expectedOptions, session.CategoryOptions & comparedOptions);
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Equal(expectedOptions, session.CategoryOptions & mixingOptions);
 		});
 	}
 
@@ -121,6 +101,9 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 
 			// Assert
 			Assert.Equal(ambient, session.Category.ToString());
+
+			// Ambient always mixes, and iOS 15 reports that as MixWithOthers even when no option is set, so only ducking can be ruled out
+			Assert.Equal((AVAudioSessionCategoryOptions)0, session.CategoryOptions & AVAudioSessionCategoryOptions.DuckOthers);
 		});
 	}
 
@@ -134,6 +117,12 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			// MediaElement's last write must be Default's, or the option set below looks like one that an earlier test's MediaElement wrote
+			using (var earlierManager = CreateManager(CreateMediaElement()))
+			{
+				earlierManager.CreatePlatformView();
+			}
+
 			var session = AVAudioSession.SharedInstance();
 			session.SetCategory(AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.MixWithOthers);
 			session.SetCategory(AVAudioSessionCategory.Playback);
@@ -142,6 +131,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			session.SetCategory(AVAudioSessionCategory.Playback, AVAudioSessionCategoryOptions.MixWithOthers);
 			var mediaElement = CreateMediaElement();
 			using var manager = CreateManager(mediaElement);
+
 			// Act
 			manager.CreatePlatformView();
 
@@ -192,6 +182,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			using var manager = CreateManager(mediaElement);
 			var (player, _) = manager.CreatePlatformView();
 			Assert.Equal(ambient, session.Category.ToString());
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
 
 			// Act
 			mediaElement.Volume = 0.005;
@@ -217,6 +208,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			await handler.Manager!.TakeSourceUpdates();
+			ReportTimeControlStatus(handler.Manager, AVPlayerTimeControlStatus.Playing);
 			var session = AVAudioSession.SharedInstance();
 			Assert.Equal(isAudible ? ambient : playback, session.Category.ToString());
 
@@ -244,6 +236,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		await HostAsync(mediaElement, async handler =>
 		{
 			await handler.Manager!.TakeSourceUpdates();
+			ReportTimeControlStatus(handler.Manager, AVPlayerTimeControlStatus.Playing);
 			var session = AVAudioSession.SharedInstance();
 			Assert.Equal(isMuted ? playback : ambient, session.Category.ToString());
 
@@ -293,6 +286,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
 			Assert.Equal(ambient, session.Category.ToString());
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
 
 			// Act
 			mediaElement.ShouldMute = false;
@@ -314,7 +308,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		});
 	}
 
-	// The test changes the session behind MediaManager's back, so a volume change that reapplied it would show
+	// A write that changes nothing would still show, because the recorder sees every call to SetCategory
 	[Fact]
 	public async Task InterruptWhenAudibleSetsTheAudioSessionOnlyWhenAudibilityChanges()
 	{
@@ -323,26 +317,32 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			AssertNoManagerHoldsTheAudioSession();
 			var session = ResetAudioSession();
-			var mediaElement = CreateMediaElement();
-			mediaElement.AudioInterruptionMode = AudioInterruptionMode.InterruptWhenAudible;
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible);
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
-			Assert.Equal(playback, session.Category.ToString());
-			ResetAudioSession();
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+			Assert.Single(recorder.CategoryCalls);
 
 			// Act
 			mediaElement.Volume = 0.5;
 			manager.UpdateVolume();
+			mediaElement.Volume = 0.25;
+			manager.UpdateVolume();
 			mediaElement.ShouldMute = false;
 			manager.UpdateShouldMute();
+
 			// Assert
-			Assert.Equal(soloAmbient, session.Category.ToString());
+			Assert.Single(recorder.CategoryCalls);
 
 			// Act
 			mediaElement.Volume = 0;
 			manager.UpdateVolume();
+
 			// Assert
+			Assert.Equal(2, recorder.CategoryCalls.Count);
 			Assert.Equal(ambient, session.Category.ToString());
 		});
 	}
@@ -354,20 +354,22 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		// Arrange
 		SetupApple();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
+			AssertNoManagerHoldsTheAudioSession();
 			var session = ResetAudioSession();
-			var mediaElement = CreateMediaElement();
-			mediaElement.AudioInterruptionMode = AudioInterruptionMode.InterruptWhenAudible;
-			mediaElement.ShouldMute = true;
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			mediaElement.Source = ResourceSource(longAudioResource);
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
+			await manager.UpdateSource();
 			Assert.Equal(ambient, session.Category.ToString());
 
 			// Act
 			manager.Play();
 
 			// Assert
+			Assert.True(manager.NativePlayer!.TimeControlStatus is not AVPlayerTimeControlStatus.Paused, "Play() did not start the player.");
 			Assert.Equal(ambient, session.Category.ToString());
 		});
 	}
@@ -376,20 +378,21 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 	[InlineData(AudioInterruptionMode.Default)]
 	[InlineData(AudioInterruptionMode.DoNotMix)]
 	[InlineData(AudioInterruptionMode.MixWithOthers)]
-	[InlineData(AudioInterruptionMode.DuckOthers)]
-	[InlineData(AudioInterruptionMode.NonInterrupting)]
 	public async Task MuteVolumeAndPlayLeaveTheAudioSessionOfOtherModesAlone(AudioInterruptionMode mode)
 	{
 		// Arrange
 		SetupApple();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
-			var mediaElement = CreateMediaElement();
-			mediaElement.AudioInterruptionMode = mode;
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			var mediaElement = CreateMediaElement(mode);
+			mediaElement.Source = ResourceSource(longAudioResource);
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
-			var session = ResetAudioSession();
+			await manager.UpdateSource();
+			session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
 
 			// Act
 			mediaElement.ShouldMute = true;
@@ -399,137 +402,8 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			manager.Play();
 
 			// Assert
-			Assert.Equal(soloAmbient, session.Category.ToString());
-		});
-	}
-
-	// Apple asks to duck other apps' audio only for a few seconds, and ducking lasts until the session is deactivated: the session ducks while
-	// the media plays, so other apps' audio comes back up once it pauses.
-	[Fact]
-	public async Task DuckOthersDucksOnlyWhileTheMediaPlays()
-	{
-		// Arrange
-		SetupApple();
-		var mediaElement = CreateMediaElement();
-		mediaElement.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
-
-		await HostAsync(mediaElement, async handler =>
-		{
-			var session = AVAudioSession.SharedInstance();
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
-			Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, session.CategoryOptions & mixingOptions);
-
-			// Act
-			mediaElement.Play();
-
-			// Assert
-			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
-			Assert.Equal(playback, session.Category.ToString());
-			Assert.Equal(AVAudioSessionCategoryOptions.DuckOthers | AVAudioSessionCategoryOptions.MixWithOthers, session.CategoryOptions & mixingOptions);
-
-			// Act
-			mediaElement.Pause();
-
-			// Assert
-			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, "The player did not pause.");
-			Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, session.CategoryOptions & mixingOptions);
-		});
-	}
-
-	[Theory]
-	[InlineData(PlaybackEnd.Pause)]
-	[InlineData(PlaybackEnd.Stop)]
-	[InlineData(PlaybackEnd.EndOfTheMedia)]
-	public async Task DuckOthersDeactivatesTheAudioSessionOnceThePlaybackEnds(PlaybackEnd playbackEnd)
-	{
-		// Arrange
-		SetupApple();
-		var mediaElement = CreateMediaElement();
-		mediaElement.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
-
-		await HostAsync(mediaElement, async handler =>
-		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
-			using var session = AppleAudioSessionRecorder.Install();
-
-			// Act
-			mediaElement.Play();
-
-			// Assert
-			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
-			AotSafeAssert.Contains((true, default(AVAudioSessionSetActiveOptions)), session.Calls);
-			AotSafeAssert.Empty(session.Deactivations);
-
-			// Act
-			EndPlayback(mediaElement, playbackEnd);
-
-			// Assert
-			await WaitUntilAsync(() => session.Deactivations.Any(), "The audio session was never deactivated.", timeout: 20000);
-			AotSafeAssert.SequenceEqual([(false, AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation)], session.Deactivations);
-		});
-	}
-
-	// AVAudioSession is shared by the whole app: deactivating it would stop the other MediaElement
-	[Fact]
-	public async Task DuckOthersThatPausesKeepsTheAudioSessionActiveForAnotherMediaElement()
-	{
-		// Arrange
-		SetupApple();
-		var mediaElement = CreateMediaElement();
-		mediaElement.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
-		var otherMediaElement = CreateMediaElement();
-		otherMediaElement.AudioInterruptionMode = AudioInterruptionMode.NonInterrupting;
-
-		await HostAsync(mediaElement, async handler =>
-		{
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
-			using var otherManager = CreateManager(otherMediaElement);
-			otherManager.CreatePlatformView();
-			using var session = AppleAudioSessionRecorder.Install();
-			mediaElement.Play();
-			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
-
-			// Act
-			mediaElement.Pause();
-
-			// Assert
-			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, "The player did not pause.");
-			AotSafeAssert.Empty(session.Deactivations);
-		});
-	}
-
-	// The item of media that failed has an error, for which the player's own state is not reported
-	[Fact]
-	public async Task DuckOthersStopsDuckingWhenThePlayingMediaFails()
-	{
-		// Arrange
-		SetupApple();
-		var mediaElement = CreateMediaElement();
-		mediaElement.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
-
-		await HostAsync(mediaElement, async handler =>
-		{
-			var session = AVAudioSession.SharedInstance();
-			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
-			mediaElement.Play();
-			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The player did not start playing.");
-			var manager = handler.Manager ?? throw new InvalidOperationException("The handler has no manager.");
-			var player = manager.NativePlayer ?? throw new InvalidOperationException("The manager has no player.");
-			var failedItem = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4")))) { ErrorOverride = new NSError(new NSString("test-domain"), 7) };
-			manager.NativePlayer = new AppleFakeAVPlayer { UseCurrentItemOverride = true, CurrentItemOverride = failedItem, TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused };
-
-			try
-			{
-				// Act
-				player.Pause();
-
-				// Assert
-				await WaitUntilAsync(() => (session.CategoryOptions & mixingOptions) is AVAudioSessionCategoryOptions.MixWithOthers, "The failed media still ducks the audio of other apps.");
-			}
-			finally
-			{
-				manager.NativePlayer = player;
-			}
+			Assert.True(manager.NativePlayer!.TimeControlStatus is not AVPlayerTimeControlStatus.Paused, "Play() did not start the player.");
+			Assert.Equal(playAndRecord, session.Category.ToString());
 		});
 	}
 
@@ -540,16 +414,18 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		SetupApple();
 		var mediaElement = CreateMediaElement();
 		mediaElement.AudioInterruptionMode = AudioInterruptionMode.MixWithOthers;
+		mediaElement.ShouldMute = true;
 
 		await HostAsync(mediaElement, async handler =>
 		{
 			await handler.Manager!.TakeSourceUpdates();
+			ReportTimeControlStatus(handler.Manager, AVPlayerTimeControlStatus.Playing);
 			var session = AVAudioSession.SharedInstance();
 			Assert.Equal(playback, session.Category.ToString());
 			Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, session.CategoryOptions & mixingOptions);
 
 			// Act
-			mediaElement.AudioInterruptionMode = AudioInterruptionMode.NonInterrupting;
+			mediaElement.AudioInterruptionMode = AudioInterruptionMode.InterruptWhenAudible;
 			// Assert
 			Assert.Equal(ambient, session.Category.ToString());
 
@@ -558,6 +434,1287 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			// Assert
 			Assert.Equal(playback, session.Category.ToString());
 			Assert.Equal((AVAudioSessionCategoryOptions)0, session.CategoryOptions & mixingOptions);
+		});
+	}
+
+	[Fact]
+	public async Task UnmutingPlayingInterruptWhenAudibleActivatesTheAudioSessionAndDisposingReleasesIt()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			Assert.Equal(ambient, session.Category.ToString());
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+			AotSafeAssert.Empty(recorder.Calls);
+
+			// Act
+			mediaElement.ShouldMute = false;
+			manager.UpdateShouldMute();
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	[Fact]
+	public async Task PlayingMediaPlaysOnAcrossUnmuteAndMute()
+	{
+		// Arrange
+		SetupApple();
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+		});
+		var mediaElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+		var events = new MediaElementEvents(mediaElement);
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var session = AVAudioSession.SharedInstance();
+			var player = handler.Manager!.NativePlayer!;
+			await LoadAsync(mediaElement, handler, ResourceSource(longAudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing && player.CurrentTime.Seconds > 0.2, "The media did not start playing.");
+			events.States.Clear();
+
+			// Act
+			mediaElement.ShouldMute = false;
+			var secondsAtUnmute = player.CurrentTime.Seconds;
+			await WaitUntilAsync(() => player.CurrentTime.Seconds > secondsAtUnmute + 0.5, "The media did not play on after it was unmuted.");
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			AotSafeAssert.DoesNotContain(MediaElementState.Paused, events.States);
+			Assert.Equal(1f, player.Rate);
+
+			// Act
+			mediaElement.ShouldMute = true;
+			var secondsAtMute = player.CurrentTime.Seconds;
+			await WaitUntilAsync(() => player.CurrentTime.Seconds > secondsAtMute + 0.5, "The media did not play on after it was muted.");
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+			AotSafeAssert.DoesNotContain(MediaElementState.Paused, events.States);
+			Assert.Equal(1f, player.Rate);
+		});
+	}
+
+	[Theory]
+	[InlineData(AudioInterruptionMode.Default)]
+	[InlineData(AudioInterruptionMode.DoNotMix)]
+	[InlineData(AudioInterruptionMode.MixWithOthers)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	public async Task HeadphoneDisconnectPausesAudibleMediaInEveryMode(AudioInterruptionMode mode)
+	{
+		// Arrange
+		SetupApple();
+		var mediaElement = CreateMediaElement(mode);
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = handler.Manager!.NativePlayer!;
+			await PlayLongAudioAsync(mediaElement, handler);
+
+			// Act
+			await PostRouteChangeAsync(AVAudioSessionRouteChangeReason.NewDeviceAvailable);
+
+			// Assert
+			await WaitUntilPlayingOnAsync(player);
+
+			// Act
+			await PostRouteChangeAsync(AVAudioSessionRouteChangeReason.OldDeviceUnavailable);
+
+			// Assert
+			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, () => $"The media was not paused: {mediaElement.CurrentState}.");
+			Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
+		});
+	}
+
+	[Theory]
+	[InlineData(AudioInterruptionMode.Default, true)]
+	[InlineData(AudioInterruptionMode.DoNotMix, true)]
+	[InlineData(AudioInterruptionMode.MixWithOthers, true)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible, false)]
+	[InlineData(AudioInterruptionMode.Default, false)]
+	public async Task HeadphoneDisconnectPausesSilentMediaOnlyOnceAudible(AudioInterruptionMode mode, bool isSilencedByMuting)
+	{
+		// Arrange
+		SetupApple();
+		var mediaElement = CreateMediaElement(mode, shouldMute: isSilencedByMuting);
+		mediaElement.Volume = isSilencedByMuting ? 1 : 0;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = handler.Manager!.NativePlayer!;
+			await PlayLongAudioAsync(mediaElement, handler);
+
+			// Act
+			await PostRouteChangeAsync(AVAudioSessionRouteChangeReason.OldDeviceUnavailable);
+
+			// Assert
+			Assert.Equal(1f, player.Rate);
+			await WaitUntilPlayingOnAsync(player);
+
+			// Act
+			mediaElement.ShouldMute = false;
+			mediaElement.Volume = 1;
+			await PostRouteChangeAsync(AVAudioSessionRouteChangeReason.OldDeviceUnavailable);
+
+			// Assert
+			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, () => $"The media was not paused: {mediaElement.CurrentState}.");
+		});
+	}
+
+	[Fact]
+	public async Task HeadphoneDisconnectLeavesStoppedMediaStopped()
+	{
+		// Arrange
+		SetupApple();
+		var mediaElement = CreateMediaElement(AudioInterruptionMode.MixWithOthers);
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			await PlayLongAudioAsync(mediaElement, handler);
+			mediaElement.Stop();
+			Assert.Equal(MediaElementState.Stopped, mediaElement.CurrentState);
+
+			// Act
+			await PostRouteChangeAsync(AVAudioSessionRouteChangeReason.OldDeviceUnavailable);
+
+			// Assert
+			Assert.Equal(MediaElementState.Stopped, mediaElement.CurrentState);
+		});
+	}
+
+	// Posted as the system does when headphones are plugged in or unplugged: by the session, with the reason, on a secondary thread. The
+	// manager's dispatch to the main thread is queued before this task's continuation, so it has run once the caller's await returns.
+	static Task PostRouteChangeAsync(AVAudioSessionRouteChangeReason reason) => Task.Run(() =>
+	{
+		using var userInfo = NSDictionary.FromObjectAndKey(NSNumber.FromUInt64((ulong)reason), new NSString("AVAudioSessionRouteChangeReasonKey"));
+		NSNotificationCenter.DefaultCenter.PostNotificationName(AVAudioSession.RouteChangeNotification, AVAudioSession.SharedInstance(), userInfo);
+	});
+
+	static async Task PlayLongAudioAsync(MediaElement mediaElement, AppleMediaElementHandler handler)
+	{
+		await LoadAsync(mediaElement, handler, ResourceSource(longAudioResource));
+		mediaElement.Play();
+		await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing && handler.Manager!.NativePlayer!.CurrentTime.Seconds > 0.2, "The media did not start playing.");
+	}
+
+	static Task WaitUntilPlayingOnAsync(AVPlayer player)
+	{
+		var startingSeconds = player.CurrentTime.Seconds;
+		return WaitUntilAsync(() => player.CurrentTime.Seconds > startingSeconds + 0.5, "The media stopped playing.");
+	}
+
+	[Fact]
+	public async Task MutingOneMediaElementKeepsTheAudioSessionOfAnAudibleOneThatPlays()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var firstElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			var secondElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			using var first = CreateManager(firstElement);
+			using var second = CreateManager(secondElement);
+			first.CreatePlatformView();
+			second.CreatePlatformView();
+			ReportTimeControlStatus(first, AVPlayerTimeControlStatus.Playing);
+			ReportTimeControlStatus(second, AVPlayerTimeControlStatus.Playing);
+			firstElement.ShouldMute = false;
+			first.UpdateShouldMute();
+			secondElement.ShouldMute = false;
+			second.UpdateShouldMute();
+
+			// Act
+			firstElement.ShouldMute = true;
+			first.UpdateShouldMute();
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Equal(3, recorder.CategoryCalls.Count);
+
+			// Act
+			secondElement.ShouldMute = true;
+			second.UpdateShouldMute();
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+			Assert.Equal(4, recorder.CategoryCalls.Count);
+		});
+	}
+
+	[Fact]
+	public async Task MutedMediaElementThatPlaysNextToAnAudibleOneLeavesTheAudioSessionAloneAndKeepsHoldingIt()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var audible = CreateManager(CreateMediaElement());
+			audible.CreatePlatformView();
+			ReportTimeControlStatus(audible, AVPlayerTimeControlStatus.Playing);
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+
+			// Act
+			muted.CreatePlatformView();
+			ReportTimeControlStatus(muted, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Single(recorder.CategoryCalls);
+
+			// Act
+			audible.Dispose();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Deactivations);
+
+			// Act
+			muted.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	[Theory]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true, AudioInterruptionMode.Default, true, (AVAudioSessionCategoryOptions)0)]
+	[InlineData(AudioInterruptionMode.MixWithOthers, false, AudioInterruptionMode.Default, false, AVAudioSessionCategoryOptions.MixWithOthers)]
+	[InlineData(AudioInterruptionMode.DoNotMix, false, AudioInterruptionMode.MixWithOthers, false, (AVAudioSessionCategoryOptions)0)]
+	public async Task DisposingAMediaElementGivesTheAudioSessionToTheOneThatStillPlays(AudioInterruptionMode survivorMode, bool isSurvivorMuted, AudioInterruptionMode closingMode, bool isAmbient, AVAudioSessionCategoryOptions expectedOptions)
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var survivor = CreateManager(CreateMediaElement(survivorMode, isSurvivorMuted));
+			survivor.CreatePlatformView();
+			ReportTimeControlStatus(survivor, AVPlayerTimeControlStatus.Playing);
+			using var closing = CreateManager(CreateMediaElement(closingMode));
+			closing.CreatePlatformView();
+
+			// Every closing mode leaves a session without mixing here: Default takes it, and a weaker mode must not
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Equal((AVAudioSessionCategoryOptions)0, session.CategoryOptions & mixingOptions);
+			ReportTimeControlStatus(closing, AVPlayerTimeControlStatus.Playing);
+
+			// Act
+			closing.Dispose();
+
+			// Assert
+			Assert.Equal(isAmbient ? ambient : playback, session.Category.ToString());
+
+			// Ambient always mixes, and iOS 15 reports that as MixWithOthers even when no option is set
+			var comparedOptions = isAmbient ? AVAudioSessionCategoryOptions.DuckOthers : mixingOptions;
+			Assert.Equal(expectedOptions, session.CategoryOptions & comparedOptions);
+		});
+	}
+
+	[Fact]
+	public async Task PausedExclusiveMediaElementDoesNotDecideForAMutedOneThatStartsPlaying()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+			muted.CreatePlatformView();
+			using var paused = CreateManager(CreateMediaElement());
+			paused.CreatePlatformView();
+			ReportTimeControlStatus(paused, AVPlayerTimeControlStatus.Playing);
+			ReportTimeControlStatus(paused, AVPlayerTimeControlStatus.Paused);
+			Assert.Equal(playback, session.Category.ToString());
+
+			// Act
+			ReportTimeControlStatus(muted, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task MediaElementThatPlaysAfterAMutedOneWasClosedGetsItsOwnCategoryBack()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			var mediaElement = CreateMediaElement();
+			mediaElement.Source = ResourceSource(AudioResource);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			await manager.UpdateSource();
+			using (var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true)))
+			{
+				muted.CreatePlatformView();
+			}
+
+			Assert.Equal(ambient, session.Category.ToString());
+
+			// Act
+			manager.Play();
+
+			// Assert
+			await WaitUntilAsync(() => session.Category.ToString() == playback, "Playing the media did not give its MediaElement's category back.");
+			Assert.Equal((AVAudioSessionCategoryOptions)0, session.CategoryOptions & mixingOptions);
+		});
+	}
+
+	// SpeechToText records with PlayAndRecord, which a MediaElement must not end by itself
+	[Fact]
+	public async Task CategoryThatSomethingElseSetSurvivesPlayUnmuteAndDispose()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mutedElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			using var muted = CreateManager(mutedElement);
+			muted.CreatePlatformView();
+			using var other = CreateManager(CreateMediaElement());
+			other.CreatePlatformView();
+			session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+			Assert.Equal(playAndRecord, session.Category.ToString());
+
+			// Act
+			ReportTimeControlStatus(muted, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(playAndRecord, session.Category.ToString());
+
+			// Act
+			mutedElement.ShouldMute = false;
+			muted.UpdateShouldMute();
+
+			// Assert
+			Assert.Equal(playAndRecord, session.Category.ToString());
+
+			// Act
+			mutedElement.ShouldMute = true;
+			muted.UpdateShouldMute();
+			other.Dispose();
+
+			// Assert
+			Assert.Equal(playAndRecord, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task ModeChangeAppliesEvenAfterSomethingElseSetTheCategory()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			var mediaElement = CreateMediaElement();
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			var session = ResetAudioSession();
+
+			// Act
+			mediaElement.AudioInterruptionMode = AudioInterruptionMode.MixWithOthers;
+			manager.UpdateAudioInterruptionMode();
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, session.CategoryOptions & mixingOptions);
+		});
+	}
+
+	[Fact]
+	public async Task VolumeChangeOfAPausedMediaElementLeavesTheAudioSessionToTheMutedOneThatPlays()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			var pausedElement = CreateMediaElement();
+			using var paused = CreateManager(pausedElement);
+			paused.CreatePlatformView();
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+			muted.CreatePlatformView();
+			ReportTimeControlStatus(muted, AVPlayerTimeControlStatus.Playing);
+			Assert.Equal(ambient, session.Category.ToString());
+
+			// Act
+			pausedElement.Volume = 0.5;
+			paused.UpdateVolume();
+			paused.UpdateAudioInterruptionMode();
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task DefaultMakesTheSameAudioSessionCallsAsBeforeAudioInterruptionModeExisted()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var firstElement = CreateMediaElement();
+			using var first = CreateManager(firstElement);
+			using var second = CreateManager(CreateMediaElement());
+
+			// Act
+			first.CreatePlatformView();
+			first.UpdateAudioInterruptionMode();
+			first.UpdateVolume();
+			first.UpdateShouldMute();
+			ReportTimeControlStatus(first, AVPlayerTimeControlStatus.Playing);
+			second.CreatePlatformView();
+			ReportTimeControlStatus(second, AVPlayerTimeControlStatus.Playing);
+			ReportTimeControlStatus(first, AVPlayerTimeControlStatus.Paused);
+			ReportTimeControlStatus(first, AVPlayerTimeControlStatus.Playing);
+			firstElement.ShouldMute = true;
+			first.UpdateShouldMute();
+			firstElement.Volume = 0;
+			first.UpdateVolume();
+			first.Dispose();
+			second.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual(["setCategory:error:", "setActive:error:", "setCategory:error:", "setActive:error:", "setActive:withOptions:error:"], recorder.Selectors);
+			AotSafeAssert.SequenceEqual([(playback, null), (playback, (AVAudioSessionCategoryOptions?)null)], recorder.CategoryCalls);
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	[Fact]
+	public async Task ConnectingAHandlerAppliesTheModeOnce()
+	{
+		// Arrange
+		SetupApple();
+		var recorder = await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			return AppleAudioSessionRecorder.Install();
+		});
+
+		try
+		{
+			// Act
+			await HostAsync(CreateMediaElement(), async handler =>
+			{
+				await handler.Manager!.TakeSourceUpdates();
+
+				// Assert
+				Assert.Single(recorder.CategoryCalls);
+				AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+			});
+		}
+		finally
+		{
+			await InvokeOnMainThreadAsync(recorder.Dispose);
+		}
+	}
+
+	[Fact]
+	public async Task CategoryThatAHandlerSetsWhileConnectingSurvives()
+	{
+		// Arrange
+		SetupApple(builder => builder.ConfigureMauiHandlers(handlers => handlers.AddHandler<MediaElement, AppleOwnCategoryMediaElementHandler>()));
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+		});
+
+		// Act
+		await HostAsync(CreateMediaElement(), async handler =>
+		{
+			await handler.Manager!.TakeSourceUpdates();
+
+			// Assert
+			Assert.IsType<AppleOwnCategoryMediaElementHandler>(handler);
+			Assert.Equal(soloAmbient, AVAudioSession.SharedInstance().Category.ToString());
+		});
+	}
+
+	// Muted InterruptWhenAudible writes Ambient, which some OS versions report as mixing even though no option was passed
+	[Theory]
+	[InlineData(AudioInterruptionMode.MixWithOthers, false)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true)]
+	public async Task ReturningToDefaultClearsTheOptionsThatMediaElementSetOnce(AudioInterruptionMode mode, bool shouldMute)
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement(mode, shouldMute);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+
+			// Act
+			mediaElement.AudioInterruptionMode = AudioInterruptionMode.Default;
+			manager.UpdateAudioInterruptionMode();
+
+			// Assert
+			Assert.Equal((AVAudioSessionCategoryOptions)0, session.CategoryOptions & mixingOptions);
+			AotSafeAssert.Equal((playback, (AVAudioSessionCategoryOptions?)0), recorder.CategoryCalls[^1]);
+
+			// Act
+			using var second = CreateManager(CreateMediaElement());
+			second.CreatePlatformView();
+
+			// Assert
+			AotSafeAssert.Equal((playback, (AVAudioSessionCategoryOptions?)null), recorder.CategoryCalls[^1]);
+		});
+	}
+
+	// The earlier MediaElement left Default's category as the last one written, so the change has nothing new to write
+	[Fact]
+	public async Task ChangingToDefaultAfterAnEarlierDefaultMediaElementStillTakesTheAudioSession()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using (var earlierManager = CreateManager(CreateMediaElement()))
+			{
+				earlierManager.CreatePlatformView();
+				earlierManager.Play();
+			}
+
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.DoNotMix);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+
+			// Act
+			mediaElement.AudioInterruptionMode = AudioInterruptionMode.Default;
+			manager.UpdateAudioInterruptionMode();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	[Fact]
+	public async Task RefusedCategoryIsLoggedAndDoesNotActivateTheAudioSession()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			var categoryError = new NSError(new NSString("CommunityToolkit.Maui.DeviceTests"), 1);
+			using var recorder = AppleAudioSessionRecorder.Install();
+			recorder.NextCategoryError = categoryError;
+			using var manager = CreateManager(CreateMediaElement());
+
+			// Act
+			manager.CreatePlatformView();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Calls);
+			var warning = Assert.Single(Logs.Entries, entry => entry.Level is LogLevel.Warning);
+			Assert.Equal($"Failed to set the audio session category Playback: {categoryError.LocalizedDescription}", warning.Message);
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Calls);
+		});
+	}
+
+	// A failed item can leave its player waiting for good, with no further change of the time control status
+	[Fact]
+	public async Task MediaThatFailsWhileThePlayerWaitsNoLongerDecidesTheAudioSession()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var failing = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			failing.CreatePlatformView();
+			ReportTimeControlStatus(failing, AVPlayerTimeControlStatus.Playing);
+			var player = failing.NativePlayer;
+			failing.NativePlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.WaitingToPlayAtSpecifiedRate };
+			using var item = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4")))) { StatusOverride = AVPlayerItemStatus.Failed };
+
+			// Act
+			try
+			{
+				await failing.RunItemStatusHandler(item, CancellationToken.None);
+			}
+			finally
+			{
+				failing.NativePlayer = player;
+			}
+
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+			muted.CreatePlatformView();
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task PlayerThatPausesWithAFailedItemNoLongerDecidesTheAudioSession()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var failing = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			failing.CreatePlatformView();
+			ReportTimeControlStatus(failing, AVPlayerTimeControlStatus.Playing);
+			using var item = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4"))))
+			{
+				ErrorOverride = new NSError(new NSString("CommunityToolkit.Maui.DeviceTests"), 1)
+			};
+			var pausedWithFailedItem = new AppleFakeAVPlayer
+			{
+				StatusOverride = AVPlayerStatus.ReadyToPlay,
+				TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused,
+				UseCurrentItemOverride = true,
+				CurrentItemOverride = item
+			};
+
+			// Act
+			Poke(failing, failing.NativePlayer!, pausedWithFailedItem, "timeControlStatus");
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+			muted.CreatePlatformView();
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+		});
+	}
+
+	[Theory]
+	[InlineData(AudioInterruptionMode.DoNotMix)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	public async Task ExclusiveModeLeavesTheAudioSessionAloneUntilPlaybackStarts(AudioInterruptionMode mode)
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var manager = CreateManager(CreateMediaElement(mode));
+
+			// Act
+			manager.CreatePlatformView();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Selectors);
+			Assert.Equal(soloAmbient, session.Category.ToString());
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.SequenceEqual(["setCategory:withOptions:error:", "setActive:error:"], recorder.Selectors);
+			AotSafeAssert.SequenceEqual([(playback, (AVAudioSessionCategoryOptions?)0)], recorder.CategoryCalls);
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	[Fact]
+	public async Task UnmutingAPausedInterruptWhenAudibleMediaElementLeavesTheAudioSessionAloneUntilPlaybackStarts()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			Assert.Equal(ambient, session.Category.ToString());
+
+			// Act
+			mediaElement.ShouldMute = false;
+			manager.UpdateShouldMute();
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+			Assert.Single(recorder.CategoryCalls);
+			AotSafeAssert.Empty(recorder.Calls);
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+		});
+	}
+
+	[Fact]
+	public async Task MixWithOthersActivatesTheAudioSessionOnlyWhenPlaybackStarts()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var manager = CreateManager(CreateMediaElement(AudioInterruptionMode.MixWithOthers));
+
+			// Act
+			manager.CreatePlatformView();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([(playback, (AVAudioSessionCategoryOptions?)AVAudioSessionCategoryOptions.MixWithOthers)], recorder.CategoryCalls);
+			AotSafeAssert.Empty(recorder.Calls);
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+		});
+	}
+
+	// The app may have activated the session itself, for a player of its own
+	[Theory]
+	[InlineData(AudioInterruptionMode.DoNotMix)]
+	[InlineData(AudioInterruptionMode.MixWithOthers)]
+	public async Task MediaElementThatNeverPlayedDoesNotDeactivateTheAudioSession(AudioInterruptionMode mode)
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var manager = CreateManager(CreateMediaElement(mode));
+			manager.CreatePlatformView();
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Calls);
+		});
+	}
+
+	[Fact]
+	public async Task MediaElementThatOnlyWaitsDoesNotKeepTheAudioSessionActive()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var first = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			first.CreatePlatformView();
+			ReportTimeControlStatus(first, AVPlayerTimeControlStatus.Playing);
+			using var second = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			second.CreatePlatformView();
+
+			// Act
+			first.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+
+			// Act
+			ReportTimeControlStatus(second, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.Equal(activation, recorder.Calls[^1]);
+			Assert.Equal(playback, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task PlayingAgainAfterAPauseLeavesTheAudioSessionAlone()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var manager = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			manager.CreatePlatformView();
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(2, recorder.Selectors.Count);
+		});
+	}
+
+	[Fact]
+	public async Task CategorySetBeforeTheFirstPlaybackSurvivesIt()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var manager = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			manager.CreatePlatformView();
+			session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(playAndRecord, session.Category.ToString());
+			AotSafeAssert.Empty(recorder.Calls);
+		});
+	}
+
+	[Fact]
+	public async Task FirstPlaybackReplacesTheCategoryThatWasThereWhenTheMediaElementWasCreated()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+			muted.CreatePlatformView();
+			session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+			using var exclusive = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			exclusive.CreatePlatformView();
+
+			// Act
+			ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+		});
+	}
+
+	[Fact]
+	public async Task ExclusiveModeSetWhilePausedAppliesWhenPlaybackStartsEvenAfterSomethingElseSetTheCategory()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement();
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			var session = ResetAudioSession();
+
+			// Act
+			mediaElement.AudioInterruptionMode = AudioInterruptionMode.DoNotMix;
+			manager.UpdateAudioInterruptionMode();
+
+			// Assert
+			Assert.Equal(soloAmbient, session.Category.ToString());
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			Assert.Equal(playback, session.Category.ToString());
+			AotSafeAssert.Equal((playback, (AVAudioSessionCategoryOptions?)0), recorder.CategoryCalls[^1]);
+		});
+	}
+
+	[Fact]
+	public async Task DefaultTakesTheAudioSessionWhenCreatedAndAnExclusiveModeNextToItWaits()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var defaultManager = CreateManager(CreateMediaElement());
+			using var exclusive = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+
+			// Act
+			defaultManager.CreatePlatformView();
+
+			// Assert
+			AotSafeAssert.SequenceEqual(["setCategory:error:", "setActive:error:"], recorder.Selectors);
+
+			// Act
+			exclusive.CreatePlatformView();
+
+			// Assert
+			Assert.Equal(2, recorder.Selectors.Count);
+
+			// Act
+			ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			// Default keeps options that the app set, such as MixWithOthers, which an exclusive mode must clear
+			AotSafeAssert.Equal((playback, (AVAudioSessionCategoryOptions?)0), recorder.CategoryCalls[^1]);
+
+			// Act
+			exclusive.Dispose();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Deactivations);
+
+			// Act
+			defaultManager.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	// The system refuses an activation during a phone call, for example
+	[Fact]
+	public async Task RefusedActivationIsTriedAgainWhenPlaybackStartsAgain()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			var activationError = new NSError(new NSString("CommunityToolkit.Maui.DeviceTests"), 1);
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var manager = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			manager.CreatePlatformView();
+			recorder.NextActivationError = activationError;
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.SequenceEqual([activation, activation], recorder.Calls);
+			var warning = Assert.Single(Logs.Entries, entry => entry.Level is LogLevel.Warning);
+			Assert.Equal($"Failed to activate the audio session: {activationError.LocalizedDescription}", warning.Message);
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	// Uses the real player and its observer: loading media must not take the session either
+	[Fact]
+	public async Task LoadedButPausedDoNotMixMediaLeavesTheAudioSessionAloneUntilPlay()
+	{
+		// Arrange
+		SetupApple();
+		var recorder = await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			return AppleAudioSessionRecorder.Install();
+		});
+
+		try
+		{
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.DoNotMix);
+
+			await HostAsync(mediaElement, async handler =>
+			{
+				var session = AVAudioSession.SharedInstance();
+
+				// Act
+				await LoadAsync(mediaElement, handler, ResourceSource(longAudioResource));
+
+				// Assert
+				Assert.Equal(soloAmbient, session.Category.ToString());
+				AotSafeAssert.Empty(recorder.CategoryCalls);
+
+				// Act
+				mediaElement.Play();
+
+				// Assert
+				await WaitUntilAsync(() => session.Category.ToString() == playback, "Playing the media did not set the Playback category.");
+				AotSafeAssert.Contains(activation, recorder.Calls);
+			});
+		}
+		finally
+		{
+			await InvokeOnMainThreadAsync(recorder.Dispose);
+		}
+	}
+
+	// AVPlayer can activate the audio session before it reports the start, so the category must be there while the player is still paused
+	[Theory]
+	[InlineData(AudioInterruptionMode.DoNotMix, false, false)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible, true, true)]
+	public async Task PlaySetsTheCategoryWhileThePlayerIsStillPaused(AudioInterruptionMode mode, bool shouldMute, bool isAfterAPausedExclusiveOne)
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			var mediaElement = CreateMediaElement(mode, shouldMute);
+			mediaElement.Source = ResourceSource(longAudioResource);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			await manager.UpdateSource();
+			using var exclusive = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			if (isAfterAPausedExclusiveOne)
+			{
+				exclusive.CreatePlatformView();
+				ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+				ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Paused);
+			}
+
+			using var recorder = AppleAudioSessionRecorder.Install();
+			List<AVPlayerTimeControlStatus> statusesAtCategoryCalls = [];
+			recorder.ObserveCategoryCall = () => statusesAtCategoryCalls.Add(manager.NativePlayer!.TimeControlStatus);
+
+			// Act
+			manager.Play();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([AVPlayerTimeControlStatus.Paused], statusesAtCategoryCalls);
+			Assert.Equal(isAfterAPausedExclusiveOne ? ambient : playback, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task StartThatThePlayerRefusesDoesNotCountAsPlaying()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.DoNotMix);
+			mediaElement.Source = ResourceSource(longAudioResource);
+			using var refused = CreateManager(mediaElement);
+			refused.CreatePlatformView();
+			await refused.UpdateSource();
+			var player = refused.NativePlayer;
+			refused.NativePlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused };
+
+			// Act
+			try
+			{
+				refused.Play();
+			}
+			finally
+			{
+				refused.NativePlayer = player;
+			}
+
+			using var muted = CreateManager(CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true));
+			muted.CreatePlatformView();
+
+			// Assert
+			Assert.Equal(ambient, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task PlayingFailedMediaLeavesTheAudioSessionAlone()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.DoNotMix);
+			mediaElement.Source = ResourceSource(longAudioResource);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			await manager.UpdateSource();
+			using var item = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4")))) { StatusOverride = AVPlayerItemStatus.Failed };
+			await manager.RunItemStatusHandler(item, CancellationToken.None);
+			using var recorder = AppleAudioSessionRecorder.Install();
+
+			// Act
+			manager.Play();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Selectors);
+			Assert.Equal(soloAmbient, session.Category.ToString());
+		});
+	}
+
+	[Fact]
+	public async Task SecondExclusiveMediaElementThatStartsNextToAPlayingOneWritesNothing()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			using var first = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			first.CreatePlatformView();
+			ReportTimeControlStatus(first, AVPlayerTimeControlStatus.Playing);
+			using var second = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			second.CreatePlatformView();
+
+			// Act
+			ReportTimeControlStatus(second, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.SequenceEqual(["setCategory:withOptions:error:", "setActive:error:"], recorder.Selectors);
+
+			// Act
+			first.Dispose();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Deactivations);
+
+			// Act
+			second.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		});
+	}
+
+	[Fact]
+	public async Task ActivationRefusedOnUnmuteDuringPlaybackIsTriedAgainAtTheNextStart()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			ResetAudioSession();
+			using var recorder = AppleAudioSessionRecorder.Install();
+			var mediaElement = CreateMediaElement(AudioInterruptionMode.InterruptWhenAudible, shouldMute: true);
+			using var manager = CreateManager(mediaElement);
+			manager.CreatePlatformView();
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+			recorder.NextActivationError = new NSError(new NSString("CommunityToolkit.Maui.DeviceTests"), 1);
+			mediaElement.ShouldMute = false;
+			manager.UpdateShouldMute();
+
+			// Act
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+			ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.SequenceEqual([activation, activation], recorder.Calls);
+
+			// Act
+			manager.Dispose();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
 		});
 	}
 }

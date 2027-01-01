@@ -4,12 +4,10 @@ using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Core.Handlers;
 using CommunityToolkit.Maui.Core.Views;
 using CommunityToolkit.Maui.DeviceTests.Runners;
-using CommunityToolkit.Maui.Media.Services;
 using CommunityToolkit.Maui.Views;
 using Microsoft.Extensions.Logging;
 using Windows.Media;
 using Windows.Media.Control;
-using Windows.Media.Devices;
 using Windows.Media.Playback;
 using FrameworkElement = Microsoft.UI.Xaml.FrameworkElement;
 using MediaPlayerElement = Microsoft.UI.Xaml.Controls.MediaPlayerElement;
@@ -91,6 +89,35 @@ public sealed class WinMediaFailureRecorder : IEnumerable<MediaFailedEventArgs>
 	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
 	void OnMediaFailed(object? sender, MediaFailedEventArgs e) => failures.Enqueue(e);
+}
+
+// Names the property changes and the events of the player that reach a handler off the UI thread
+public sealed class WinMediaOffUiThreadRecorder : IEnumerable<string?>
+{
+	readonly ConcurrentQueue<string?> names = new();
+
+	public WinMediaOffUiThreadRecorder(MediaElement view)
+	{
+		// PropertyChanged holds the recorder strongly, which keeps the handlers that the element holds weakly alive
+		view.PropertyChanged += (_, e) => RecordWhenOffTheUiThread(e.PropertyName);
+		view.MediaOpened += (_, _) => RecordWhenOffTheUiThread(nameof(MediaElement.MediaOpened));
+		view.StateChanged += (_, _) => RecordWhenOffTheUiThread(nameof(MediaElement.StateChanged));
+		view.SeekCompleted += (_, _) => RecordWhenOffTheUiThread(nameof(MediaElement.SeekCompleted));
+		view.MediaEnded += (_, _) => RecordWhenOffTheUiThread(nameof(MediaElement.MediaEnded));
+		view.MediaFailed += (_, _) => RecordWhenOffTheUiThread(nameof(MediaElement.MediaFailed));
+	}
+
+	public IEnumerator<string?> GetEnumerator() => names.GetEnumerator();
+
+	IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+	void RecordWhenOffTheUiThread(string? name)
+	{
+		if (TestDispatcher.Current.IsDispatchRequired)
+		{
+			names.Enqueue(name);
+		}
+	}
 }
 
 public abstract class WinMediaTestBase : MediaElementHandlerTestBase
@@ -202,14 +229,6 @@ public abstract class WinMediaTestBase : MediaElementHandlerTestBase
 		SkipFor(await WinMediaProbe.PlayAtZeroRateUnavailableReason, "This machine's MediaPlayer does not report Playing while its playback rate is 0");
 	}
 
-	// The runners of GitHub Actions have no playback device: media plays there without an audio session
-	protected static async Task RequireAudioOutputAsync()
-	{
-		await RequireMediaPlayerAsync();
-		SkipFor(string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)) ? "Windows has no default playback device" : null, "The audio of other apps cannot be lowered on this machine");
-		SkipFor(await OtherAppsAudioDucker.IsBluetoothDeviceAsync(await OtherAppsAudioDucker.GetDefaultPlaybackDeviceAsync()) ? "the default playback device is a Bluetooth device" : null, "The audio of other apps is not lowered on this machine");
-	}
-
 	protected static async Task RequireEventSubscriptionControlAsync()
 	{
 		await RequireMediaPlayerAsync();
@@ -269,6 +288,14 @@ public abstract class WinMediaTestBase : MediaElementHandlerTestBase
 			});
 			await Task.Delay(250);
 			await PublishAsync();
+		}
+	}
+
+	protected static void RunQueued(WinMediaCapturingDispatcher dispatcher)
+	{
+		foreach (var runQueuedUpdate in dispatcher.TakeQueued())
+		{
+			runQueuedUpdate();
 		}
 	}
 
@@ -391,15 +418,28 @@ public abstract class WinMediaTestBase : MediaElementHandlerTestBase
 		}
 	}
 
+	// Call on the UI thread.
+	protected (MediaElement View, WinMediaManager Manager, WinMediaView PlatformView) CreateManagerWithDispatcher(WinMediaCapturingDispatcher dispatcher)
+	{
+		var view = new MediaElement();
+		var manager = new WinMediaManager(MauiContext, view, dispatcher);
+		var platformView = new WinMediaView(manager.CreatePlatformView());
+		RegisterCleanup(() =>
+		{
+			manager.Dispose();
+			platformView.Dispose();
+			view.Dispose();
+		});
+
+		return (view, manager, platformView);
+	}
+
 	// Only a fixture that opens no media may pass dispatchRequired: false, because native media events arrive on other threads and must be dispatched.
 	protected Task<WinMediaManagerFixture> CreateManagerAsync(Action<MediaElement>? configure = null, bool createPlatformView = true, bool? dispatchRequired = null, bool recordDispatches = false) =>
 		InvokeOnMainThreadAsync(() =>
 		{
 			var view = new MediaElement();
 			configure?.Invoke(view);
-
-			// Resolve the view's dispatcher here, on the UI thread: the events of the media reach the view on native threads.
-			_ = view.Dispatcher;
 
 			var countingDispatcher = dispatchRequired is not null || recordDispatches ? new WinMediaDispatcher(TestDispatcher.Current, dispatchRequired) : null;
 			var manager = new WinMediaManager(MauiContext, view, countingDispatcher ?? TestDispatcher.Current);
@@ -435,6 +475,55 @@ public abstract class WinMediaTestBase : MediaElementHandlerTestBase
 			await body(window);
 			return true;
 		}, MauiContext));
+
+	// Only plain players say which clip this machine plays, so that a toolkit regression cannot turn into a skip
+	protected static async Task<string> FindClipThatPlaysAsync()
+	{
+		await RequireDecoderAsync();
+
+		string? clipThatPlays = null;
+
+		foreach (var path in (string[])[WinMediaAssets.VideoPath, WinMediaAssets.TonePath])
+		{
+			var (plain, failure) = await WinMediaPlainPlayer.OpenAsync(new Uri(path), TimeSpan.FromMilliseconds(decodeTimeoutMilliseconds), static player => player.IsVideoFrameServerEnabled = true);
+			await using (plain)
+			{
+				if (failure is not null)
+				{
+					continue;
+				}
+
+				plain.Player.Play();
+				if (await AssertHelpers.Wait(() => plain.Player.PlaybackSession.Position > TimeSpan.FromSeconds(0.3), 5000, 50))
+				{
+					clipThatPlays = path;
+					break;
+				}
+			}
+		}
+
+		DeviceTestCapabilities.Require(
+			DeviceTestCapabilities.MediaPlayback,
+			clipThatPlays is not null,
+			"This machine plays neither the test clip with a frame-server player nor the test tone, so no position moves.");
+		return clipThatPlays;
+	}
+
+	// A frame-server player needs no video renderer
+	protected async Task<WinMediaManagerFixture> CreateFrameServerManagerAsync(Action<MediaElement>? configure = null, bool loop = true)
+	{
+		var fixture = await CreateManagerAsync(view =>
+		{
+			view.ShouldLoopPlayback = loop;
+			configure?.Invoke(view);
+		});
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.Player!.IsVideoFrameServerEnabled = true;
+			fixture.Manager.UpdateShouldLoopPlayback();
+		});
+		return fixture;
+	}
 
 	protected override async ValueTask DisposeAsyncCore()
 	{
@@ -480,7 +569,7 @@ public abstract class WinMediaTestBase : MediaElementHandlerTestBase
 	// A probe that needs a MediaPlayer (or the decoder) answers with the player (or decoder) reason when there is none, so each Require*Async that
 	// wraps such a probe first asks RequireMediaPlayerAsync or RequireDecoderAsync: that reason fails a run that requires MediaPlayback instead of
 	// becoming a skip, whatever order a test calls the requirements in.
-	protected static void SkipFor(string? environmentReason, string consequence)
+	static void SkipFor(string? environmentReason, string consequence)
 	{
 		if (environmentReason is not null)
 		{

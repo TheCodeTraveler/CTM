@@ -69,18 +69,18 @@ public partial class MediaManager
 	protected PlatformMediaElement? Player { get; set; }
 #endif
 
-#if ANDROID || IOS || MACCATALYST
-	// What IsAudible was when the mode was last applied: InterruptWhenAudible reapplies it only when that changes, so dragging a volume
-	// slider doesn't set the audio session or the audio attributes many times a second
-	bool? wasAudibleWhenApplied;
-
+#if ANDROID || IOS || MACCATALYST || WINDOWS
 	bool IsAudible => MediaElement.Volume > 0 && !MediaElement.ShouldMute;
 #endif
 
-	// A change of the artwork that nothing has read yet. Volatile: on Windows MediaOpened reads the artwork on the player's thread
-	volatile bool hasUnreadMetadataArtworkChange;
+#if ANDROID
+	// What IsAudible was when the mode was last applied: InterruptWhenAudible reapplies it only when that changes, so dragging a volume
+	// slider doesn't set the audio attributes many times a second
+	bool? wasAudibleWhenApplied;
+#endif
 
-	// Exchanged atomically: on Windows MediaOpened replaces it on the player's thread while the UI thread can cancel it
+	bool hasUnreadMetadataArtworkChange;
+
 	CancellationTokenSource? metadataArtworkCancellationTokenSource;
 
 	/// <summary>
