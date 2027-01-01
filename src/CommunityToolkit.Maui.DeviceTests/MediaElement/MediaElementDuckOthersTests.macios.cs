@@ -546,6 +546,27 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
+	[Fact]
+	public async Task PausingALoopingMediaAtItsLoopPointEndsTheDucking()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+			BlockMainThreadUntilTheEnd(GetNativePlayer(mediaElement));
+
+			// Act
+			mediaElement.Pause();
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
 	// The recorder keeps the real session inactive, so this is the only test in which the system itself can refuse a call
 	[Fact]
 	public async Task RealAudioSessionAcceptsEveryCallFromPlayToTheEndOfTheDucking()
@@ -592,6 +613,13 @@ public partial class MediaElementDuckOthersTests
 
 	static AVPlayer GetNativePlayer(MediaElement mediaElement) =>
 		Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler).Manager?.NativePlayer ?? throw new InvalidOperationException("The MediaElement has no AVPlayer.");
+
+	// The playhead goes on while the main thread is busy, but AVPlayer can report the end of the media only afterwards
+	static void BlockMainThreadUntilTheEnd(AVPlayer player)
+	{
+		var duration = player.CurrentItem!.Duration;
+		Assert.True(SpinWait.SpinUntil(() => player.CurrentTime >= duration, TimeSpan.FromSeconds(5)), $"The media did not reach its end: {player.CurrentTime.Seconds} of {duration.Seconds} s.");
+	}
 
 	AppleMediaManager CreateManager(MediaElement mediaElement) => new(MauiContext, mediaElement, TestDispatcher.Current);
 

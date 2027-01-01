@@ -854,6 +854,43 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	// A pause or a stop in the last moment of the media comes before AVPlayer's notification of the end, which is still posted
+	[Theory]
+	[InlineData(MediaElementState.Paused)]
+	[InlineData(MediaElementState.Stopped)]
+	public async Task LoopingMediaThatIsPausedOrStoppedJustBeforeItsEndIsReportedDoesNotPlayAgain(MediaElementState expectedState)
+	{
+		// Arrange
+		SetupApple();
+		var mediaElement = CreateMediaElement();
+		mediaElement.ShouldLoopPlayback = true;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = handler.Manager!.NativePlayer!;
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not play.");
+
+			// Act
+			if (expectedState is MediaElementState.Stopped)
+			{
+				mediaElement.Stop();
+			}
+			else
+			{
+				mediaElement.Pause();
+			}
+
+			NSNotificationCenter.DefaultCenter.PostNotificationName(AVPlayerItem.DidPlayToEndTimeNotification, player.CurrentItem);
+			await DrainMainQueueAsync();
+
+			// Assert
+			Assert.Equal(0f, player.Rate);
+			Assert.Equal(expectedState, mediaElement.CurrentState);
+		});
+	}
+
 	[Fact]
 	public async Task PlayedToEndNotificationOfAnotherItemIsIgnored()
 	{
@@ -902,6 +939,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 	[Fact]
 	public async Task LoopingWithoutPlayerViewControllerStillRestartsPlayback()
 	{
+		// Arrange
 		SetupApple();
 		var mediaElement = CreateMediaElement();
 		mediaElement.ShouldLoopPlayback = true;
@@ -912,21 +950,33 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 			var player = manager.NativePlayer!;
 			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			var controller = manager.NativePlayerViewController;
+			using var playerAtTheLoopPoint = CreatePlayerAtTheLoopPoint();
 			manager.NativePlayerViewController = null;
-			Assert.Equal(0f, player.Rate);
+			manager.NativePlayer = playerAtTheLoopPoint;
+			Assert.Equal(0f, playerAtTheLoopPoint.Rate);
 
-			// AVFoundation names the item in this notification; one without an object matches a manager without player view controller.
-			NSNotificationCenter.DefaultCenter.PostNotificationName(AVPlayerItem.DidPlayToEndTimeNotification, null);
+			try
+			{
+				// Act
+				// AVFoundation names the item in this notification; one without an object matches a manager without player view controller.
+				NSNotificationCenter.DefaultCenter.PostNotificationName(AVPlayerItem.DidPlayToEndTimeNotification, null);
 
-			Assert.Equal(1f, player.Rate);
-			manager.NativePlayerViewController = controller;
-			mediaElement.Pause();
+				// Assert
+				Assert.Equal(1f, playerAtTheLoopPoint.Rate);
+			}
+			finally
+			{
+				playerAtTheLoopPoint.Pause();
+				manager.NativePlayer = player;
+				manager.NativePlayerViewController = controller;
+			}
 		});
 	}
 
 	[Fact]
 	public async Task LoopingWhileThePlayerViewControllerHasNoPlayerRestartsPlaybackWithoutRewinding()
 	{
+		// Arrange
 		SetupApple();
 		var mediaElement = CreateMediaElement();
 		mediaElement.ShouldLoopPlayback = true;
@@ -936,22 +986,30 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 			var manager = handler.Manager!;
 			var player = manager.NativePlayer!;
 			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
-			await mediaElement.SeekTo(TimeSpan.FromSeconds(1));
+			using var item = new AVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4"))));
+			using var playerAtTheLoopPoint = CreatePlayerAtTheLoopPoint();
+			playerAtTheLoopPoint.ReplaceCurrentItemWithPlayerItem(item);
+			await WaitUntilAsync(() => item.Status is AVPlayerItemStatus.ReadyToPlay && playerAtTheLoopPoint.Status is AVPlayerStatus.ReadyToPlay, "The media did not become ready to play.");
+			await playerAtTheLoopPoint.SeekAsync(CMTime.FromSeconds(1, 1000), CMTime.Zero, CMTime.Zero);
 			var controller = manager.NativePlayerViewController!;
 			controller.Player = null;
+			manager.NativePlayer = playerAtTheLoopPoint;
 
 			try
 			{
+				// Act
 				// Without a player in the controller there is no current item to compare with (a notification without an object matches)
 				// and nothing to rewind through the controller: the manager's own player is started where it is.
 				NSNotificationCenter.DefaultCenter.PostNotificationName(AVPlayerItem.DidPlayToEndTimeNotification, null);
 
-				Assert.Equal(1f, player.Rate);
-				Assert.InRange(player.CurrentTime.Seconds, 0.9, 1.5);
+				// Assert
+				Assert.Equal(1f, playerAtTheLoopPoint.Rate);
+				Assert.InRange(playerAtTheLoopPoint.CurrentTime.Seconds, 0.9, 1.5);
 			}
 			finally
 			{
-				player.Pause();
+				playerAtTheLoopPoint.Pause();
+				manager.NativePlayer = player;
 				controller.Player = player;
 			}
 		});
@@ -981,6 +1039,9 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 			Assert.Equal(1, events.Ended);
 		});
 	}
+
+	// When AVPlayer reports the end of a media that plays, it has set its rate to 0 and its time control status is still Playing
+	static AppleFakeAVPlayer CreatePlayerAtTheLoopPoint() => new() { TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
 
 	AppleMediaManager CreateManager(MediaElement mediaElement) => new(MauiContext, mediaElement, TestDispatcher.Current);
 }

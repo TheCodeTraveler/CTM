@@ -1279,7 +1279,12 @@ public partial class MediaManager : IDisposable
 		if (MediaElement.ShouldLoopPlayback)
 		{
 			PlayerViewController?.Player?.Seek(CMTime.Zero);
-			PlayAtSpeed();
+
+			// AVPlayer also reports the end after a pause in the last moment of the media, and playing again would undo that pause
+			if (Player.TimeControlStatus is not AVPlayerTimeControlStatus.Paused)
+			{
+				PlayAtSpeed();
+			}
 		}
 		else
 		{
