@@ -121,7 +121,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			return;
 		}
 
-		var anchorView = AnchorView?.IsDescendantOfView(ParentView) is true && IsOnScreen(AnchorView) && HasRoomNextTo(AnchorView) ? AnchorView : null;
+		var anchorView = AnchorView?.IsDescendantOfView(ParentView) is true && HasRoomNextTo(AnchorView) ? AnchorView : null;
 		var isBelowAnchorView = anchorView is not null && ShouldPlaceBelow(anchorView);
 
 		if (verticalConstraints.Length > 0
