@@ -18,6 +18,9 @@ public partial class MediaElementDuckOthersTests
 	// Loud enough to be measured on its own, and quiet enough not to hide that the other app was lowered
 	const double ownVolume = 0.1;
 
+	// Audible for MediaElement, and too quiet to add to what the meter reads of another player at ownVolume
+	const double nearlySilentVolume = 0.001;
+
 	static readonly TimeSpan peakTimeout = TimeSpan.FromSeconds(8);
 
 	// Our own media must not be lowered, so what it plays alone is the level that it keeps
@@ -66,6 +69,57 @@ public partial class MediaElementDuckOthersTests
 
 			// Assert
 			Assert.InRange(levelAfterUnmuting, levelAlone * 0.9f, levelAlone * 1.1f);
+		});
+	}
+
+	// Windows protects our own audio from the lowering once, when it starts. So the second MediaElement is created only after the lowering is on:
+	// its audio must be as loud as alone
+	[Theory]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
+	[InlineData(AudioInterruptionMode.MixWithOthers)]
+	public async Task SecondMediaElementThatStartsWhileOtherAppsAreLoweredKeepsItsLevel(AudioInterruptionMode modeOfTheSecond)
+	{
+		// Arrange
+		await RequireAudioDuckingAsync();
+		SetupWindowsBuilder();
+		var mediaElementPlayingAlone = await CreateDuckingMediaElementAsync(toneResource, static element =>
+		{
+			element.AudioInterruptionMode = AudioInterruptionMode.MixWithOthers;
+			element.Volume = ownVolume;
+		});
+		var levelAlone = 0f;
+		await RunHostedAsync([mediaElementPlayingAlone], async () =>
+		{
+			await PlayAsync(mediaElementPlayingAlone);
+			levelAlone = await PlaybackDeviceMeter.WaitForSteadyPeakAsync();
+		});
+
+		var firstMediaElement = await CreateDuckingMediaElementAsync(toneResource, static element => element.Volume = nearlySilentVolume);
+		var secondMediaElement = await CreateDuckingMediaElementAsync(toneResource, element =>
+		{
+			element.AudioInterruptionMode = modeOfTheSecond;
+			element.Volume = ownVolume;
+		});
+
+		await RunHostedAsync([firstMediaElement], async () =>
+		{
+			var panel = Assert.IsType<StackPanel>(Assert.IsType<WinMediaHandler>(firstMediaElement.Handler).MauiView.Parent);
+
+			// The other process ends before our own media is measured, and the lowering stays on while our media plays
+			await using (var otherAppsAudio = await StartOtherAppAsync())
+			{
+				await PlayAsync(firstMediaElement);
+				await otherAppsAudio.WaitUntilLoweredAsync();
+
+				// Act
+				panel.Children.Add((await ConnectAsync(secondMediaElement)).MauiView);
+				await PlayAsync(secondMediaElement);
+			}
+
+			var levelWhileLowering = await MeasureLowestPeakAsync();
+
+			// Assert
+			Assert.InRange(levelWhileLowering, levelAlone * 0.9f, levelAlone * 1.1f);
 		});
 	}
 
@@ -344,7 +398,12 @@ public partial class MediaElementDuckOthersTests
 			await otherAppsAudio.WaitUntilLoweredAsync();
 		}
 
-		// The lowest of the readings: a lowering of our own media can fade in after the other process ended
+		return await MeasureLowestPeakAsync();
+	}
+
+	// The lowest of the readings: a lowering of our own media can fade in after the other process ended
+	static async Task<float> MeasureLowestPeakAsync()
+	{
 		var lowestPeak = float.MaxValue;
 		var stopwatch = Stopwatch.StartNew();
 		while (stopwatch.Elapsed < untouchedDuration)
