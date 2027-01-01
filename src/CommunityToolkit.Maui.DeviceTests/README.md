@@ -297,8 +297,8 @@ All of these are in the `CommunityToolkit.Maui.DeviceTests` namespace.
   scale on for this process and returns null, or the error. When `previous` has a value, `TrySet(previous.Value)` restores it. Below API
   26, a test that waits for a .NET MAUI animation to end calls it first (`ColorAnimationTestBase.EnsureAnimationsCanEndAsync`
   shows how): CI sets the scale to 0, so MAUI's ticker stops after one frame and the test hangs on the API 25 leg.
-- `MediaElementSupport.SkipIfUnsupported()` (`MediaElement/`): first line of a MediaElement test outside the `MediaElementAndroid` category, since
-  the app's Android minimum is 24 and MediaElement needs 26.
+- `MediaElementSupport.SkipIfUnsupported()` (`MediaElement/`): first line of a MediaElement test outside the `MediaElementAndroid` and
+  `MediaElementDuckOthers` categories, since the app's Android minimum is 24 and MediaElement needs 26 (`MauiProgram` skips those two as a whole).
 - `WindowSceneRotation.Request(windowScene, mask, onError)` (iOS and Mac Catalyst): rotates a window scene on iOS 15 as on later versions.
 - `AndroidHostContext.Restore(context)` (Android): puts the runner's activity back as `MauiProgramDefaults.DefaultContext` after a test
   replaced it. `TranslucentPauseActivity` (Camera tests, Android) pauses the runner's activity without stopping it, as the permission dialog does.

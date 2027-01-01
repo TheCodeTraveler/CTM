@@ -36,8 +36,12 @@ public static class MauiProgram
 
 		if (!MediaElementSupport.IsSupported)
 		{
-			Console.WriteLine($"Device tests skip Category={TestCategory.MediaElementAndroid}: {MediaElementSupport.UnsupportedReason}");
-			skipCategories.Add($"Category={TestCategory.MediaElementAndroid}");
+			string[] categoriesWithMediaElement = [TestCategory.MediaElementAndroid, TestCategory.MediaElementDuckOthers];
+			foreach (var category in categoriesWithMediaElement)
+			{
+				Console.WriteLine($"Device tests skip Category={category}: {MediaElementSupport.UnsupportedReason}");
+				skipCategories.Add($"Category={category}");
+			}
 		}
 
 		return skipCategories;

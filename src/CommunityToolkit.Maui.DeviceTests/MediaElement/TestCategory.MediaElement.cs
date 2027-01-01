@@ -9,6 +9,8 @@ public static partial class TestCategory
 
 	public const string MediaElementApple = nameof(MediaElementApple);
 
+	public const string MediaElementDuckOthers = nameof(MediaElementDuckOthers);
+
 	public const string MediaManagerWindows = nameof(MediaManagerWindows);
 
 	public const string MediaManagerPlaybackWindows = nameof(MediaManagerPlaybackWindows);

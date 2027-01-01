@@ -31,6 +31,12 @@ public static class DeviceTestCapabilities
 	/// <summary>Windows: a MediaPlayer renders the H.264 test clip, so it reports the natural video size and plays.</summary>
 	public const string VideoRendering = nameof(VideoRendering);
 
+	/// <summary>
+	/// Windows: a playback device on which Windows lowers another process's audio for a communications stream, which the <c>DuckOthers</c> tests
+	/// measure; GitHub's Windows runners have no sound device. Its probe asks Windows only, never the toolkit.
+	/// </summary>
+	public const string AudioDucking = nameof(AudioDucking);
+
 	public const string Camera = nameof(Camera);
 
 	/// <summary>iOS and Mac Catalyst: <c>MTLDevice.SystemDefault</c> exists, so Metal views draw; some virtualized runners have no GPU.</summary>

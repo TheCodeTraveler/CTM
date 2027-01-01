@@ -349,9 +349,15 @@ partial class MediaManager : IDisposable
 		}
 	}
 
-	// MediaPlayer plays together with other apps' audio and has no setting to stop it, so there is nothing to apply
+	// MediaPlayer plays together with other apps' audio and has no setting to stop or lower it, so there is nothing to apply
 	protected virtual partial void PlatformUpdateAudioInterruptionMode()
 	{
+		switch (MediaElement.AudioInterruptionMode)
+		{
+			case Core.AudioInterruptionMode.DuckOthers:
+				// MediaPlayer can't lower other apps either, so their audio stays at full volume
+				break;
+		}
 	}
 
 	protected virtual partial void PlatformUpdateShouldKeepScreenOn()

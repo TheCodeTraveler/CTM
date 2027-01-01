@@ -967,6 +967,8 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		{
 			Core.AudioInterruptionMode.InterruptWhenAudible => IsAudible,
 			Core.AudioInterruptionMode.MixWithOthers => false,
+			// ExoPlayer can only take the full audio focus, which would stop the audio that this mode only lowers
+			Core.AudioInterruptionMode.DuckOthers => false,
 			_ => true,
 		};
 

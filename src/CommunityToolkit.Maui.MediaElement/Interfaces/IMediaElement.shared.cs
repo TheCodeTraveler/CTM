@@ -44,7 +44,7 @@ public interface IMediaElement : IView, IAsynchronousMediaElementHandler
 	Aspect Aspect { get; }
 
 	/// <summary>
-	/// Gets whether this media element stops the audio of other apps, such as the user's music, or plays together with it.
+	/// Gets whether this media element stops or lowers the audio of other apps, such as the user's music, or plays together with it.
 	/// </summary>
 	/// <remarks>
 	/// The default is <see cref="Core.AudioInterruptionMode.Default"/>: on iOS, other apps' audio stops when the media element is created; on Android and

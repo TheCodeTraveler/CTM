@@ -149,12 +149,12 @@ Every test class has `[Category(TestCategory.X)]`, and `TestFilter` uses dotnet/
 * `Category=X` runs only category X. The app skips every other `TestCategory` constant, so a test without a category would run too.
 * `SkipCategories=A,B` runs everything except A and B.
 
-The app has one `TestCategory` class, spread over partial files: the MediaElement constants are in `MediaElement/TestCategory.MediaElement.cs` and the Camera constants in `Camera/TestCategory.Camera.cs`. A platform that has no test of the category runs 0 tests and fails with 94 (this includes `MediaElementAndroid` below API 26, such as the API 25 CI leg and API 24/25 AVDs), so name the platform when you pass a `Category=` filter, for example `-Platform android -TestFilter 'Category=MediaElementAndroid'`.
+The app has one `TestCategory` class, spread over partial files: the MediaElement constants are in `MediaElement/TestCategory.MediaElement.cs` and the Camera constants in `Camera/TestCategory.Camera.cs`. A platform that has no test of the category runs 0 tests and fails with 94 (this includes `MediaElementAndroid` and `MediaElementDuckOthers` below API 26, such as the API 25 CI leg and API 24/25 AVDs), so name the platform when you pass a `Category=` filter, for example `-Platform android -TestFilter 'Category=MediaElementAndroid'`.
 
 If one package's tests crash the app and lose the results of the whole platform, rerun everything except that package with `SkipCategories`. These two lists are generated from the two files above; regenerate them with `for f in Camera/TestCategory.Camera.cs MediaElement/TestCategory.MediaElement.cs; do grep -h -o 'const string [A-Za-z]*' src/CommunityToolkit.Maui.DeviceTests/$f | sed 's/const string //' | paste -sd, -; done`:
 
 * Everything but Camera: `SkipCategories=CameraViewExtensionsAndroid,CameraInfoAndroid,CameraProviderAndroid,CameraManagerAndroid,CameraViewHandlerAndroid,CameraViewAndroid,CameraSwitchStopAndroid,CameraPermissionResumeAndroid,CameraStartStopAndroid,CameraWedgeSignatureAndroid,CameraClosedCheckAndroid,ListenableFutureExtensionsAndroid,CameraApple,CameraWindows`
-* Everything but MediaElement: `SkipCategories=MediaElementAndroid,MediaElementApple,MediaManagerWindows,MediaManagerPlaybackWindows,MediaManagerSourceWindows,MediaElementHandlerWindows,MauiMediaElementWindows,CustomTransportControlsWindows,HttpRandomAccessStreamWindows,MediaMetadataWindows,AppPackageServiceWindows`
+* Everything but MediaElement: `SkipCategories=MediaElementAndroid,MediaElementApple,MediaElementDuckOthers,MediaManagerWindows,MediaManagerPlaybackWindows,MediaManagerSourceWindows,MediaElementHandlerWindows,MauiMediaElementWindows,CustomTransportControlsWindows,HttpRandomAccessStreamWindows,MediaMetadataWindows,AppPackageServiceWindows`
 
 The scripts pass it the way dotnet/maui does: `--arg TestFilter=...` on Android, `--set-env TestFilter=...` on iOS and Mac Catalyst. On Windows a packaged app started through package activation does not inherit the caller's environment, so a filter uses dotnet/maui's category protocol instead: the app is launched once with `-1` to list its categories and then once per selected category, skipping every other category. Without a filter one launch runs every test.
 
@@ -168,7 +168,7 @@ pwsh eng/devices/ios.ps1 -Target testOnly -Project Maui -TestFilter 'Category=Ic
 
 ## Capability declarations
 
-Some tests need something that a machine may lack: a camera, a second camera, a MediaPlayer that renders video, an on-device speech service. Such a test probes for it and skips visibly without it. A CI job knows more than the probe: what its runner can never do, and what it installed and must therefore work. It declares both as capabilities, which the tests read through `DeviceTestCapabilities` (`src/CommunityToolkit.Maui.DeviceTests.Shared/DeviceTestCapabilities.cs`, which lists them):
+Some tests need something that a machine may lack: a camera, a second camera, a MediaPlayer that renders video, a playback device, an on-device speech service. Such a test probes for it and skips visibly without it. A CI job knows more than the probe: what its runner can never do, and what it installed and must therefore work. It declares both as capabilities, which the tests read through `DeviceTestCapabilities` (`src/CommunityToolkit.Maui.DeviceTests.Shared/DeviceTestCapabilities.cs`, which lists them):
 
 * `-SkipCapabilities A,B` (`DEVICE_TEST_SKIP_CAPABILITIES`): the tests that need A or B are skipped without probing, with a reason that names the declaration.
 * `-RequireCapabilities C` (`DEVICE_TEST_REQUIRE_CAPABILITIES`): the tests that need C fail, instead of skipping, when the probe finds it missing.

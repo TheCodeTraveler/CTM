@@ -419,6 +419,7 @@ public class MediaElementTests : BaseViewTest
 	[InlineData(AudioInterruptionMode.DoNotMix)]
 	[InlineData(AudioInterruptionMode.MixWithOthers)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
 	public void AudioInterruptionModeCanBeSetAndRetrieved(AudioInterruptionMode mode)
 	{
 		// Act
@@ -429,6 +430,25 @@ public class MediaElementTests : BaseViewTest
 
 		// Assert
 		Assert.Equal(mode, mediaElement.AudioInterruptionMode);
+	}
+
+	// Apps compile these numbers into their binaries and can store them, so a released value never changes its number
+	[Fact]
+	public void AudioInterruptionModeValuesKeepTheirNumbers()
+	{
+		// Act
+		var numberedModes = Enum.GetValues<AudioInterruptionMode>().Select(static mode => (mode, (int)mode));
+
+		// Assert
+		Assert.Equal(
+			[
+				(AudioInterruptionMode.Default, 0),
+				(AudioInterruptionMode.DoNotMix, 1),
+				(AudioInterruptionMode.MixWithOthers, 2),
+				(AudioInterruptionMode.InterruptWhenAudible, 3),
+				(AudioInterruptionMode.DuckOthers, 4)
+			],
+			numberedModes);
 	}
 
 	[Fact]
