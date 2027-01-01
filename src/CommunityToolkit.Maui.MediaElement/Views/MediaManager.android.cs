@@ -487,7 +487,7 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		// Headphones unplugged during a phone call are reported for media that is paused already: it must not play on the speaker after the call
 		if (reason is BasePlayer.InterfaceConsts.PlayWhenReadyChangeReasonAudioBecomingNoisy)
 		{
-			isPausedByShortAudioFocusLoss = false;
+			IsPausedByShortAudioFocusLoss = false;
 		}
 
 		// Pausing a video that buffers leaves CurrentState at Buffering, and a paused video must not enter picture-in-picture by itself
@@ -714,7 +714,7 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 		Player.PlayWhenReady = MediaElement.ShouldAutoPlay;
 
 		// A phone call that paused the previous media must not start this one when it ends
-		isPausedByShortAudioFocusLoss = false;
+		IsPausedByShortAudioFocusLoss = false;
 
 		// Only a failure to apply the source (to create its media item or media source, or to hand it to the player) is a failure of the source.
 		// An exception of an event handler is not, whether the handler is that of an event raised after this part (None for a source without

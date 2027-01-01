@@ -38,6 +38,43 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
+	// Android tells only the newest audio focus request of the app that the call is over
+	[Fact]
+	public async Task EveryMediaElementThatAShortAudioFocusLossPausedPlaysAgainAfterwards()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		var firstMediaElement = await CreateDuckingMediaElementAsync(toneResource);
+		var secondMediaElement = await CreateDuckingMediaElementAsync(toneResource);
+
+		await RunConnectedAsync([firstMediaElement, secondMediaElement], async () =>
+		{
+			await PlayAsync(firstMediaElement);
+			await PlayAsync(secondMediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// The second interruption finds the audio focus requests in the order that the first one left behind
+			for (var interruption = 0; interruption < 2; interruption++)
+			{
+				// Act
+				using var phoneCall = new AudioFocusHolder(AudioFocus.GainTransient);
+
+				// Assert
+				await WaitUntilPausedAsync(firstMediaElement);
+				await WaitUntilPausedAsync(secondMediaElement);
+
+				// Act
+				phoneCall.Dispose();
+
+				// Assert
+				await WaitUntilPlayingAsync(firstMediaElement);
+				await WaitUntilPlayingAsync(secondMediaElement);
+				await MediaManagerAudioInterruptionAndroidTests.WaitUntilStillPlayingAsync(firstMediaElement);
+				await MediaManagerAudioInterruptionAndroidTests.WaitUntilStillPlayingAsync(secondMediaElement);
+			}
+		});
+	}
+
 	// Android tells the other app that the focus is back only if the MediaElement no longer asks for it: a request that stayed would get the
 	// focus back first, and play the media
 	[Theory]

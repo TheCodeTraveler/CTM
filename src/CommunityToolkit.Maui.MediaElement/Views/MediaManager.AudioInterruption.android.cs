@@ -9,8 +9,27 @@ partial class MediaManager
 {
 	const string audioFocusRefusal = "Android refused the audio focus, so the media stays paused. An app in the background needs the foreground service of the media notification to play";
 
+	// Android tells only the newest focus request of this app that a short interruption is over, so that request's MediaManager resumes all of these.
+	// Main thread only, which every player of MediaElement runs on
+	static readonly HashSet<MediaManager> managersPausedByShortAudioFocusLoss = [];
+
 	OtherAppsAudioDucker? otherAppsAudioDucker;
-	bool isPausedByShortAudioFocusLoss;
+
+	bool IsPausedByShortAudioFocusLoss
+	{
+		get => managersPausedByShortAudioFocusLoss.Contains(this);
+		set
+		{
+			if (value)
+			{
+				managersPausedByShortAudioFocusLoss.Add(this);
+			}
+			else
+			{
+				managersPausedByShortAudioFocusLoss.Remove(this);
+			}
+		}
+	}
 
 	void UpdateOtherAppsAudio()
 	{
@@ -23,12 +42,12 @@ partial class MediaManager
 		var isPlayerPrepared = Player.PlaybackState is bufferState or readyState;
 
 		// The request must stay while a phone call holds the media: Android reports the end of the call to it
-		if (isPausedByShortAudioFocusLoss && isPlayerPrepared && !Player.PlayWhenReady)
+		if (IsPausedByShortAudioFocusLoss && isPlayerPrepared && !Player.PlayWhenReady)
 		{
 			return;
 		}
 
-		isPausedByShortAudioFocusLoss = false;
+		IsPausedByShortAudioFocusLoss = false;
 		if (!isPlayerPrepared || !Player.PlayWhenReady || !IsAudible)
 		{
 			StopDuckingOtherApps();
@@ -45,7 +64,7 @@ partial class MediaManager
 
 	void StopDuckingOtherApps()
 	{
-		isPausedByShortAudioFocusLoss = false;
+		IsPausedByShortAudioFocusLoss = false;
 		otherAppsAudioDucker?.Stop();
 	}
 
@@ -61,19 +80,30 @@ partial class MediaManager
 		switch (focusChange)
 		{
 			case AudioFocus.Loss:
-				isPausedByShortAudioFocusLoss = false;
+				IsPausedByShortAudioFocusLoss = false;
 				Player.Pause();
 				break;
 
 			case AudioFocus.LossTransient when Player.PlayWhenReady:
-				isPausedByShortAudioFocusLoss = true;
+				IsPausedByShortAudioFocusLoss = true;
 				Player.Pause();
 				break;
 
-			case AudioFocus.Gain when isPausedByShortAudioFocusLoss:
-				isPausedByShortAudioFocusLoss = false;
-				Player.Play();
+			case AudioFocus.Gain when IsPausedByShortAudioFocusLoss:
+				// A copy: Play() raises events, whose handlers can pause or disconnect another MediaElement
+				foreach (var manager in managersPausedByShortAudioFocusLoss.ToArray())
+				{
+					manager.ResumeAfterShortAudioFocusLoss();
+				}
 				break;
+		}
+	}
+
+	void ResumeAfterShortAudioFocusLoss()
+	{
+		if (managersPausedByShortAudioFocusLoss.Remove(this))
+		{
+			Player?.Play();
 		}
 	}
 }
