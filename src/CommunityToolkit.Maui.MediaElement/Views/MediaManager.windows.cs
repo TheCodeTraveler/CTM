@@ -939,8 +939,7 @@ partial class MediaManager : IDisposable
 		async Task ReportOpenedMedia()
 		{
 			if (Player is null
-				|| mediaPlayer is not WindowsMediaElement player
-				|| !IsCurrentSourceUpdate(version))
+				|| mediaPlayer is not WindowsMediaElement player)
 			{
 				return;
 			}
