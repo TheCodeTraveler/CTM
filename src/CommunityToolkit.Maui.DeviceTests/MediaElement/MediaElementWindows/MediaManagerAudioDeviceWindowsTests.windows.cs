@@ -48,6 +48,7 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 	[InlineData(AudioInterruptionMode.DoNotMix)]
 	[InlineData(AudioInterruptionMode.MixWithOthers)]
 	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	[InlineData(AudioInterruptionMode.DuckOthers)]
 	public async Task RemovedAudioDevicePausesAudibleMedia(AudioInterruptionMode mode)
 	{
 		// Arrange
@@ -406,6 +407,7 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 		{
 			fixture.Manager.UpdateVolume();
 			fixture.Manager.UpdateShouldMute();
+			fixture.Manager.UpdateAudioInterruptionMode();
 		});
 		await OpenAsync(fixture.View, MediaSource.FromFile(clip), fixture.Manager);
 		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());

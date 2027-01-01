@@ -89,6 +89,12 @@ partial class MediaManager : IDisposable
 	// not overwrite Failed.
 	bool keepReportingFailed;
 
+	// Written on the UI thread. The player raises its state changes on worker threads, which must not read the properties of the MediaElement
+	volatile bool isInDuckOthersMode;
+
+	// UI thread only
+	bool isDuckingOtherApps;
+
 	/// <summary>
 	/// The <see cref="DisplayRequest"/> is used to enable the <see cref="MediaElement.ShouldKeepScreenOn"/> functionality.
 	/// </summary>
@@ -339,6 +345,11 @@ partial class MediaManager : IDisposable
 			UpdateVolume(Player, MediaElement.Volume);
 		}
 
+		if (isInDuckOthersMode)
+		{
+			RunOnUiThread(UpdateOtherAppsAudio);
+		}
+
 		static void UpdateVolume(in MediaPlayerElement? mediaPlayerElement, in double volume)
 		{
 			// A queued update can run after the platform view was disposed, which detached the player (SetMediaPlayer(null))
@@ -349,14 +360,29 @@ partial class MediaManager : IDisposable
 		}
 	}
 
-	// MediaPlayer plays together with other apps' audio and has no setting to stop or lower it, so there is nothing to apply
-	protected virtual partial void PlatformUpdateAudioInterruptionMode()
+	// Windows plays every app's audio together and has no API for media to stop other apps' audio, so only DuckOthers has something to apply
+	protected virtual partial void PlatformUpdateAudioInterruptionMode() => RunOnUiThread(() =>
 	{
-		switch (MediaElement.AudioInterruptionMode)
+		isInDuckOthersMode = MediaElement.AudioInterruptionMode is Core.AudioInterruptionMode.DuckOthers;
+		UpdateOtherAppsAudio();
+	});
+
+	// UI thread only
+	void UpdateOtherAppsAudio()
+	{
+		var shouldDuckOtherApps = isInDuckOthersMode && IsAudible && mediaPlayer?.PlaybackSession.PlaybackState switch
 		{
-			case Core.AudioInterruptionMode.DuckOthers:
-				// MediaPlayer can't lower other apps either, so their audio stays at full volume
-				break;
+			MediaPlaybackState.Playing => true,
+			// Media that runs out of data goes on by itself
+			MediaPlaybackState.Buffering => isDuckingOtherApps,
+			_ => false,
+		};
+
+		if (shouldDuckOtherApps != isDuckingOtherApps)
+		{
+			isDuckingOtherApps = shouldDuckOtherApps;
+			(shouldDuckOtherApps ? OtherAppsAudioDucker.StartAsync() : OtherAppsAudioDucker.StopAsync())
+				.SafeFireAndForget(exception => Logger.LogWarning(exception, "Unable to change the volume of other apps' audio"));
 		}
 	}
 
@@ -401,6 +427,11 @@ partial class MediaManager : IDisposable
 				mediaPlayer.IsMuted = MediaElement.ShouldMute;
 			}
 		});
+
+		if (isInDuckOthersMode)
+		{
+			RunOnUiThread(UpdateOtherAppsAudio);
+		}
 	}
 
 	protected virtual async partial ValueTask PlatformUpdateSource()
@@ -536,6 +567,9 @@ partial class MediaManager : IDisposable
 			systemMediaControls = null;
 
 			mediaPlayer = null;
+
+			// Without a player nothing plays: this ends the lowering of other apps' audio
+			UpdateOtherAppsAudio();
 
 			if (Player?.MediaPlayer is not null)
 			{
@@ -1095,6 +1129,12 @@ partial class MediaManager : IDisposable
 		if (sender.PlaybackState is MediaPlaybackState.Paused)
 		{
 			isStopSettling = false;
+		}
+
+		// Before the checks that drop a state from the MediaElement: other apps' audio follows every state of the player
+		if (isInDuckOthersMode)
+		{
+			RunOnUiThread(UpdateOtherAppsAudio);
 		}
 
 		RunOnUiThreadIfSourceUpdateIsCurrent(Volatile.Read(ref sourceUpdateVersion), () =>
