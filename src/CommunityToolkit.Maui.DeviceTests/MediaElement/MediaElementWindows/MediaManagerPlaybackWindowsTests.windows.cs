@@ -6,6 +6,7 @@ using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.DeviceTests.Runners;
 using CommunityToolkit.Maui.Views;
 using Microsoft.Extensions.Logging;
+using Windows.Media.Devices;
 using Windows.Media.Playback;
 
 namespace CommunityToolkit.Maui.DeviceTests;
@@ -2166,6 +2167,42 @@ public class MediaManagerPlaybackWindowsTests : WinMediaTestBase
 
 		// Assert
 		await WaitUntilOnUiAsync(() => !IsDuckingOtherApps(), "The disposed MediaManager still lowers other apps' audio.");
+	}
+
+	// The runners of the Windows CI jobs have no playback device. Media Foundation opens no audio-only media there, so the test plays a clip that it can
+	[Fact]
+	public async Task MediaPlaysOnWithoutAPlaybackDevice()
+	{
+		// Arrange
+		await RequireMediaPlayerAsync();
+		Skip.IfNot(string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)), "This machine has a playback device.");
+		var loggerFactory = new WinMediaLoggerFactory();
+		SetupWindowsBuilder(loggerFactory);
+		var clip = await FindClipThatPlaysAsync();
+		var fixture = await CreateFrameServerManagerAsync(static view =>
+		{
+			view.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
+			view.Volume = 0.1;
+		});
+		var player = fixture.Player ?? throw new InvalidOperationException("The fixture has no MediaPlayer.");
+		var failures = RecordFailures(fixture.View);
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.Manager.UpdateVolume();
+			fixture.Manager.UpdateShouldMute();
+			fixture.Manager.UpdateAudioInterruptionMode();
+		});
+		await OpenAsync(fixture.View, MediaSource.FromFile(clip), fixture.Manager);
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+		await WaitUntilAsync(() => player.PlaybackSession.Position > TimeSpan.FromSeconds(1), "The media did not play on.");
+
+		// Assert
+		// Without it, the test would pass also if the missing device were never asked about
+		await WaitUntilOnUiAsync(() => WinMediaReflection.GetField<bool>(fixture.Manager, "isDuckingOtherApps"), "The playing media did not try to lower other apps' audio.");
+		Assert.Empty(failures);
+		Assert.DoesNotContain(loggerFactory.Entries, static entry => entry.Level >= LogLevel.Warning);
 	}
 
 	[Fact]

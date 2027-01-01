@@ -3,7 +3,6 @@ using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Core.Views;
 using CommunityToolkit.Maui.Media.Services;
 using CommunityToolkit.Maui.Views;
-using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Devices.Enumeration;
 using Windows.Media.Devices;
@@ -177,42 +176,6 @@ public partial class MediaElementDuckOthersTests
 
 		static Func<Task<IReadOnlyList<MediaManager.AudioOutputDevice>>> ListDevices(MediaManager.AudioOutputDevice device) =>
 			() => Task.FromResult<IReadOnlyList<MediaManager.AudioOutputDevice>>([device]);
-	}
-
-	// The runners of the Windows CI jobs have no playback device. Media Foundation opens no audio-only media there, so the test plays a clip that it can
-	[Fact]
-	public async Task MediaPlaysOnWithoutAPlaybackDevice()
-	{
-		// Arrange
-		await RequireMediaPlayerAsync();
-		Skip.IfNot(string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)), "This machine has a playback device.");
-		var loggerFactory = new WinMediaLoggerFactory();
-		SetupWindowsBuilder(loggerFactory);
-		var clip = await FindClipThatPlaysAsync();
-		var fixture = await CreateFrameServerManagerAsync(static view =>
-		{
-			view.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
-			view.Volume = ownVolume;
-		});
-		var player = fixture.Player ?? throw new InvalidOperationException("The fixture has no MediaPlayer.");
-		var failures = RecordFailures(fixture.View);
-		await InvokeOnMainThreadAsync(() =>
-		{
-			fixture.Manager.UpdateVolume();
-			fixture.Manager.UpdateShouldMute();
-			fixture.Manager.UpdateAudioInterruptionMode();
-		});
-		await OpenAsync(fixture.View, MediaSource.FromFile(clip), fixture.Manager);
-
-		// Act
-		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
-		await WaitUntilAsync(() => player.PlaybackSession.Position > TimeSpan.FromSeconds(1), "The media did not play on.");
-
-		// Assert
-		// Without it, the test would pass also if the missing device were never asked about
-		await WaitUntilOnUiAsync(() => WinMediaReflection.GetField<bool>(fixture.Manager, "isDuckingOtherApps"), "The playing media did not try to lower other apps' audio.");
-		Assert.Empty(failures);
-		Assert.DoesNotContain(loggerFactory.Entries, static entry => entry.Level >= LogLevel.Warning);
 	}
 
 	// A queued update for each state, mute and volume change would be work for media that never lowers anything
