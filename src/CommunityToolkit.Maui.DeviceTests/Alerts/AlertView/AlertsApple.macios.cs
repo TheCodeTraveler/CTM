@@ -9,6 +9,8 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 static class AlertsApple
 {
+	public const double SpacingAtTheEdgeTheAnchorLeftBy = 0;
+
 	public static UIWindow KeyWindow => TryGetKeyWindow() ?? throw new InvalidOperationException("The test app has no key window.");
 
 	public static UIWindow? TryGetKeyWindow() => UIApplicationExtensions.GetKeyWindow(UIApplication.SharedApplication);
@@ -16,6 +18,8 @@ static class AlertsApple
 	public static List<AlertView> GetAlertViews() => [.. TryGetKeyWindow()?.Subviews.OfType<AlertView>() ?? []];
 
 	public static AlertView GetSingleAlertView() => Assert.Single(GetAlertViews());
+
+	public static CGRect GetFrameInKeyWindow(this UIView view) => view.ConvertRectToView(view.Bounds, KeyWindow);
 
 	public static UIStackView GetContainer(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<UIStackView>());
 

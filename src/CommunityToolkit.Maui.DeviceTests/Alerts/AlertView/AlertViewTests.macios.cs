@@ -573,6 +573,234 @@ public class AlertViewTests : AlertsTestBase
 		});
 	}
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ViewStaysAtTheEdgeThatItsAnchorLeftByAndReturnsWithIt(bool isAnchorLeavingAtTheTop)
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsApple.KeyWindow;
+			var safeArea = window.SafeAreaLayoutGuide.LayoutFrame;
+			var onTheScreen = new CGRect(20, 400, 120, 44);
+			var anchor = new UIView { Frame = onTheScreen };
+			window.AddSubview(anchor);
+			var alertView = CreateAlertView(false, anchor);
+			void AssertIsAtTheEdge()
+			{
+				if (isAnchorLeavingAtTheTop)
+				{
+					AlertsApple.AssertClose(safeArea.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
+				}
+				else
+				{
+					AlertsApple.AssertClose(safeArea.Bottom - AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Bottom);
+				}
+			}
+			try
+			{
+				await AddToKeyWindowAndLayOutAsync(alertView);
+
+				// Act
+				anchor.Frame = new CGRect(20, isAnchorLeavingAtTheTop ? -150 : window.Bounds.Height + 100, 120, 44);
+				window.LayoutIfNeeded();
+
+				// Assert
+				AssertIsAtTheEdge();
+
+				// Act: a later layout pass must not drop the anchor that is in use
+				alertView.SetNeedsLayout();
+				window.LayoutIfNeeded();
+
+				// Assert
+				AssertIsAtTheEdge();
+
+				// Act
+				anchor.Frame = onTheScreen;
+				window.LayoutIfNeeded();
+
+				// Assert
+				Assert.True(
+					Math.Abs(alertView.Frame.Bottom - anchor.Frame.Top) <= 0.6 || Math.Abs(alertView.Frame.Top - (anchor.Frame.Bottom + defaultSpacing)) <= 0.6,
+					$"The alert view at {alertView.Frame} is not next to its anchor at {anchor.Frame}.");
+			}
+			finally
+			{
+				alertView.Dismiss();
+				anchor.RemoveFromSuperview();
+			}
+		});
+	}
+
+	// The anchor is still seen when it is only in the part of the window that is outside the safe area, such as a title bar.
+	[Theory]
+	[InlineData(1, true)]
+	[InlineData(-1, false)]
+	public async Task AnchorIsUsedWhileAnyPartOfItIsInTheWindow(int anchorBottom, bool isAnchorUsed)
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
+			var anchor = new UIView { Frame = new CGRect(20, anchorBottom - 44, 120, 44) };
+			AlertsApple.KeyWindow.AddSubview(anchor);
+			var alertView = CreateAlertView(false, anchor);
+			try
+			{
+				// Act
+				await AddToKeyWindowAndLayOutAsync(alertView);
+
+				// Assert
+				if (isAnchorUsed)
+				{
+					AlertsApple.AssertClose(Math.Max((double)anchor.Frame.Bottom + defaultSpacing, (double)safeArea.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy), alertView.Frame.Top);
+				}
+				else
+				{
+					AlertsApple.AssertClose(safeArea.Bottom - defaultSpacing, alertView.Frame.Bottom);
+				}
+			}
+			finally
+			{
+				alertView.Dismiss();
+				anchor.RemoveFromSuperview();
+			}
+		});
+	}
+
+	// UIKit removes the constraint to the anchor together with the page, and does not always lay the alert view out again.
+	[Theory]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	public async Task RemovingThePageOfTheAnchorMovesTheViewToTheBottom(bool isAnchorNearTheTop, bool isMessageWrapping)
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsApple.KeyWindow;
+			var safeArea = window.SafeAreaLayoutGuide.LayoutFrame;
+			var page = new UIView { Frame = window.Bounds };
+			var anchor = new UIView { Frame = new CGRect(20, isAnchorNearTheTop ? safeArea.Top : 400, 120, 44) };
+			page.AddSubview(anchor);
+			window.AddSubview(page);
+			var alertView = CreateAlertView(true, anchor);
+			if (isMessageWrapping)
+			{
+				var label = Assert.IsType<UILabel>(Assert.Single(alertView.Children));
+				label.Lines = 0;
+				label.Text = string.Join(' ', Enumerable.Repeat("A message that wraps onto several lines.", 8));
+			}
+			try
+			{
+				await AddToKeyWindowAndLayOutAsync(alertView);
+				AlertsApple.AssertClose(isAnchorNearTheTop ? anchor.Frame.Bottom + defaultSpacing : anchor.Frame.Top, isAnchorNearTheTop ? alertView.Frame.Top : alertView.Frame.Bottom);
+
+				// Act
+				page.RemoveFromSuperview();
+				window.LayoutIfNeeded();
+
+				// Assert
+				AlertsApple.AssertClose(safeArea.Bottom - defaultSpacing, alertView.Frame.Bottom);
+			}
+			finally
+			{
+				alertView.Dismiss();
+				page.RemoveFromSuperview();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task RemovingAnOffScreenAnchorKeepsTheViewAtTheBottomWithoutTheSubviewThatFollowedIt()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsApple.KeyWindow;
+			var safeArea = window.SafeAreaLayoutGuide.LayoutFrame;
+			var anchor = new UIView { Frame = new CGRect(20, window.Bounds.Height + 100, 120, 44) };
+			window.AddSubview(anchor);
+			var alertView = CreateAlertView(false, anchor);
+			try
+			{
+				await AddToKeyWindowAndLayOutAsync(alertView);
+				AlertsApple.AssertClose(safeArea.Bottom - defaultSpacing, alertView.Frame.Bottom);
+				Assert.Equal(2, alertView.Subviews.Length);
+				Assert.Same(alertView.ContainerView, alertView.Subviews[0]);
+
+				// Act
+				anchor.RemoveFromSuperview();
+				alertView.SetNeedsLayout();
+				window.LayoutIfNeeded();
+
+				// Assert
+				AlertsApple.AssertClose(safeArea.Bottom - defaultSpacing, alertView.Frame.Bottom);
+				Assert.Same(alertView.ContainerView, Assert.Single(alertView.Subviews));
+			}
+			finally
+			{
+				alertView.Dismiss();
+				anchor.RemoveFromSuperview();
+			}
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SubviewThatFollowsAnOffScreenAnchorIsRemovedWhenTheAnchorIsUsedOrTheViewIsDismissed(bool isDismissed)
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsApple.KeyWindow;
+			var anchor = new UIView { Frame = new CGRect(20, window.Bounds.Height + 100, 120, 44) };
+			window.AddSubview(anchor);
+			var alertView = CreateAlertView(false, anchor);
+			try
+			{
+				await AddToKeyWindowAndLayOutAsync(alertView);
+				Assert.Equal(2, alertView.Subviews.Length);
+
+				// Act
+				if (isDismissed)
+				{
+					alertView.Dismiss();
+				}
+				else
+				{
+					anchor.Frame = new CGRect(20, 400, 120, 44);
+					window.LayoutIfNeeded();
+				}
+
+				// Assert
+				Assert.Same(alertView.ContainerView, Assert.Single(alertView.Subviews));
+				if (!isDismissed)
+				{
+					AlertsApple.AssertClose(anchor.Frame.Top, alertView.Frame.Bottom);
+				}
+			}
+			finally
+			{
+				alertView.Dismiss();
+				anchor.RemoveFromSuperview();
+			}
+		});
+	}
+
 	static NSLayoutConstraint[] GetVerticalConstraints(AlertView alertView) =>
 		(NSLayoutConstraint[])(typeof(AlertView).GetField("verticalConstraints", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(alertView)
 			?? throw new InvalidOperationException("AlertView has no verticalConstraints field."));
