@@ -123,29 +123,39 @@ public partial class MediaElementDuckOthersTests
 			() => Task.FromResult<IReadOnlyList<MediaManager.AudioOutputDevice>>([device]);
 	}
 
-	// The runners of the packaged CI job have no playback device
+	// The runners of the Windows CI jobs have no playback device. Media Foundation opens no audio-only media there, so the test plays a clip that it can
 	[Fact]
 	public async Task MediaPlaysOnWithoutAPlaybackDevice()
 	{
 		// Arrange
 		await RequireMediaPlayerAsync();
 		Skip.IfNot(string.IsNullOrEmpty(MediaDevice.GetDefaultAudioRenderId(AudioDeviceRole.Default)), "This machine has a playback device.");
-		await SkipUnlessAToneCanPlayAsync();
 		var loggerFactory = new WinMediaLoggerFactory();
 		SetupWindowsBuilder(loggerFactory);
-		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
-		var failures = RecordFailures(mediaElement);
-
-		await RunHostedAsync([mediaElement], async () =>
+		var clip = await FindClipThatPlaysAsync();
+		var fixture = await CreateFrameServerManagerAsync(static view =>
 		{
-			// Act
-			await PlayAsync(mediaElement);
-			await WaitUntilAsync(() => GetNativePlayer(mediaElement).PlaybackSession.Position > TimeSpan.FromSeconds(1), "The media did not play on.");
-
-			// Assert
-			Assert.Empty(failures);
-			Assert.DoesNotContain(loggerFactory.Entries, static entry => entry.Level >= LogLevel.Warning);
+			view.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
+			view.Volume = ownVolume;
 		});
+		var failures = RecordFailures(fixture.View);
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.Manager.UpdateVolume();
+			fixture.Manager.UpdateShouldMute();
+			fixture.Manager.UpdateAudioInterruptionMode();
+		});
+		await OpenAsync(fixture.View, MediaSource.FromFile(clip), fixture.Manager);
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+		await WaitUntilAsync(() => fixture.Player!.PlaybackSession.Position > TimeSpan.FromSeconds(1), "The media did not play on.");
+
+		// Assert
+		// Without it, the test would pass also if the missing device were never asked about
+		await WaitUntilOnUiAsync(() => WinMediaReflection.GetField<bool>(fixture.Manager, "isDuckingOtherApps"), "The playing media did not try to lower other apps' audio.");
+		Assert.Empty(failures);
+		Assert.DoesNotContain(loggerFactory.Entries, static entry => entry.Level >= LogLevel.Warning);
 	}
 
 	// A queued update for each state, mute and volume change would be work for media that never lowers anything
@@ -289,17 +299,6 @@ public partial class MediaElementDuckOthersTests
 		await RequireMediaPlayerAsync();
 		DeviceTestCapabilities.SkipIfDeclaredMissing(DeviceTestCapabilities.AudioDucking);
 		DeviceTestCapabilities.Require(DeviceTestCapabilities.AudioDucking, await WinMediaProbe.AudioDuckingUnavailableReason);
-	}
-
-	static async Task SkipUnlessAToneCanPlayAsync()
-	{
-		var (plain, failure) = await WinMediaPlainPlayer.OpenAsync(new Uri(WinMediaAssets.TonePath), TimeSpan.FromMilliseconds(decodeTimeoutMilliseconds));
-		await using (plain)
-		{
-			plain.Player.Play();
-			var isPlaying = failure is null && await AssertHelpers.Wait(() => plain.Player.PlaybackSession.PlaybackState is MediaPlaybackState.Playing, decodeTimeoutMilliseconds, 50);
-			Skip.IfNot(isPlaying, $"This machine's MediaPlayer plays no sound without a playback device. {failure}");
-		}
 	}
 
 	async Task RunHostedAsync(IReadOnlyList<MediaElement> mediaElements, Func<Task> runTest)

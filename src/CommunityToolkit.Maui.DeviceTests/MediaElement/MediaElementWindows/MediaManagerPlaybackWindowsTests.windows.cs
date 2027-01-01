@@ -2101,6 +2101,73 @@ public class MediaManagerPlaybackWindowsTests : WinMediaTestBase
 		await WaitUntilAsync(() => fixture.Player!.PlaybackSession.Position > TimeSpan.FromSeconds(0.3), () => $"The source is at {fixture.Player!.PlaybackSession.Position} with ShouldAutoPlay.");
 	}
 
+	// The runners of the Windows CI jobs have no playback device, so nothing there can measure how loud another app is: this proves the decision to
+	// lower it, not the loudness
+	[Fact]
+	public async Task DuckOthersMediaDecidesToLowerOtherAppsOnlyWhileItPlaysAndCanBeHeard()
+	{
+		// Arrange
+		SetupWindowsBuilder();
+		var clip = await FindClipThatPlaysAsync();
+		var fixture = await CreateFrameServerManagerAsync(static view =>
+		{
+			view.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
+			view.Volume = 0.02;
+		});
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.Manager.UpdateVolume();
+			fixture.Manager.UpdateShouldMute();
+			fixture.Manager.UpdateAudioInterruptionMode();
+		});
+		await OpenAsync(fixture.View, MediaSource.FromFile(clip), fixture.Manager);
+		bool IsDuckingOtherApps() => WinMediaReflection.GetField<bool>(fixture.Manager, "isDuckingOtherApps");
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+
+		// Assert
+		await WaitUntilOnUiAsync(IsDuckingOtherApps, "The playing media did not lower other apps' audio.");
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Pause());
+
+		// Assert
+		await WaitUntilOnUiAsync(() => !IsDuckingOtherApps(), "The paused media still lowers other apps' audio.");
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
+
+		// Assert
+		await WaitUntilOnUiAsync(IsDuckingOtherApps, "The media that plays again did not lower other apps' audio.");
+
+		// Act
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.View.ShouldMute = true;
+			fixture.Manager.UpdateShouldMute();
+		});
+
+		// Assert
+		await WaitUntilOnUiAsync(() => !IsDuckingOtherApps(), "The muted media still lowers other apps' audio.");
+
+		// Act
+		await InvokeOnMainThreadAsync(() =>
+		{
+			fixture.View.ShouldMute = false;
+			fixture.Manager.UpdateShouldMute();
+		});
+
+		// Assert
+		await WaitUntilOnUiAsync(IsDuckingOtherApps, "The unmuted media did not lower other apps' audio.");
+
+		// Act
+		await InvokeOnMainThreadAsync(() => fixture.Manager.Dispose());
+
+		// Assert
+		await WaitUntilOnUiAsync(() => !IsDuckingOtherApps(), "The disposed MediaManager still lowers other apps' audio.");
+	}
+
 	[Fact]
 	public async Task SourceThatReplacesPlayingMediaWaitsForPlay()
 	{
