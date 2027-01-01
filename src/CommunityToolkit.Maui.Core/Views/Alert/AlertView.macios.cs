@@ -162,30 +162,19 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			[
 				CreateAnchorConstraint(this.SafeTopAnchor(), anchor.SafeBottomAnchor(), defaultSpacing),
 				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
-				CreateBottomFallbackConstraint()
+				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor())
 			],
 			UIView anchor =>
 			[
 				CreateAnchorConstraint(this.SafeBottomAnchor(), anchor.SafeTopAnchor(), 0),
 				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
-				CreateBottomFallbackConstraint()
+				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor())
 			]
 		};
 
 		NSLayoutConstraint.ActivateConstraints(verticalConstraints);
 		placedAnchorView = anchorView;
 		isPlacedBelowAnchorView = isBelowAnchorView;
-	}
-
-	// UIKit removes the anchor constraint together with the anchor, and might not lay out this view again: the view then still goes to the bottom
-	NSLayoutConstraint CreateBottomFallbackConstraint()
-	{
-		var constraint = this.SafeBottomAnchor().ConstraintEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing);
-		constraint.Priority = 1;
-
-		return constraint;
 	}
 
 	// Scrolling moves an anchor without laying out this view. A subview tied to the anchor moves with it, so that UIKit does, and the view can go
