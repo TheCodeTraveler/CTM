@@ -1,12 +1,13 @@
-// Windows has no way to lower other apps' audio, so there is no lowering to test there
+// MediaElement doesn't lower other apps' audio on Windows, so there is no lowering to test there
 #if !WINDOWS
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Views;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
-// DuckOthers promises the same on iOS, Mac Catalyst and Android, so these tests run on all of them. The platform files read what the operating
-// system was told or reports about other apps' audio, and the state of the platform's own player: never a ducking flag or count of the toolkit.
+// DuckOthers lowers other apps' audio on iOS and Android. Mac Catalyst runs the same tests because it makes the same audio session calls, although
+// macOS doesn't lower other apps for them. The platform files read what the operating system was told or reports about other apps' audio, and the
+// state of the platform's own player: never a ducking flag or count of the toolkit.
 [Collection(TestCollections.DisableParallelization)]
 public partial class MediaElementDuckOthersTests :
 #if ANDROID

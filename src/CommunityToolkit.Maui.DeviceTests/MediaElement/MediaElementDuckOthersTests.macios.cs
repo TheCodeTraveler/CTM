@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
-// These tests prove which calls the app's audio session gets, not that another app gets quieter: only an iPhone or a Mac with a second app shows that.
+// These tests prove which calls the app's audio session gets, not that another app gets quieter: only an iPhone with a second app shows that, and a Mac doesn't lower other apps.
 // The ones that replace the delay before the ducking ends need no wait; the tests of every platform run with the real delay.
 [Category(TestCategory.MediaElementDuckOthers)]
 public partial class MediaElementDuckOthersTests
