@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Android.Content;
 using Android.Media;
 using CommunityToolkit.Maui.Core;
+using CommunityToolkit.Maui.Core.Views;
 using CommunityToolkit.Maui.DeviceTests.Runners.HeadlessRunner;
 using CommunityToolkit.Maui.Views;
 using Microsoft.Extensions.Logging;
@@ -296,12 +297,15 @@ public partial class MediaElementDuckOthersTests
 		// Before the app op changes: the other app must get the audio focus
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
 		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
-		IEnumerable<string> Warnings() => loggerFactory.Entries.Where(static entry => entry.Level >= LogLevel.Warning).Select(static entry => entry.Message);
+		IEnumerable<string> Warnings() => loggerFactory.Entries
+			.Where(static entry => entry.Level >= LogLevel.Warning && entry.Category is nameof(MediaManager))
+			.Select(static entry => entry.Message);
 
 		try
 		{
 			await SetAudioFocusAppOpAsync("ignore");
-			Skip.If(!IsAudioFocusRefused(), "This Android build grants the audio focus although the app op TAKE_AUDIO_FOCUS is ignored, so it can't be made to refuse it.");
+			// Android checks the app op before anything else, so a grant means that the shell command failed: a skip would hide that
+			Assert.True(IsAudioFocusRefused(), "Android still grants the audio focus although the app op TAKE_AUDIO_FOCUS is ignored.");
 
 			await HostDuckingMediaElementsAsync([mediaElement], async () =>
 			{
