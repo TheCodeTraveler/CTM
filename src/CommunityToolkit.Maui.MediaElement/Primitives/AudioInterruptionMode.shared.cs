@@ -18,14 +18,16 @@ namespace CommunityToolkit.Maui.Core;
 /// modes in use let other apps' audio play, iOS may not show the media's controls on the lock screen and in Control Center.
 /// </description></item>
 /// <item><description>
-/// Mac Catalyst: <c>MediaElement</c> sets up the audio in the same way as on iOS. Whether that stops other apps' audio is up to macOS.
+/// Mac Catalyst: <c>MediaElement</c> sets up the audio in the same way as on iOS. Whether that stops or lowers other apps' audio is up to macOS.
 /// </description></item>
 /// <item><description>
 /// Android: <see cref="DoNotMix"/> takes Android's audio focus when its media starts to play, <see cref="InterruptWhenAudible"/> once its media plays and is
 /// audible. Android then tells the app that had the focus to stop. That app doesn't resume by itself when the media ends. <see cref="DuckOthers"/> takes the
 /// focus while its media plays and is audible, only to lower other apps' audio. With these three modes, the media pauses when another app or another
 /// <c>MediaElement</c> takes the focus for good. During a short interruption, such as a phone call, <see cref="IMediaElement.CurrentState"/> is
-/// <see cref="MediaElementState.Paused"/>, then <see cref="MediaElementState.Playing"/> again. The other modes don't take the focus.
+/// <see cref="MediaElementState.Paused"/>, then <see cref="MediaElementState.Playing"/> again. If Android refuses the focus, for example because the app is in the
+/// background without the foreground service of the media notification, the media stays <see cref="MediaElementState.Paused"/>. The other modes don't take the
+/// focus.
 /// </description></item>
 /// <item><description>Windows: <c>MediaElement</c> doesn't stop other apps' audio in any mode. Only <see cref="DuckOthers"/> lowers it.</description></item>
 /// </list>
@@ -101,11 +103,13 @@ public enum AudioInterruptionMode
 	InterruptWhenAudible = 3,
 
 	/// <summary>
-	/// Lowers the volume of other apps' audio while the media plays and can be heard, and brings it back when the media pauses, stops, ends, fails
-	/// or is muted. Use it for a short clip over the user's music. For longer media, use <see cref="DoNotMix"/> or <see cref="MixWithOthers"/>.
+	/// Lowers the volume of other apps' audio while the media plays and can be heard, and brings it back when the media pauses, stops, ends or
+	/// fails. Muting brings it back too, on iOS and Mac Catalyst possibly only once the media pauses. Use it for a short clip over the user's music.
+	/// For longer media, use <see cref="DoNotMix"/> or <see cref="MixWithOthers"/>.
 	/// </summary>
 	/// <remarks>
-	/// <para>Other apps' audio stays lower while the media buffers, seeks or starts its next loop. Media at volume 0 counts as muted. Media without a
+	/// <para>Other apps' audio stays lower while the media buffers, seeks or starts its next loop. When you replace the
+	/// <see cref="IMediaElement.Source"/>, it can come back up for a moment until the new media plays. Media at volume 0 counts as muted. Media without a
 	/// sound track counts as audible, so mute it.</para>
 	/// <para>Where other apps' audio can't be lowered, it keeps playing at full volume. On Android, an app that plays speech, such as a podcast app,
 	/// may pause until the media is done.</para>
