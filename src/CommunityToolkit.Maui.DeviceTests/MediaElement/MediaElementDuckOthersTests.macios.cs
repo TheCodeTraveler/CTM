@@ -418,6 +418,27 @@ public partial class MediaElementDuckOthersTests
 		AotSafeAssert.Empty(recorder.Deactivations);
 	});
 
+	// A prompt, then SpeechToText, then the next prompt: it lowers no other app, and above all doesn't take the category away from a recording
+	[Fact]
+	public Task PlayingAgainAfterSomethingElseSetTheCategoryMakesNoAudioSessionCall() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var manager = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+		delayedActions.LetTheDelayPass();
+		var session = AVAudioSession.SharedInstance();
+		session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+		var callCount = recorder.Selectors.Count;
+
+		// Act
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+		Assert.Equal(playAndRecord, session.Category.ToString());
+	});
+
 	[Theory]
 	[InlineData(AudioInterruptionMode.Default, (AVAudioSessionCategoryOptions)0, 0)]
 	[InlineData(AudioInterruptionMode.DoNotMix, (AVAudioSessionCategoryOptions)0, 0)]
