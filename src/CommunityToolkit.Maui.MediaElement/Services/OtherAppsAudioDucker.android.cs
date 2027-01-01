@@ -18,7 +18,6 @@ sealed class OtherAppsAudioDucker : Java.Lang.Object, AudioManager.IOnAudioFocus
 	readonly Action<AudioFocus> handleAudioFocusChange;
 
 	bool isDucking;
-	bool isAudioFocusRequested;
 
 	public OtherAppsAudioDucker(Looper playerLooper, Action<AudioFocus> handleAudioFocusChange)
 	{
@@ -38,6 +37,8 @@ sealed class OtherAppsAudioDucker : Java.Lang.Object, AudioManager.IOnAudioFocus
 		audioFocusRequest = requestBuilder.Build() ?? throw new InvalidOperationException($"{nameof(AudioFocusRequestClass)} cannot be null");
 	}
 
+	public bool IsAudioFocusRequested { get; private set; }
+
 	public bool TryStart()
 	{
 		if (isDucking)
@@ -47,7 +48,7 @@ sealed class OtherAppsAudioDucker : Java.Lang.Object, AudioManager.IOnAudioFocus
 
 		// A delayed grant means that a phone call holds the audio focus. Like ExoPlayer in the other modes, media that the user starts during
 		// the call plays
-		isAudioFocusRequested = true;
+		IsAudioFocusRequested = true;
 		isDucking = audioManager.RequestAudioFocus(audioFocusRequest) is AudioFocusRequest.Granted or AudioFocusRequest.Delayed;
 		if (!isDucking)
 		{
@@ -61,9 +62,9 @@ sealed class OtherAppsAudioDucker : Java.Lang.Object, AudioManager.IOnAudioFocus
 	public void Stop()
 	{
 		isDucking = false;
-		if (isAudioFocusRequested)
+		if (IsAudioFocusRequested)
 		{
-			isAudioFocusRequested = false;
+			IsAudioFocusRequested = false;
 			audioManager.AbandonAudioFocusRequest(audioFocusRequest);
 		}
 	}

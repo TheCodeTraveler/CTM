@@ -39,17 +39,23 @@ partial class MediaManager
 			return;
 		}
 
+		// The player is empty while the next media's artwork loads. A lowering that is already on stays, but none starts: artwork can take long, and
+		// there is no media to play yet
+		var isNextMediaLoading = Player.MediaItemCount is 0
+			&& MediaElement.CurrentState is MediaElementState.Opening
+			&& otherAppsAudioDucker?.IsAudioFocusRequested is true;
+
 		// PlayWhenReady stays true at the end of the media and after a failure, so it doesn't tell alone that the media plays
-		var isPlayerPrepared = Player.PlaybackState is bufferState or readyState;
+		var hasMediaToPlay = isNextMediaLoading || Player.PlaybackState is bufferState or readyState;
 
 		// The request must stay while a phone call holds the media: Android reports the end of the call to it
-		if (IsPausedByShortAudioFocusLoss && isPlayerPrepared && !Player.PlayWhenReady)
+		if (IsPausedByShortAudioFocusLoss && hasMediaToPlay && !Player.PlayWhenReady)
 		{
 			return;
 		}
 
 		IsPausedByShortAudioFocusLoss = false;
-		if (!isPlayerPrepared || !Player.PlayWhenReady || !IsAudible)
+		if (!hasMediaToPlay || !Player.PlayWhenReady || !IsAudible)
 		{
 			StopDuckingOtherApps();
 			return;

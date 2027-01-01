@@ -644,6 +644,12 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 			return;
 		}
 
+		// The empty player of a source that still loads reports no change for the stop
+		if (Player.MediaItemCount is 0)
+		{
+			StopDuckingOtherApps();
+		}
+
 		Player.SeekTo(0);
 		MediaElement.Position = TimeSpan.Zero;
 
@@ -653,6 +659,20 @@ public partial class MediaManager : Java.Lang.Object, IPlayerListener
 	}
 
 	protected virtual async partial ValueTask PlatformUpdateSource()
+	{
+		try
+		{
+			await ApplySource().ConfigureAwait(true);
+		}
+		finally
+		{
+			// A player that was already empty raises no event when no media follows, and other apps' audio would stay lowered. Posted, because the app can set the
+			// next Source or call Play() right after this one
+			Dispatcher.Dispatch(UpdateOtherAppsAudio);
+		}
+	}
+
+	async ValueTask ApplySource()
 	{
 		if (Player is null)
 		{
