@@ -14,9 +14,9 @@ public partial class MediaElementDuckOthersTests
 	const AVAudioSessionCategoryOptions mixingOptions = AVAudioSessionCategoryOptions.MixWithOthers | AVAudioSessionCategoryOptions.DuckOthers;
 	const string longAudioResource = "avplayer/long.m4a";
 
-	static readonly string playback = AVAudioSessionCategory.Playback.GetConstant()!.ToString();
-	static readonly string ambient = AVAudioSessionCategory.Ambient.GetConstant()!.ToString();
-	static readonly string playAndRecord = AVAudioSessionCategory.PlayAndRecord.GetConstant()!.ToString();
+	static readonly string playback = GetCategoryName(AVAudioSessionCategory.Playback);
+	static readonly string ambient = GetCategoryName(AVAudioSessionCategory.Ambient);
+	static readonly string playAndRecord = GetCategoryName(AVAudioSessionCategory.PlayAndRecord);
 	static readonly (bool Active, AVAudioSessionSetActiveOptions Options) activation = (true, default);
 	static readonly (bool Active, AVAudioSessionSetActiveOptions Options) deactivationNotifyingOthers = (false, AVAudioSessionSetActiveOptions.NotifyOthersOnDeactivation);
 
@@ -336,7 +336,7 @@ public partial class MediaElementDuckOthersTests
 		};
 
 		// Act
-		Poke(manager, manager.NativePlayer!, pausedWithFailedItem, "timeControlStatus");
+		Poke(manager, manager.NativePlayer ?? throw new InvalidOperationException("The MediaManager has no AVPlayer."), pausedWithFailedItem, "timeControlStatus");
 		delayedActions.LetTheDelayPass();
 
 		// Assert

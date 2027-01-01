@@ -865,7 +865,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			var player = handler.Manager!.NativePlayer!;
+			var player = GetNativePlayer(handler);
 			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not play.");
@@ -893,7 +893,7 @@ public class MediaManagerPlaybackAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			var player = handler.Manager!.NativePlayer!;
+			var player = GetNativePlayer(handler);
 			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			mediaElement.Play();
 			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not play.");

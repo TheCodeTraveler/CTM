@@ -184,8 +184,8 @@ public class MediaManagerPropertiesAppleTests : AppleMediaElementTestBase
 
 		await HostAsync(mediaElement, async handler =>
 		{
-			var player = handler.Manager!.NativePlayer!;
-			await handler.Manager.TakeSourceUpdates();
+			var player = GetNativePlayer(handler);
+			await (handler.Manager?.TakeSourceUpdates() ?? throw new InvalidOperationException("The MediaElement has no MediaManager."));
 			Assert.True(player.Muted);
 			Assert.Equal(0.4, player.Volume, precision: 3);
 

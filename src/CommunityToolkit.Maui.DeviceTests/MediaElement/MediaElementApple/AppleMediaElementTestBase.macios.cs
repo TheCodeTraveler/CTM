@@ -146,7 +146,7 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 	/// MauiMediaElement needs a parent page. The handlers are disconnected even when the test fails, because that releases the AVPlayer.
 	/// </summary>
 	internal Task HostAsync(MediaElement mediaElement, Func<AppleMediaElementHandler, Task> action) =>
-		HostAsync([mediaElement], () => action((AppleMediaElementHandler)mediaElement.Handler!));
+		HostAsync([mediaElement], () => action(Assert.IsType<AppleMediaElementHandler>(mediaElement.Handler)));
 
 	/// <summary>
 	/// The same for several media elements in one page.
@@ -187,12 +187,18 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 		}
 	}
 
+	internal static string GetCategoryName(AVAudioSessionCategory category) =>
+		category.GetConstant()?.ToString() ?? throw new InvalidOperationException($"The audio session category {category} has no name.");
+
+	internal static AVPlayer GetNativePlayer(AppleMediaElementHandler handler) =>
+		handler.Manager?.NativePlayer ?? throw new InvalidOperationException("The MediaElement has no AVPlayer.");
+
 	// A test that starts from a category that no mode uses reads only what its own MediaElements set
 	internal static AVAudioSession ResetAudioSession()
 	{
 		var session = AVAudioSession.SharedInstance();
 		session.SetCategory(AVAudioSessionCategory.SoloAmbient, 0);
-		Assert.Equal(AVAudioSessionCategory.SoloAmbient.GetConstant()!.ToString(), session.Category.ToString());
+		Assert.Equal(GetCategoryName(AVAudioSessionCategory.SoloAmbient), session.Category.ToString());
 		return session;
 	}
 

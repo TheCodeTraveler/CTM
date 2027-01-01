@@ -134,7 +134,8 @@ public class MediaManagerPropertyWindowsTests : WinMediaTestBase
 		await FlushDispatcherAsync();
 
 		// Assert
-		Assert.Equal(0.25, fixture.Player!.Volume, 3);
+		var player = fixture.Player ?? throw new InvalidOperationException("The fixture has no MediaPlayer.");
+		Assert.Equal(0.25, player.Volume, 3);
 	}
 
 	[Fact]

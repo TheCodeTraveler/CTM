@@ -192,6 +192,7 @@ public partial class MediaElementDuckOthersTests
 			view.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
 			view.Volume = ownVolume;
 		});
+		var player = fixture.Player ?? throw new InvalidOperationException("The fixture has no MediaPlayer.");
 		var failures = RecordFailures(fixture.View);
 		await InvokeOnMainThreadAsync(() =>
 		{
@@ -203,7 +204,7 @@ public partial class MediaElementDuckOthersTests
 
 		// Act
 		await InvokeOnMainThreadAsync(() => fixture.Manager.Play());
-		await WaitUntilAsync(() => fixture.Player!.PlaybackSession.Position > TimeSpan.FromSeconds(1), "The media did not play on.");
+		await WaitUntilAsync(() => player.PlaybackSession.Position > TimeSpan.FromSeconds(1), "The media did not play on.");
 
 		// Assert
 		// Without it, the test would pass also if the missing device were never asked about
