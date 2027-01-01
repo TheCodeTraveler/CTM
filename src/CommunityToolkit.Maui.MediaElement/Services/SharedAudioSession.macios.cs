@@ -197,6 +197,15 @@ static class SharedAudioSession
 		}
 	}
 
+	// Between a pause or the end of a media and the end of the ducking. Muted media can't keep other apps' audio lowered
+	internal static bool CanKeepOtherAppsLowered(AudioSessionParticipant participant)
+	{
+		lock (sessionLock)
+		{
+			return mayOtherAppsBeLowered && !participant.IsPlaying && participant.RequestedNeed == AudioSessionNeed.DuckingPlayback;
+		}
+	}
+
 	internal static void Leave(AudioSessionParticipant participant, ILogger logger)
 	{
 		lock (sessionLock)

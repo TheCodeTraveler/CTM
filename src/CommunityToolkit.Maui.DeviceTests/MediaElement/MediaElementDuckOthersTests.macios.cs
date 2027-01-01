@@ -1024,6 +1024,140 @@ public partial class MediaElementDuckOthersTests
 		}
 	});
 
+	// A paused media whose delay before the ducking ends is still pending, and that then gets a new source
+	[Fact]
+	public Task NextSourceDuringTheDelayMakesNoAudioSessionCall() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+
+		// Act
+		mediaElement.ShouldAutoPlay = true;
+		mediaElement.Source = ResourceSource(AudioResource);
+		await manager.UpdateSource();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([activation], recorder.Calls);
+		Assert.True(manager.NativePlayer!.TimeControlStatus is not AVPlayerTimeControlStatus.Paused, "The player was not told to play.");
+
+		// Act
+		manager.Pause();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+	});
+
+	// An early start would lower other apps' audio before there is media to play
+	[Fact]
+	public Task NextSourceAfterTheDelayIsNotStartedBeforeItHasLoaded() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+		delayedActions.LetTheDelayPass();
+
+		// Act
+		mediaElement.ShouldAutoPlay = true;
+		mediaElement.Source = ResourceSource(AudioResource);
+		await manager.UpdateSource();
+
+		// Assert
+		Assert.Equal(0f, manager.NativePlayer!.Rate);
+		AotSafeAssert.SequenceEqual([activation], recorder.Calls.Where(static call => call.Active));
+	});
+
+	// A Speed of 0 pauses the media, and Play() would start it at the default rate
+	[Fact]
+	public Task NextSourceAtASpeedOfZeroIsNotStartedEarly() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+
+		// Act
+		mediaElement.Speed = 0;
+		mediaElement.ShouldAutoPlay = true;
+		mediaElement.Source = ResourceSource(AudioResource);
+		await manager.UpdateSource();
+
+		// Assert
+		Assert.Equal(0f, manager.NativePlayer!.Rate);
+
+		// Act
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+	});
+
+	// AVPlayer keeps its rate when its media is replaced
+	[Fact]
+	public Task NextSourceOfPlayingMediaIsNotToldToPlayAgain() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		var player = manager.NativePlayer;
+		var recordingPlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
+		manager.NativePlayer = recordingPlayer;
+
+		try
+		{
+			// Act
+			mediaElement.ShouldAutoPlay = true;
+			mediaElement.Source = ResourceSource(AudioResource);
+			await manager.UpdateSource();
+
+			// Assert
+			AotSafeAssert.Empty(recordingPlayer.RatesSet);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+	});
+
+	[Fact]
+	public Task NextSourceAfterAFailedOneKeepsOtherAppsLowered() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		var player = manager.NativePlayer;
+		manager.NativePlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.WaitingToPlayAtSpecifiedRate };
+		using var item = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4")))) { StatusOverride = AVPlayerItemStatus.Failed };
+
+		try
+		{
+			await manager.RunItemStatusHandler(item, CancellationToken.None);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+
+		// Act
+		mediaElement.ShouldAutoPlay = true;
+		mediaElement.Source = ResourceSource(AudioResource);
+		await manager.UpdateSource();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		AotSafeAssert.Empty(recorder.Deactivations);
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+	});
+
 	[Fact]
 	public async Task HeadphoneDisconnectPausesTheMediaAndEndsTheDucking()
 	{

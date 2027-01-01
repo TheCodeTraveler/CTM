@@ -31,6 +31,8 @@ public partial class MediaElementDuckOthersTests :
 
 	public enum SilentStart { NotPlayed, Muted, VolumeZero }
 
+	public enum InsteadOfTheNextMedia { Pause, Stop, NoSource, SourceWithoutUri, NoAutoPlay, Failure, DisconnectedHandler }
+
 	/// <summary>
 	/// What the operating system does to another app's audio. The waits and assertions are called on the UI thread, which they must not block;
 	/// <see cref="IAsyncDisposable.DisposeAsync"/> is called off it.
@@ -319,6 +321,199 @@ public partial class MediaElementDuckOthersTests :
 		});
 	}
 
+	// A playlist that sets the next clip in MediaEnded: the ended player is paused until that clip has loaded
+	[Fact]
+	public async Task NextSourceSetInMediaEndedKeepsOtherAppsLoweredWhileItLoads()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource, static element =>
+		{
+			element.ShouldAutoPlay = true;
+			element.ShouldLoopPlayback = false;
+		});
+		var nextMediaSetTask = SetNextMediaWhenEndedAsync(mediaElement, () =>
+		{
+			mediaElement.ShouldLoopPlayback = true;
+			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+		});
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// Act
+			await nextMediaSetTask;
+
+			// Assert
+			var staysLoweredTask = otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(5));
+			await Task.Delay(TimeSpan.FromSeconds(3.5));
+
+			// Act
+			server.Release();
+
+			// Assert
+			await WaitUntilPlayingAsync(mediaElement);
+			await staysLoweredTask;
+
+			// Act
+			mediaElement.Pause();
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ReplacingThePlayingSourceKeepsOtherAppsLoweredWhileTheNewMediaLoads(bool shouldAutoPlay)
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, element => element.ShouldAutoPlay = shouldAutoPlay);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// Act
+			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+			if (!shouldAutoPlay)
+			{
+				mediaElement.Play();
+			}
+
+			// Assert
+			var staysLoweredTask = otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(4));
+			await Task.Delay(TimeSpan.FromSeconds(2));
+
+			// Act
+			server.Release();
+
+			// Assert
+			await WaitUntilShortToneOpenedAsync(mediaElement);
+			await WaitUntilPlayingAsync(mediaElement);
+			await staysLoweredTask;
+		});
+	}
+
+	// The next clip keeps other apps' audio lowered until something says that it isn't going to play
+	[Theory]
+	[InlineData(InsteadOfTheNextMedia.Pause)]
+	[InlineData(InsteadOfTheNextMedia.Stop)]
+	[InlineData(InsteadOfTheNextMedia.NoSource)]
+	[InlineData(InsteadOfTheNextMedia.SourceWithoutUri)]
+	[InlineData(InsteadOfTheNextMedia.NoAutoPlay)]
+	[InlineData(InsteadOfTheNextMedia.Failure)]
+	[InlineData(InsteadOfTheNextMedia.DisconnectedHandler)]
+	public async Task OtherAppsComeBackWhenTheNextMediaDoesNotPlay(InsteadOfTheNextMedia instead)
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource, static element =>
+		{
+			element.ShouldAutoPlay = true;
+			element.ShouldLoopPlayback = false;
+		});
+		var nextMediaSetTask = SetNextMediaWhenEndedAsync(mediaElement, () =>
+		{
+			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+		});
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await otherAppsAudio.WaitUntilLoweredAsync();
+			await nextMediaSetTask;
+
+			// Longer than the delay before the ducking ends on iOS
+			await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
+
+			// Act
+			switch (instead)
+			{
+				case InsteadOfTheNextMedia.Pause:
+					mediaElement.Pause();
+					break;
+				case InsteadOfTheNextMedia.Stop:
+					mediaElement.Stop();
+					break;
+				case InsteadOfTheNextMedia.NoSource:
+					mediaElement.Source = null;
+					break;
+				case InsteadOfTheNextMedia.SourceWithoutUri:
+					mediaElement.Source = new UriMediaSource();
+					break;
+				case InsteadOfTheNextMedia.NoAutoPlay:
+					mediaElement.ShouldAutoPlay = false;
+					mediaElement.Source = MediaSource.FromResource(toneResource);
+					break;
+				case InsteadOfTheNextMedia.Failure:
+					await LoadFailingSourceAsync(mediaElement);
+					break;
+				case InsteadOfTheNextMedia.DisconnectedHandler:
+					mediaElement.Handler?.DisconnectHandler();
+					break;
+				default:
+					throw new ArgumentOutOfRangeException(nameof(instead), instead, null);
+			}
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
+	[Fact]
+	public async Task MutedNextSourceLetsOtherAppsComeBack()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource, static element =>
+		{
+			element.ShouldAutoPlay = true;
+			element.ShouldLoopPlayback = false;
+		});
+		var nextMediaSetTask = SetNextMediaWhenEndedAsync(mediaElement, () =>
+		{
+			mediaElement.ShouldMute = true;
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+		});
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// Act
+			await nextMediaSetTask;
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
+	// Call it before the media can end. Its wait also keeps the handler alive, which MediaElement's events hold only weakly
+	static async Task SetNextMediaWhenEndedAsync(MediaElement mediaElement, Action setNextMedia)
+	{
+		var nextMediaSetSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		void OnMediaEnded(object? sender, EventArgs e)
+		{
+			mediaElement.MediaEnded -= OnMediaEnded;
+			setNextMedia();
+			nextMediaSetSource.TrySetResult();
+		}
+
+		mediaElement.MediaEnded += OnMediaEnded;
+		await nextMediaSetSource.Task.WaitAsync(TimeSpan.FromMilliseconds(playerTimeout));
+	}
+
 	static Task<MediaElement> CreateDuckingMediaElementAsync(string resource, Action<MediaElement>? configure = null) =>
 		InvokeOnMainThreadAsync(() =>
 		{
@@ -401,6 +596,64 @@ public partial class MediaElementDuckOthersTests :
 		finally
 		{
 			mediaElement.MediaFailed -= OnMediaFailed;
+		}
+	}
+
+	// A slow server for the next media and its artwork: it serves both, and answers neither before Release()
+	sealed class HeldMediaServer : IDisposable
+	{
+		const string mediaPath = "/next.wav";
+		const string artworkPath = "/art.png";
+
+#if ANDROID
+		readonly LoopbackHttpServer server;
+#else
+		readonly AppleLoopbackHttpServer server;
+#endif
+		readonly TaskCompletionSource[] heldResponseSources;
+
+		HeldMediaServer(byte[] media, byte[] artwork)
+		{
+#if ANDROID
+			server = new(new Dictionary<string, (byte[] Body, string ContentType)>(StringComparer.Ordinal)
+			{
+				[mediaPath] = (media, "audio/wav"),
+				[artworkPath] = (artwork, "image/png")
+			});
+#else
+			server = new();
+			server.Add(mediaPath, media, "audio/wav");
+			server.Add(artworkPath, artwork, "image/png");
+#endif
+			heldResponseSources = [server.HoldResponses(mediaPath), server.HoldResponses(artworkPath)];
+		}
+
+		public Uri MediaUri => server.GetUri(mediaPath);
+
+		public Uri ArtworkUri => server.GetUri(artworkPath);
+
+		public static async Task<HeldMediaServer> StartAsync() => new(await ReadAppPackageFileAsync(shortToneResource), await ReadAppPackageFileAsync("exoplayer/art.png"));
+
+		public void Release()
+		{
+			foreach (var heldResponseSource in heldResponseSources)
+			{
+				heldResponseSource.TrySetResult();
+			}
+		}
+
+		public void Dispose()
+		{
+			Release();
+			server.Dispose();
+		}
+
+		static async Task<byte[]> ReadAppPackageFileAsync(string path)
+		{
+			await using var file = await FileSystem.OpenAppPackageFileAsync(path);
+			using var content = new MemoryStream();
+			await file.CopyToAsync(content);
+			return content.ToArray();
 		}
 	}
 

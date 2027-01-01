@@ -377,6 +377,16 @@ public partial class MediaManager : IDisposable
 			}
 
 			CurrentItemErrorObserver = observer;
+
+			// The player is paused after the end of a media, and PlayerItemStatusChanged starts the next one only once it has loaded: other apps' audio
+			// would come back up until then. A player that is told to play now waits for its media, which counts as playing
+			if (MediaElement.ShouldAutoPlay
+				&& MediaElement.Speed is not 0
+				&& audioSessionParticipant is AudioSessionParticipant participant
+				&& SharedAudioSession.CanKeepOtherAppsLowered(participant))
+			{
+				PlayAtSpeed();
+			}
 		}
 
 		return ValueTask.CompletedTask;
