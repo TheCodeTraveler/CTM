@@ -185,14 +185,7 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		return GetHeight() > heightAbove && heightBelow > heightAbove;
 	}
 
-	// The height that the whole message needs. Not the height of a frame: a view that shrank to the room above its anchor would always fit there,
-	// and shrink to nothing while the anchor is scrolled to the top. The width comes from Container, which base.LayoutSubviews has laid out.
-	double GetHeight()
-	{
-		var fittingSize = new CGSize(Container.Frame.Width, UILayoutFittingCompressedSize.Height);
-
-		return Container.SystemLayoutSizeFittingSize(fittingSize, (float)UILayoutPriority.Required, (float)UILayoutPriority.FittingSizeLevel).Height + (2 * defaultSpacing);
-	}
+	double GetHeight() => Container.Frame.Height + (2 * defaultSpacing);
 
 	(double Above, double Below) GetHeightsNextTo(UIView anchorView)
 	{
