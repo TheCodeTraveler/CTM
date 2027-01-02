@@ -1561,9 +1561,10 @@ public partial class SnackbarTests
 			if (isOpening)
 			{
 				Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
-				await WaitForTheWindowToSettleAsync(decorView);
 			}
 
+			// The end of the animation that just ran must not count for the one that follows
+			await WaitForTheWindowToSettleAsync(decorView);
 			using var animations = SetAnimatorDurationScale(5);
 			using var keyboardAnimation = new KeyboardAnimationRecorder(decorView);
 			if (isOpening)
