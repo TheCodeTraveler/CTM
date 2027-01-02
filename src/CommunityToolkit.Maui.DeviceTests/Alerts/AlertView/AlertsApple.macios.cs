@@ -37,7 +37,7 @@ static class AlertsApple
 	public static PaddedButton? GetActionButton(this AlertView alertView) => alertView.Children.OfType<PaddedButton>().SingleOrDefault();
 
 	// The attributed title is what the button draws
-	public static string GetDrawnText(this UIButton button) => GetDrawnTitle(button).Value;
+	public static string GetDrawnText(this UIButton button) => GetDrawnTitle(button).Value ?? string.Empty;
 
 	public static UIColor? GetDrawnTextColor(this UIButton button) => GetDrawnTitle(button).GetAttribute(UIStringAttributeKey.ForegroundColor, 0, out _) as UIColor;
 
