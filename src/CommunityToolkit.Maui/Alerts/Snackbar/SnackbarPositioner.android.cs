@@ -171,8 +171,8 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 
 		hadRoomAboveAnchor = hasRoomAboveAnchor;
 
-		// Never behind the keys
-		edge = Math.Min(edge + remainingDistance, bottom);
+		// Never behind the keys. On its way between two places it stays below the status bar: the window can slide the place it left above it
+		edge = Math.Min(Math.Max(edge + remainingDistance, top + snackbarView.Height + topMargin + bottomMargin), bottom);
 		lastEdgeOnScreen = edge - currentWindow.Pan;
 
 		// Not the snackbar's own location: it includes the scale of Material's appear animation

@@ -1250,6 +1250,7 @@ public partial class SnackbarTests
 			// Assert
 			await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
 			AssertSlides(recorder, bottomAboveTheAnchor, GetBottomOnScreen(snackbarView));
+			Assert.All(recorder.Frames, frame => Assert.True(frame.Top >= GetTopInset(decorView), $"A frame draws the snackbar from {frame.Top} px, over the status bar: {recorder}."));
 		}, spaceAboveTheFieldAtTheTop: 160);
 	}
 
