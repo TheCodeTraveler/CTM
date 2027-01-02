@@ -11,6 +11,7 @@ public abstract partial class AlertsTestBase
 	Application? previousApplication;
 	ToastObserver? toastObserver;
 	bool releaseAccessibilityService;
+	int? showImeWithHardKeyboardToRestore;
 
 	protected ToastObserver ToastObserver => toastObserver ?? throw new InvalidOperationException($"{nameof(PreparePlatformAsync)} was not called, or the test class does not observe toasts.");
 
@@ -61,6 +62,33 @@ public abstract partial class AlertsTestBase
 	// Application.Current can also be set to null (or to the runner's application) by a test.
 	protected void RememberApplicationToRestore() => previousApplication ??= Application.Current;
 
+	// Call it in place of SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow. Android shows no soft keyboard on a device that reports a
+	// hardware keyboard, as the emulators of Android 16 and later do on CI, unless the user asks for it. So the test asks for it, and
+	// CleanUpAlertsAsync puts the setting back.
+	protected async Task ShowTheSoftKeyboardOrSkipAsync()
+	{
+		if (HasHardwareKeyboard() && GetShowImeWithHardKeyboard() is not 1 && MauiTestInstrumentation.Current is not null)
+		{
+			// The shell command connects the UiAutomation, which switches an accessibility service on (see PreparePlatformAsync)
+			releaseAccessibilityService |= !GetAccessibilityManager().IsEnabled;
+			showImeWithHardKeyboardToRestore = GetShowImeWithHardKeyboard();
+			await SetShowImeWithHardKeyboardAsync(1);
+			await AssertHelpers.AssertEventually(() => GetShowImeWithHardKeyboard() is 1, timeout: 5000, message: "The setting that shows the soft keyboard next to a hardware keyboard did not change.");
+		}
+
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+	}
+
+	static bool HasHardwareKeyboard() =>
+		SoftKeyboardHelpers.RunnerActivity.Resources?.Configuration is Android.Content.Res.Configuration configuration
+		&& configuration.Keyboard != Android.Content.Res.KeyboardType.Nokeys
+		&& configuration.HardKeyboardHidden != Android.Content.Res.HardKeyboardHidden.Yes;
+
+	static int GetShowImeWithHardKeyboard() => Android.Provider.Settings.Secure.GetInt(SoftKeyboardHelpers.RunnerActivity.ContentResolver, "show_ime_with_hard_keyboard", 0);
+
+	// A shell command of the UiAutomation must not run on the UI thread
+	static Task SetShowImeWithHardKeyboardAsync(int value) => Task.Run(() => AndroidRuntimePermissions.RunShellCommand($"settings put secure show_ime_with_hard_keyboard {value}"));
+
 	static Android.Views.Accessibility.AccessibilityManager GetAccessibilityManager() =>
 		Android.App.Application.Context.GetSystemService(Android.Content.Context.AccessibilityService) as Android.Views.Accessibility.AccessibilityManager
 			?? throw new InvalidOperationException("The app has no AccessibilityManager.");
@@ -101,6 +129,13 @@ public abstract partial class AlertsTestBase
 				toastObserver?.Dispose();
 				toastObserver = null;
 				ResetToolkitAlertState();
+
+				// Before the accessibility service is released: the shell command connects the UiAutomation again
+				if (showImeWithHardKeyboardToRestore is int showImeWithHardKeyboard)
+				{
+					showImeWithHardKeyboardToRestore = null;
+					await SetShowImeWithHardKeyboardAsync(showImeWithHardKeyboard);
+				}
 			}
 			finally
 			{
