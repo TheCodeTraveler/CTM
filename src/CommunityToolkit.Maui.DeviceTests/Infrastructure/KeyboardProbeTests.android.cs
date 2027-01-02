@@ -17,6 +17,7 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 	const int cyclesPerBatch = 20;
 	static readonly TimeSpan budget = TimeSpan.FromMinutes(60);
 	static readonly Stopwatch sinceStart = Stopwatch.StartNew();
+	static readonly Stopwatch sinceHide = new();
 	static int totalShows;
 	static int totalSlow;
 
@@ -48,6 +49,7 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 					var view = (AView)handler.PlatformView!;
 					await ShowAsync(view, cycle, async () => await entry.ShowKeyboardAsync(), $"batch={batch} cycle={cycle} page");
 					Assert.True(entry.IsFocused, "The Entry lost the focus.");
+					sinceHide.Restart();
 					await entry.HideKeyboardAsync();
 				});
 			}
@@ -76,6 +78,7 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 				field.RequestFocus();
 				await ShowAsync(field, cycle, () => Task.FromResult(inputMethodManager.ShowSoftInput(field, 0)), $"batch={batch} cycle={cycle} dialog");
 				Assert.True(field.IsFocused, "The field of the dialog lost the focus.");
+				sinceHide.Restart();
 				inputMethodManager.HideSoftInputFromWindow(field.WindowToken, HideSoftInputFlags.None);
 				Assert.True(await SoftKeyboardHelpers.WaitUntilHiddenInAsync(field), "The keyboard of the dialog did not hide.");
 			}
@@ -89,7 +92,11 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 	static async Task ShowAsync(AView view, int cycle, Func<Task<bool>> requestKeyboardAsync, string description)
 	{
 		var frame = await VisibleFrame.RecordWithoutKeyboardAsync(view);
-		await Task.Delay(340 + (cycle % 5 * 30));
+		var untilTheRiskyMoment = TimeSpan.FromMilliseconds(790 + (cycle % 5 * 25)) - sinceHide.Elapsed;
+		if (untilTheRiskyMoment > TimeSpan.Zero)
+		{
+			await Task.Delay(untilTheRiskyMoment);
+		}
 
 		var stopwatch = Stopwatch.StartNew();
 		totalShows++;
