@@ -87,6 +87,20 @@ public partial class AlertView
 	// On iOS 27, the windows of the keyboard have a UIScreen of their own each, and UIKit converts no frame from one to the other
 	static CGRect GetFrameOnScreen(UIView view, UIWindow window) => view.ConvertRectToCoordinateSpace(view.Bounds, window.Screen.CoordinateSpace);
 
+	// UIKit animates a superview of the input view
+	static bool IsSlidingIn(UIView inputView)
+	{
+		for (UIView? view = inputView; view is not null; view = view.Superview)
+		{
+			if (view.Layer.AnimationKeys?.Length > 0)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	static UIView? FindFocusedView(UIView view) =>
 		view.IsFirstResponder ? view : view.Subviews.Select(FindFocusedView).FirstOrDefault(static focusedView => focusedView is not null);
 
@@ -306,7 +320,7 @@ public partial class AlertView
 		// An open Picker never gets the reload, because its text field refuses that action
 		if (keyWindow is not null && FindFocusedView(keyWindow) is UIView { InputView: UIView inputView } focusedView)
 		{
-			StayAboveInputView(inputView, focusedView.InputAccessoryView);
+			StayAboveInputView(inputView, focusedView);
 			return;
 		}
 
@@ -315,7 +329,7 @@ public partial class AlertView
 	}
 
 	// UIKit gives an input view its final frame before it slides in. Until then it is in no window or below the screen, and UIKit has yet to report it
-	void StayAboveInputView(UIView inputView, UIView? accessoryView)
+	void StayAboveInputView(UIView inputView, UIView focusedView)
 	{
 		if (inputView.Window is not UIWindow inputViewWindow || Window?.Screen is not UIScreen screen || keyboardLimitConstraint is null)
 		{
@@ -323,25 +337,37 @@ public partial class AlertView
 		}
 
 		var frameOnScreen = GetFrameOnScreen(inputView, inputViewWindow);
-		if (accessoryView?.Window is UIWindow accessoryViewWindow)
+		if (focusedView.InputAccessoryView is UIView { Window: UIWindow accessoryViewWindow } accessoryView)
 		{
 			frameOnScreen = CGRect.Union(frameOnScreen, GetFrameOnScreen(accessoryView, accessoryViewWindow));
 		}
 
 		heightCoveredByKeyboard = GetHeightCoveredBy(frameOnScreen, screen);
 
+		// No layout here: this view has yet to get its first one, and Show can run while UIKit lays out the page
+		keyboardLimitConstraint.Constant = -(heightCoveredByKeyboard + spacing);
+
+		// .NET MAUI still moves the page for an input view that slides in. Not for one that is open: the next report is then about another focused field,
+		// and the page that scrolls to it must not move the alert
+		isKeyboardHeightChanging = IsSlidingIn(inputView);
+		ReadAnchorForAWhile(defaultPageAnimationDurationInSeconds);
+
+		// On an iPad, UIKit puts its shortcuts bar above an input view that has no accessory view, and only its report includes that bar
+		if (focusedView.InputAccessoryView is null && TraitCollection.UserInterfaceIdiom is UIUserInterfaceIdiom.Pad)
+		{
+			if (!isKeyboardHeightChanging && frameOnScreen.Top < screen.Bounds.Bottom)
+			{
+				focusedView.ReloadInputViews();
+			}
+
+			return;
+		}
+
 		// The place is known, and on iOS 27 UIKit can report the end of this change without the input accessory view
 		if (heightCoveredByKeyboard > 0)
 		{
 			StopObservingOpeningKeyboard();
 		}
-
-		// No layout here: this view has yet to get its first one, and Show can run while UIKit lays out the page
-		keyboardLimitConstraint.Constant = -(heightCoveredByKeyboard + spacing);
-
-		// The input view may still be sliding in, and .NET MAUI then still moves the page
-		isKeyboardHeightChanging = true;
-		ReadAnchorForAWhile(defaultPageAnimationDurationInSeconds);
 	}
 
 	void StopFollowingKeyboard()
