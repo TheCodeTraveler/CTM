@@ -41,6 +41,9 @@ public partial class Snackbar
 		return new CGRect(cornerRadius.BottomLeft, cornerRadius.TopLeft, cornerRadius.TopRight, cornerRadius.BottomRight);
 	}
 
+	static bool IsBeingPresented(UIViewController? viewController) =>
+		viewController is not null && (viewController.IsBeingPresented || IsBeingPresented(viewController.ParentViewController));
+
 	// As on Android, every Snackbar dismisses the one that is shown, and waits only for its own to be gone
 	async Task DismissPlatform(CancellationToken token)
 	{
@@ -92,9 +95,6 @@ public partial class Snackbar
 		shownPlatformSnackbar = platformSnackbar;
 		snackbarQueue.ShowWhenScreenIsFree(platformSnackbar);
 	}
-
-	static bool IsBeingPresented(UIViewController? viewController) =>
-		viewController is not null && (viewController.IsBeingPresented || IsBeingPresented(viewController.ParentViewController));
 
 	// .NET MAUI gives a popup its handler before UIKit has presented it, so the wait for a modal page without one does not cover a popup
 	async Task WaitUntilPresentedPopupIsLoaded(CancellationToken token)
