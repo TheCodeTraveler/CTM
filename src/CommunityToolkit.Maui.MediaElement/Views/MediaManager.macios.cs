@@ -1428,13 +1428,15 @@ public partial class MediaManager : IDisposable
 
 	bool TryPostponePlay()
 	{
-		if (!SharedAudioSession.TryPostponeUntilDeactivated(PlayPostponedMedia))
+		// Set first: with Play() on a background thread, the main thread can run PlayPostponedMedia as soon as it is queued
+		isPlayPostponed = true;
+		if (SharedAudioSession.TryPostponeUntilDeactivated(PlayPostponedMedia))
 		{
-			return false;
+			return true;
 		}
 
-		isPlayPostponed = true;
-		return true;
+		isPlayPostponed = false;
+		return false;
 	}
 
 	void PlayPostponedMedia()
