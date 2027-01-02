@@ -88,6 +88,8 @@ public partial class ToastTests
 			AlertsApple.AssertClose(alertView.Bounds.GetMidY(), icon.GetMidY());
 			AlertsApple.AssertClose(10, text.Left + label.LeftPadding - icon.Right);
 			Assert.Equal(12, (double)imageView.Layer.CornerRadius);
+			// A Mac icon stands in a margin, which the circle leaves out
+			Assert.Equal(OperatingSystem.IsMacCatalyst() ? 824.0 / 1024 : 1, (double)imageView.Layer.ContentsRect.Width, 3);
 		});
 	}
 

@@ -15,6 +15,10 @@ sealed class AppIconView : UIView
 			TranslatesAutoresizingMaskIntoConstraints = false
 		};
 		imageView.Layer.CornerRadius = (nfloat)(iconSize / 2);
+#if MACCATALYST
+		// A Mac icon stands in a margin, 824 of 1024 wide: without it, the icon fills the circle, as on iOS
+		imageView.Layer.ContentsRect = new CGRect(100.0 / 1024, 100.0 / 1024, 824.0 / 1024, 824.0 / 1024);
+#endif
 		AddSubview(imageView);
 
 		imageView.LeadingAnchor.ConstraintEqualTo(LeadingAnchor, (nfloat)leadingSpacing).Active = true;
