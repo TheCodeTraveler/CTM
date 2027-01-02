@@ -129,26 +129,26 @@ static class AlertsApple
 	{
 		textField.InputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
 
-		return FocusAndWaitForInputViewsAsync(textField);
+		return FocusAndWaitForInputViewAsync(textField);
 	}
 
-	public static async Task<double> FocusAndWaitForInputViewsAsync(UIView view)
+	public static async Task<double> FocusAndWaitForInputViewAsync(UITextField textField)
 	{
-		var window = view.Window ?? throw new InvalidOperationException("The view is in no window.");
+		var inputView = textField.InputView ?? throw new InvalidOperationException("The text field has no input view of its own.");
+		var window = textField.Window ?? throw new InvalidOperationException("The text field is in no window.");
 
 		// .NET MAUI gives its text fields an accessory view, which is docked on top of the input view
-		var dockedHeight = (view.InputView?.Frame.Height ?? 0) + (view.InputAccessoryView?.Frame.Height ?? 0);
-		bool IsInAWindow() => (view.InputView ?? view.InputAccessoryView)?.Window is not null;
+		var dockedHeight = inputView.Frame.Height + (textField.InputAccessoryView?.Frame.Height ?? 0);
 
 		var keyboardFrame = await ChangeKeyboardAsync(window,
 			changeKeyboard: () =>
 			{
-				view.ReloadInputViews();
-				view.BecomeFirstResponder();
+				textField.ReloadInputViews();
+				textField.BecomeFirstResponder();
 			},
 			// The top: UIKit also reports the end of the closing of an earlier keyboard, with a frame just below the window
-			isExpected: frame => IsInAWindow() && frame.Height >= dockedHeight - 0.5 && frame.Top < window.Bounds.Bottom && frame.Bottom >= window.Bounds.Bottom,
-			describeFailure: frame => $"The docked input view did not show: the view {(view.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(IsInAWindow() ? "is" : "is not")} in a window, and UIKit's last keyboard frame is {frame}.");
+			isExpected: frame => inputView.Window is not null && frame.Height >= dockedHeight - 0.5 && frame.Top < window.Bounds.Bottom && frame.Bottom >= window.Bounds.Bottom,
+			describeFailure: frame => $"The docked input view did not show: the text field {(textField.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(inputView.Window is null ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {frame}.");
 
 		return keyboardFrame.Top;
 	}

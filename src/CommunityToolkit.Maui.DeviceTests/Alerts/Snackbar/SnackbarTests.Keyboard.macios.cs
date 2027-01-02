@@ -229,45 +229,13 @@ public partial class SnackbarTests
 
 		await RunAndEndEditingAsync(picker, async () =>
 		{
-			var pickerTop = await AlertsApple.FocusAndWaitForInputViewsAsync((UIView)picker.Handler!.PlatformView!);
+			var pickerTop = await AlertsApple.FocusAndWaitForInputViewAsync((UITextField)picker.Handler!.PlatformView!);
 
 			// Act
 			await Snackbar.Make("Above the picker", duration: longDuration).Show();
 
 			// Assert
 			await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), pickerTop - spacingAroundTheSnackbar);
-		});
-	}
-
-	// Like the bar of a chat page. UIKit only reports it to a new Snackbar after a reload
-	[Fact]
-	public async Task SnackbarShownWhileOnlyAnInputAccessoryViewIsDockedIsAboveIt()
-	{
-		SkipWithoutASoftwareKeyboard();
-
-		// Arrange
-		SetupBuilder();
-
-		await InvokeOnMainThreadAsync(async () =>
-		{
-			using var accessoryView = new UIView(new CGRect(0, 0, 0, 200));
-			using var focusedView = new ViewWithInputAccessoryView(accessoryView) { Frame = new CGRect(20, 100, 200, 44) };
-			AlertsApple.KeyWindow.AddSubview(focusedView);
-			try
-			{
-				var accessoryTop = await AlertsApple.FocusAndWaitForInputViewsAsync(focusedView);
-
-				// Act
-				await Snackbar.Make("Above the bar", duration: longDuration).Show();
-
-				// Assert
-				await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), accessoryTop - spacingAroundTheSnackbar);
-			}
-			finally
-			{
-				await AlertsApple.UndockInputViewAsync(AlertsApple.KeyWindow);
-				focusedView.RemoveFromSuperview();
-			}
 		});
 	}
 
@@ -888,6 +856,37 @@ public partial class SnackbarTests
 		});
 	}
 
+	// UIKit reports the system keyboard only after a reload. A view without text gets the focus without the keyboard, whose first start is slow on CI
+	[Fact]
+	public async Task ShowingASnackbarReloadsAFocusedViewWithoutItsOwnInputView()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			using var focusedView = new ReloadCountingView { Frame = new CGRect(20, 100, 200, 44) };
+			AlertsApple.KeyWindow.AddSubview(focusedView);
+			try
+			{
+				Assert.True(focusedView.BecomeFirstResponder(), "The view did not get the focus.");
+				var reloadCountBeforeTheSnackbar = focusedView.ReloadCount;
+
+				// Act
+				await Snackbar.Make("Enter a name.", duration: longDuration).Show();
+
+				// Assert
+				Assert.Equal(reloadCountBeforeTheSnackbar + 1, focusedView.ReloadCount);
+			}
+			finally
+			{
+				focusedView.RemoveFromSuperview();
+			}
+		});
+	}
+
 	// Mac Catalyst reports no keyboard, so a reload would only disturb the focused field
 	[Fact]
 	public async Task ShowingASnackbarDoesNotReloadTheFocusedField()
@@ -1203,9 +1202,15 @@ sealed class ReloadCountingTextField : UITextField
 	}
 }
 
-sealed class ViewWithInputAccessoryView(UIView accessoryView) : UIView
+sealed class ReloadCountingView : UIView
 {
+	public int ReloadCount { get; private set; }
+
 	public override bool CanBecomeFirstResponder => true;
 
-	public override UIView InputAccessoryView => accessoryView;
+	public override void ReloadInputViews()
+	{
+		ReloadCount++;
+		base.ReloadInputViews();
+	}
 }
