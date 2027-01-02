@@ -299,7 +299,7 @@ public partial class ToastTests
 			var first = new Toast { Text = "First", Duration = ToastDuration.Long };
 			await first.Show();
 			first.Dispose();
-			await new Toast { Text = "Second", Duration = ToastDuration.Long }.Show();
+			await ShowAndWaitForDisplayAsync(new Toast { Text = "Second", Duration = ToastDuration.Long });
 			var laterPlatformToast = Assert.IsType<PlatformToast>(GetPlatformToast(), exactMatch: false);
 
 			first.Dispose();
