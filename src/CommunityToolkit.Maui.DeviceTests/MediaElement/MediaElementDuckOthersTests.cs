@@ -547,7 +547,7 @@ public partial class MediaElementDuckOthersTests :
 		});
 	}
 
-	// Call it before the media can end. Its wait also keeps the handler alive, which MediaElement's events hold only weakly
+	// Call it before the media can end. MediaElement's events hold handlers only weakly: the removal after the wait keeps this one alive until then
 	static async Task SetNextMediaWhenEndedAsync(MediaElement mediaElement, Action setNextMedia)
 	{
 		var nextMediaSetSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -559,7 +559,14 @@ public partial class MediaElementDuckOthersTests :
 		}
 
 		mediaElement.MediaEnded += OnMediaEnded;
-		await nextMediaSetSource.Task.WaitAsync(TimeSpan.FromMilliseconds(playerTimeout));
+		try
+		{
+			await nextMediaSetSource.Task.WaitAsync(TimeSpan.FromMilliseconds(playerTimeout));
+		}
+		finally
+		{
+			mediaElement.MediaEnded -= OnMediaEnded;
+		}
 	}
 
 	static Task<MediaElement> CreateDuckingMediaElementAsync(string resource, Action<MediaElement>? configure = null) =>
