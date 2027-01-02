@@ -990,6 +990,30 @@ public partial class MediaElementDuckOthersTests
 		}
 	});
 
+	// Only a player without media can report that it plays then: a start with media is held back before
+	[Fact]
+	public Task PlaybackReportedDuringTheDeactivationUsesTheAudioSessionOnlyAfterwards() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		using var withoutMedia = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		StartTheDeactivation(ducking, delayedActions);
+		var callCount = recorder.Selectors.Count;
+
+		// Act
+		ReportTimeControlStatus(withoutMedia, AVPlayerTimeControlStatus.WaitingToPlayAtSpecifiedRate);
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+
+		// Act
+		delayedActions.FinishDeactivation();
+
+		// Assert
+		Assert.Single(recorder.Calls, static call => call.Active);
+		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+	});
+
 	// The pause that holds a native start back is reported during the deactivation too, and is outdated once the media plays
 	[Fact]
 	public Task PauseReportedDuringTheDeactivationDoesNotEndThePlaybackThatStartsAfterwards() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
