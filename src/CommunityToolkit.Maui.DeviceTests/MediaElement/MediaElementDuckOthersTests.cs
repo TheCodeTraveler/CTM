@@ -456,6 +456,8 @@ public partial class MediaElementDuckOthersTests :
 					mediaElement.Source = MediaSource.FromResource(toneResource);
 					break;
 				case InsteadOfTheNextMedia.Failure:
+					// Android loads a source after its artwork, which is held
+					mediaElement.MetadataArtworkSource = null;
 					await LoadFailingSourceAsync(mediaElement);
 					break;
 				case InsteadOfTheNextMedia.DisconnectedHandler:
