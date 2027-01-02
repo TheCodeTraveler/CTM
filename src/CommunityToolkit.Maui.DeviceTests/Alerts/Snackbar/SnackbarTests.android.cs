@@ -681,6 +681,43 @@ public partial class SnackbarTests
 		});
 	}
 
+	// An anchor at the bottom of the page is near the bottom of every window, so only a new read of its place finds it there
+	[Fact]
+	public async Task AnchoredSnackbarFollowsItsAnchorWhenTheWindowIsResized()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.End, Margin = new Thickness(0, 0, 0, 100) };
+
+		await RunOnPageAsync(new Grid { Children = { anchor } }, async decorView =>
+		{
+			var activity = AlertsAndroid.Activity;
+			var requestedOrientation = activity.RequestedOrientation;
+			activity.RequestedOrientation = ScreenOrientation.Portrait;
+			try
+			{
+				await AssertEventually(() => IsPortrait(decorView), timeout: 10000, message: "The window is not in portrait.");
+				var anchorView = (View)anchor.Handler!.PlatformView!;
+				var snackbarView = await ShowSnackbarAsync("Follows its anchor", anchor);
+				await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor");
+
+				// Act
+				activity.RequestedOrientation = ScreenOrientation.Landscape;
+				await AssertEventually(() => !IsPortrait(decorView), timeout: 10000, message: "The window did not turn to landscape.");
+
+				// Assert
+				await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor in landscape");
+			}
+			finally
+			{
+				// The tests after this one expect the window in the orientation it had
+				activity.RequestedOrientation = requestedOrientation;
+				await Wait(() => IsPortrait(decorView), timeout: 10000);
+			}
+		});
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
