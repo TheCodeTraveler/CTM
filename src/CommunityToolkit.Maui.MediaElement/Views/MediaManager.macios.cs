@@ -37,7 +37,7 @@ public partial class MediaManager : IDisposable
 	// Opened media without a video track shows its artwork as the poster, so a change of the artwork replaces the poster
 	bool showsArtworkPoster;
 
-	// On iOS 17 and 18, a player that is paused and told to play again at once, before its media has loaded, reports the pause once more afterwards,
+	// Before iOS 26, a player that is paused and told to play again at once, before its media has loaded, reports the pause once more afterwards,
 	// although it starts once the media has loaded. iOS 26 corrects that report itself, and can send it after a real pause too
 	bool IsReportedPauseOutdated => !OperatingSystem.IsIOSVersionAtLeast(26)
 		&& Player is { TimeControlStatus: AVPlayerTimeControlStatus.Paused, Rate: not 0, CurrentItem.Status: AVPlayerItemStatus.Unknown };
@@ -189,7 +189,7 @@ public partial class MediaManager : IDisposable
 	protected virtual partial void PlatformPlay()
 	{
 		// Media that played to its end has nothing left to play: Play() starts it again from its start, as on Android. Only loaded media can have
-		// ended, and on iOS 17 and 18 the current time of media that still loads waits for the server, which would block the main thread
+		// ended, and before iOS 26 the current time of media that still loads waits for the server, which would block the main thread
 		if (Player is not null && PlayerItem?.Status is AVPlayerItemStatus.ReadyToPlay && Player.CurrentTime == PlayerItem.Duration)
 		{
 			Player.Seek(CMTime.Zero);

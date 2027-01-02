@@ -285,7 +285,7 @@ public partial class MediaElementDuckOthersTests
 	}
 
 	// A failed item can leave its player waiting for good, with no further change of the time control status
-	// iOS 17 and 18 report such a player as Paused all the time, which the product ignores: the real pause must still end the ducking
+	// Before iOS 26, such a player is reported as Paused all the time, which the product ignores: the real pause must still end the ducking
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -344,7 +344,7 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
-	// iOS 17 and 18 report the player as Paused before the failure, so no change of its status tells of the end
+	// Before iOS 26, the player is reported as Paused before the failure, so no change of its status tells of the end
 	[Fact]
 	public async Task NextSourceThatPlayStartedAndThatFailsEndsTheDucking()
 	{

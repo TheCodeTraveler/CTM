@@ -300,7 +300,7 @@ sealed class Metadata : IDisposable
 	static MPMediaItemArtwork CreateArtwork(ResolvedArtwork? artwork, ILogger? logger) =>
 		new(boundsSize: new(320, 240), requestHandler: _ => (artwork is null ? null : LoadImage(artwork, logger, CancellationToken.None)) ?? defaultUIImage);
 
-	// On iOS 17 and 18, the current time of media that still loads waits for the server (up to its timeout), which would block the main thread
+	// Before iOS 26, the current time of media that still loads waits for the server (up to its timeout), which would block the main thread
 	static CMTime GetCurrentTime(AVPlayerItem? playerItem) =>
 		playerItem is null || playerItem.Status is AVPlayerItemStatus.Unknown ? CMTime.Zero : playerItem.CurrentTime;
 
