@@ -41,10 +41,11 @@ public partial class Snackbar
 		isDisposed = true;
 	}
 
-	// Material adds the window insets that the snackbar receives to its margins, which keeps it above the system bars. Before Android 11, a view
-	// that consumes the insets also hides them from the views after it in the same parent, as the root view of .NET MAUI does, so the snackbar
-	// gets them here: when it is attached, and again after every layout pass, because a rotation changes them.
-	static void KeepAboveTheSystemBarsBeforeAndroid11(View snackbarView)
+	// Material adds the window insets that the snackbar receives to its margins, which keeps it beside a navigation bar or a cutout at the side:
+	// SnackbarPositioner takes care of the bottom. Before Android 11, a view that consumes the insets also hides them from the views after it in
+	// the same parent, as the root view of .NET MAUI does, so the snackbar gets them here: when it is attached, and again after every layout
+	// pass, because a rotation changes them.
+	static void PassWindowInsetsBeforeAndroid11(View snackbarView)
 	{
 		if (OperatingSystem.IsAndroidVersionAtLeast(30))
 		{
@@ -153,7 +154,7 @@ public partial class Snackbar
 		var messageView = snackbarView.FindViewById<TextView>(Resource.Id.snackbar_text) ?? throw new InvalidOperationException("Unable to find Snackbar text view");
 
 		var fontManager = Application.Current?.Handler?.MauiContext?.Services.GetRequiredService<IFontManager>() ?? throw new InvalidOperationException($"{nameof(IFontManager)} Required");
-		KeepAboveTheSystemBarsBeforeAndroid11(snackbarView);
+		PassWindowInsetsBeforeAndroid11(snackbarView);
 
 		// Material lifts a snackbar that can be swiped away above the area of the system gestures. Only the snackbar of a modal page can be
 		// swiped away, because its parent is a CoordinatorLayout, so it would sit higher than the snackbar of any other page

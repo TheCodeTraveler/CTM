@@ -33,7 +33,7 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 	bool isSameWindowSize;
 	bool wasAnchorLaidOut;
 	int? anchorTop;
-	bool wasAboveAnchor;
+	bool hadRoomAboveAnchor;
 	int lastEdgeOnScreen;
 	int remainingDistance;
 	ValueAnimator? changeOfPlace;
@@ -141,7 +141,6 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 			isSameWindowSize = previousWindow.Width == currentWindow.Width && previousWindow.Height == currentWindow.Height;
 		}
 
-		var isPanChanging = lastWindow is WindowLayout { Pan: var previousPan } && previousPan != currentWindow.Pan;
 		lastWindow = currentWindow;
 
 		if (!wasAnchorLaidOut || now < readAnchorUntil)
@@ -153,22 +152,22 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 		var bottom = Math.Min(currentWindow.Height - currentWindow.BottomInset, currentWindow.Height - keyboard.CurrentHeight + currentWindow.Pan);
 
 		var edge = bottom;
-		var isAboveAnchor = false;
-		if (anchorTop is int usableTop && usableTop < bottom && usableTop - top >= snackbarView.Height + topMargin + bottomMargin)
+		var hasRoomAboveAnchor = false;
+		if (anchorTop is int usableTop && usableTop - top >= snackbarView.Height + topMargin + bottomMargin)
 		{
-			edge = usableTop;
-			isAboveAnchor = true;
+			edge = Math.Min(usableTop, bottom);
+			hasRoomAboveAnchor = true;
 		}
 
-		// The page can be popped, or scroll to its field, while the keyboard moves. The two places are then apart.
-		// They meet while Android slides the window: the snackbar follows, and a movement of its own would leave it over the field
-		if (isAboveAnchor != wasAboveAnchor && isSameWindowSize && !isPanChanging && now < readAnchorUntil)
+		// The page can be popped, or the window can slide the anchor away, while the keyboard moves: the two places are then apart.
+		// Where the keyboard only passes the anchor they meet, and a movement would leave the snackbar over the field
+		if (hasRoomAboveAnchor != hadRoomAboveAnchor && isSameWindowSize && now < readAnchorUntil)
 		{
 			// The pan can have moved since the last frame, so the way to go is measured on the screen
 			StartChangeOfPlace(distance: lastEdgeOnScreen + currentWindow.Pan - edge);
 		}
 
-		wasAboveAnchor = isAboveAnchor;
+		hadRoomAboveAnchor = hasRoomAboveAnchor;
 
 		// Never behind the keys
 		edge = Math.Min(edge + remainingDistance, bottom);
@@ -186,7 +185,7 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 		// A page that appears shows its snackbar before its views are laid out
 		if (!wasAnchorLaidOut)
 		{
-			wasAnchorLaidOut = anchorView is null || anchorView.IsLaidOut;
+			wasAnchorLaidOut = anchorView is View { IsLaidOut: true };
 			if (!wasAnchorLaidOut)
 			{
 				readAnchorUntil = now + pageSettlingMilliseconds;
