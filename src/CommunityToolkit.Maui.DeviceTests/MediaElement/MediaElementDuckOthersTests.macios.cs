@@ -1097,6 +1097,50 @@ public partial class MediaElementDuckOthersTests
 		AotSafeAssert.SequenceEqual([activation], recorder.Calls.Where(static call => call.Active));
 	});
 
+	// The paused media still holds the session, so nothing deactivated it. Creating the next MediaElement writes a mixing category over the recording's
+	[Fact]
+	public Task NewMediaElementAfterSomethingElseTookTheSessionDoesNotStartBeforeItsMediaHasLoaded() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var paused = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(paused, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(paused, AVPlayerTimeControlStatus.Paused);
+		AVAudioSession.SharedInstance().SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+		delayedActions.LetTheDelayPass();
+		var mediaElement = CreateMediaElement();
+		mediaElement.ShouldAutoPlay = true;
+
+		// Act
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+
+		// Assert
+		Assert.NotNull(manager.NativePlayer);
+		Assert.Equal(0f, manager.NativePlayer.Rate);
+		AotSafeAssert.SequenceEqual([activation], recorder.Calls.Where(static call => call.Active));
+	});
+
+	[Fact]
+	public Task NextSourceWhileSomethingElseHasTheSessionIsNotStartedBeforeItHasLoaded() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+		AVAudioSession.SharedInstance().SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+		delayedActions.LetTheDelayPass();
+
+		// Act
+		mediaElement.ShouldAutoPlay = true;
+		mediaElement.Source = ResourceSource(AudioResource);
+		await manager.UpdateSource();
+
+		// Assert
+		Assert.NotNull(manager.NativePlayer);
+		Assert.Equal(0f, manager.NativePlayer.Rate);
+		AotSafeAssert.SequenceEqual([activation], recorder.Calls.Where(static call => call.Active));
+	});
+
 	// A Speed of 0 pauses the media, and Play() would start it at the default rate
 	[Fact]
 	public Task NextSourceAtASpeedOfZeroIsNotStartedEarly() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
