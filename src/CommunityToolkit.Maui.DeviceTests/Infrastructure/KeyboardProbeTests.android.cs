@@ -64,6 +64,8 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 		using var field = new Android.Widget.EditText(activity);
 		dialog.SetContentView(field);
 		dialog.Show();
+		// As tall as a popup's window: the visible frame of a small dialog doesn't change with the keyboard
+		dialog.Window!.SetLayout(Android.Views.ViewGroup.LayoutParams.MatchParent, Android.Views.ViewGroup.LayoutParams.MatchParent);
 
 		try
 		{
