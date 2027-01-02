@@ -46,7 +46,7 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 				{
 					await entry.OnLoadedAsync();
 					var view = (AView)handler.PlatformView!;
-					await ShowAsync(view, cycle, () => entry.ShowKeyboardAsync(), $"batch={batch} cycle={cycle} page");
+					await ShowAsync(view, cycle, async () => await entry.ShowKeyboardAsync(), $"batch={batch} cycle={cycle} page");
 					Assert.True(entry.IsFocused, "The Entry lost the focus.");
 					await entry.HideKeyboardAsync();
 				});
