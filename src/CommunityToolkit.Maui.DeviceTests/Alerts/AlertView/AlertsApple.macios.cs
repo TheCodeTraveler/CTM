@@ -150,38 +150,6 @@ static class AlertsApple
 		isExpected: frame => frame.Height > 0 && frame.Top >= window.Bounds.Bottom - 0.5,
 		describeFailure: static frame => $"The docked input view did not close: UIKit's last keyboard frame is {frame}.");
 
-	// UIKit can report a keyboard several times, and the end of an announced change can come much later: only a report that stays the last one counts
-	static async Task<CGRect> ChangeKeyboardAsync(UIWindow window, Action changeKeyboard, Func<CGRect, bool> isExpected, Func<CGRect, string> describeFailure)
-	{
-		var keyboardFrame = CGRect.Empty;
-		var isChangeAnnounced = false;
-		var quietPollCount = 0;
-		using var willChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame((_, _) =>
-		{
-			isChangeAnnounced = true;
-			quietPollCount = 0;
-		});
-		using var didChangeObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) =>
-		{
-			keyboardFrame = window.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, window.Screen.CoordinateSpace);
-			isChangeAnnounced = false;
-			quietPollCount = 0;
-		});
-
-		changeKeyboard();
-
-		try
-		{
-			await AssertEventually(() => ++quietPollCount > 5 && !isChangeAnnounced && isExpected(keyboardFrame), timeout: 10000);
-		}
-		catch (XunitException)
-		{
-			throw new XunitException(describeFailure(keyboardFrame));
-		}
-
-		return keyboardFrame;
-	}
-
 	// An alert view only hears of an open keyboard from the focused view, so without one a keyboard of an earlier test cannot move it
 	public static Task EndEditingInEveryWindowAsync() => AssertEventually(() =>
 	{
@@ -246,6 +214,38 @@ static class AlertsApple
 		Assert.NotNull(fireDate);
 		var interval = duration.TotalSeconds + secondsBeforeDurationStarts;
 		Assert.InRange(fireDate.SecondsSinceReferenceDate, before + interval - 0.001, after + Math.Max(interval, 0.0001) + 0.001);
+	}
+
+	// UIKit can report a keyboard several times, and the end of an announced change can come much later: only a report that stays the last one counts
+	static async Task<CGRect> ChangeKeyboardAsync(UIWindow window, Action changeKeyboard, Func<CGRect, bool> isExpected, Func<CGRect, string> describeFailure)
+	{
+		var keyboardFrame = CGRect.Empty;
+		var isChangeAnnounced = false;
+		var quietPollCount = 0;
+		using var willChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame((_, _) =>
+		{
+			isChangeAnnounced = true;
+			quietPollCount = 0;
+		});
+		using var didChangeObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) =>
+		{
+			keyboardFrame = window.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, window.Screen.CoordinateSpace);
+			isChangeAnnounced = false;
+			quietPollCount = 0;
+		});
+
+		changeKeyboard();
+
+		try
+		{
+			await AssertEventually(() => ++quietPollCount > 5 && !isChangeAnnounced && isExpected(keyboardFrame), timeout: 10000);
+		}
+		catch (XunitException)
+		{
+			throw new XunitException(describeFailure(keyboardFrame));
+		}
+
+		return keyboardFrame;
 	}
 
 	static bool HasFirstResponder(UIView view) => view.IsFirstResponder || view.Subviews.Any(HasFirstResponder);
