@@ -31,7 +31,7 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 	WindowLayout? lastWindow;
 	long readAnchorUntil;
 	bool isSameWindowSize;
-	bool wasAnchorLaidOut;
+	bool isWaitingForAnchor;
 	int? anchorTop;
 	bool hadRoomAboveAnchor;
 	int lastEdgeOnScreen;
@@ -45,6 +45,7 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 		this.getAnchorView = getAnchorView;
 		keyboard = new KeyboardHeightTracker(snackbarView, doesAndroidReportEachFrame);
 		this.doesAndroidReportEachFrame = doesAndroidReportEachFrame;
+		isWaitingForAnchor = getAnchorView() is not View { IsLaidOut: true };
 		topMargin = margins.TopMargin;
 		bottomMargin = margins.BottomMargin;
 	}
@@ -141,9 +142,10 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 			isSameWindowSize = previousWindow.Width == currentWindow.Width && previousWindow.Height == currentWindow.Height;
 		}
 
+		var isFirstFrame = lastWindow is null;
 		lastWindow = currentWindow;
 
-		if (!wasAnchorLaidOut || now < readAnchorUntil)
+		if (isFirstFrame || isWaitingForAnchor || now < readAnchorUntil)
 		{
 			ReadAnchor(rootView, rootTop, now);
 		}
@@ -182,14 +184,11 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 	{
 		var anchorView = getAnchorView();
 
-		// A page that appears shows its snackbar before its views are laid out
-		if (!wasAnchorLaidOut)
+		// A page that appears shows its snackbar before its views are laid out, and can still move them after their first layout
+		if (isWaitingForAnchor)
 		{
-			wasAnchorLaidOut = anchorView is View { IsLaidOut: true };
-			if (!wasAnchorLaidOut)
-			{
-				readAnchorUntil = now + pageSettlingMilliseconds;
-			}
+			readAnchorUntil = now + pageSettlingMilliseconds;
+			isWaitingForAnchor = anchorView is not View { IsLaidOut: true };
 		}
 
 		anchorTop = anchorView is View { IsLaidOut: true, IsShown: true } && rootView.Equals(anchorView.RootView)

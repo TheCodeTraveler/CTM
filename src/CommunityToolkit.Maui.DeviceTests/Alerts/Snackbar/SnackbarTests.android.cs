@@ -1193,6 +1193,39 @@ public partial class SnackbarTests
 		});
 	}
 
+	// A page that is pushed can lay its views out once more after their first layout, for example when its navigation bar takes its place
+	[Fact]
+	public async Task SnackbarFollowsAnAnchorThatMovesRightAfterItsFirstLayout()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+		var content = new Grid();
+
+		await RunOnPageAsync(content, async _ =>
+		{
+			var snackbarView = await ShowSnackbarAsync("Not there yet", anchor);
+
+			// Act
+			content.Add(anchor);
+			var anchorView = (View)anchor.Handler!.PlatformView!;
+			var topAtTheFirstLayout = 0;
+			anchorView.LayoutChange += (_, _) =>
+			{
+				if (topAtTheFirstLayout is 0)
+				{
+					topAtTheFirstLayout = GetTopOnScreen(anchorView);
+					anchorView.Post(new Java.Lang.Runnable(() => anchorView.TranslationY = -100));
+				}
+			};
+
+			// Assert
+			await AssertEventually(() => topAtTheFirstLayout is not 0 && GetTopOnScreen(anchorView) < topAtTheFirstLayout, timeout: 10000, message: "The anchor did not move.");
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor");
+		});
+	}
+
 	[Fact]
 	public async Task SnackbarSlidesToTheKeyboardWhenTheWindowSlidesItsAnchorAway()
 	{
