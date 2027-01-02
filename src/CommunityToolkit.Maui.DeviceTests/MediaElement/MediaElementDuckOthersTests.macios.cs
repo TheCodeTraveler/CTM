@@ -16,7 +16,7 @@ public partial class MediaElementDuckOthersTests
 	const AVAudioSessionCategoryOptions mixingOptions = AVAudioSessionCategoryOptions.MixWithOthers | AVAudioSessionCategoryOptions.DuckOthers;
 	const string longAudioResource = "avplayer/long.m4a";
 
-	public enum Withdrawal { Pause, Stop, NewSource, NewAutoPlaySourceThatHasNotLoaded, Dispose }
+	public enum Withdrawal { Pause, Stop, NewSource, NewAutoPlaySourceThatHasNotLoaded, Dispose, HeadphoneDisconnect }
 
 	static readonly string playback = GetCategoryName(AVAudioSessionCategory.Playback);
 	static readonly string ambient = GetCategoryName(AVAudioSessionCategory.Ambient);
@@ -800,6 +800,7 @@ public partial class MediaElementDuckOthersTests
 	[InlineData(Withdrawal.NewSource)]
 	[InlineData(Withdrawal.NewAutoPlaySourceThatHasNotLoaded)]
 	[InlineData(Withdrawal.Dispose)]
+	[InlineData(Withdrawal.HeadphoneDisconnect)]
 	public Task WithdrawnPlayDoesNotStartAfterTheDeactivation(Withdrawal withdrawal) => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
 	{
 		// Arrange
@@ -833,6 +834,12 @@ public partial class MediaElementDuckOthersTests
 					break;
 				case Withdrawal.Dispose:
 					manager.Dispose();
+					break;
+				case Withdrawal.HeadphoneDisconnect:
+					await MediaManagerAudioInterruptionAppleTests.PostRouteChangeAsync(AVAudioSessionRouteChangeReason.OldDeviceUnavailable);
+
+					// The manager dispatches its pause to the main thread, so this runs only after it
+					await TestDispatcher.Current.DispatchAsync(static () => { });
 					break;
 				default:
 					throw new ArgumentOutOfRangeException(nameof(withdrawal), withdrawal, null);

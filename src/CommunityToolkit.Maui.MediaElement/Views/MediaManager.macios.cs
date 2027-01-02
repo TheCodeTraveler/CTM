@@ -1388,8 +1388,9 @@ public partial class MediaManager : IDisposable
 	void PauseAudibleMediaAfterDisconnect()
 	{
 		// Pausing a paused player still reports its state, which would turn a stopped MediaElement into a paused one
+		// A Play() that waits for the audio session leaves the player paused, and must be withdrawn too
 		if (Player is null
-			|| Player.TimeControlStatus is AVPlayerTimeControlStatus.Paused
+			|| (Player.TimeControlStatus is AVPlayerTimeControlStatus.Paused && !isPlayPostponed)
 			|| !IsAudible)
 		{
 			return;
