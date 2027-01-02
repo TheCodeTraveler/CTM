@@ -21,6 +21,9 @@ public partial class Snackbar
 {
 	TaskCompletionSource<bool>? dismissedTCS;
 
+	// PlatformSnackbar is shared by every Snackbar, so another instance may have replaced the one that this instance showed
+	Google.Android.Material.Snackbar.Snackbar? shownPlatformSnackbar;
+
 	static Google.Android.Material.Snackbar.Snackbar? PlatformSnackbar { get; set; }
 
 	/// <summary>
@@ -33,9 +36,16 @@ public partial class Snackbar
 			return;
 		}
 
-		if (isDisposing)
+		if (isDisposing && shownPlatformSnackbar is not null)
 		{
-			PlatformSnackbar?.Dispose();
+			// A later Show or Dismiss must not reach the disposed Java peer, and the snackbar that another instance showed must stay dismissable
+			if (PlatformSnackbar == shownPlatformSnackbar)
+			{
+				PlatformSnackbar = null;
+			}
+
+			shownPlatformSnackbar.Dispose();
+			shownPlatformSnackbar = null;
 		}
 
 		isDisposed = true;
@@ -147,7 +157,7 @@ public partial class Snackbar
 		token.ThrowIfCancellationRequested();
 
 		var parentView = GetParentView();
-		PlatformSnackbar = Google.Android.Material.Snackbar.Snackbar.Make(parentView, Text, GetMaterialDuration(Duration));
+		PlatformSnackbar = shownPlatformSnackbar = Google.Android.Material.Snackbar.Snackbar.Make(parentView, Text, GetMaterialDuration(Duration));
 		var snackbarView = PlatformSnackbar.View;
 		var messageView = snackbarView.FindViewById<TextView>(Resource.Id.snackbar_text) ?? throw new InvalidOperationException("Unable to find Snackbar text view");
 

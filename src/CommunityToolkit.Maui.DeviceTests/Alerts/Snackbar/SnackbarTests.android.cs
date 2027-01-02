@@ -2081,6 +2081,32 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
+	public async Task DisposeKeepsDismissOfTheSnackbarThatAnotherInstanceShows()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var first = new Snackbar { Text = "First", Duration = longDuration };
+			await first.Show();
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The first snackbar was never shown.");
+			var second = new Snackbar { Text = "Second", Duration = longDuration, Action = () => { } };
+			await second.Show();
+			await AssertEventually(() => Snackbar.IsShown && AlertsAndroid.GetSnackbarLayouts() is [var layout] && AlertsAndroid.GetMessageView(layout).Text is "Second", timeout: 10000, message: "The second snackbar was never shown.");
+			using var recorder = new SnackbarEventRecorder();
+
+			// Act
+			first.Dispose();
+			await second.Dismiss().WaitAsync(dismissTimeout);
+
+			// Assert
+			await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 0 && recorder.DismissedCount == 1 && !Snackbar.IsShown, timeout: 10000, message: "The second snackbar was not dismissed.");
+		});
+	}
+
+	[Fact]
 	public async Task SecondTapOnTheActionOfALeavingSnackbarDoesNotRunTheActionAgain()
 	{
 		// Arrange
@@ -2109,7 +2135,7 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
-	public async Task DismissAfterTheNativePeerWasDisposedCompletesOnceTheSnackbarTimesOut()
+	public async Task DismissAfterTheShownSnackbarWasDisposedReturnsAtOnceAndItStillTimesOut()
 	{
 		SetupBuilder();
 		await PreparePlatformAsync();
@@ -2122,9 +2148,10 @@ public partial class SnackbarTests
 			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
 			snackbar.Dispose();
 
-			await snackbar.Dismiss().WaitAsync(TimeSpan.FromSeconds(10));
+			var dismissTask = snackbar.Dismiss();
 
-			// The awaiting code may run before the callback has updated IsShown and raised Dismissed, so wait for them.
+			Assert.True(dismissTask.IsCompleted, "A disposed Snackbar has nothing left to wait for.");
+			await dismissTask;
 			await AssertEventually(() => recorder.DismissedCount == 1 && !Snackbar.IsShown, timeout: 10000, message: "Dismissed was not raised once the snackbar timed out.");
 		});
 	}
