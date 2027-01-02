@@ -815,13 +815,14 @@ public partial class SnackbarTests
 		});
 	}
 
-	// Android's shadow at a bottom edge of 430 and of 579: the top of the anchor is 8 below
+	// Android's shadow at a bottom edge of 430 and of 579: the top of the anchor is 8 below.
+	// The darkness values are single arguments, because NativeAOT can't pass an array to a test method
 	[Theory]
-	[InlineData(438.0, 1.0, new[] { 0.13, 0.08, 0.03, 0.01 })]
-	[InlineData(438.0, 0.5, new[] { 0.13, 0.08, 0.03, 0.01 })]
-	[InlineData(587.0, 1.0, new[] { 0.17, 0.12, 0.06, 0.02 })]
-	[InlineData(587.0, 0.5, new[] { 0.17, 0.12, 0.06, 0.02 })]
-	public async Task SnackbarCastsAndroidsShadow(double anchorTop, double backgroundAlpha, double[] expectedDarkness)
+	[InlineData(438.0, 1.0, 0.13, 0.08, 0.03, 0.01)]
+	[InlineData(438.0, 0.5, 0.13, 0.08, 0.03, 0.01)]
+	[InlineData(587.0, 1.0, 0.17, 0.12, 0.06, 0.02)]
+	[InlineData(587.0, 0.5, 0.17, 0.12, 0.06, 0.02)]
+	public async Task SnackbarCastsAndroidsShadow(double anchorTop, double backgroundAlpha, double darkness1Below, double darkness4Below, double darkness8Below, double darkness12Below)
 	{
 		SetupBuilder();
 
@@ -845,7 +846,7 @@ public partial class SnackbarTests
 				// Assert
 				var box = snackbar.View.Frame;
 				AlertsApple.AssertClose(anchorTop - 8, box.Bottom);
-				foreach (var (distance, darkness) in new[] { 1, 4, 8, 12 }.Zip(expectedDarkness))
+				foreach (var (distance, darkness) in new[] { (1, darkness1Below), (4, darkness4Below), (8, darkness8Below), (12, darkness12Below) })
 				{
 					AlertsApple.AssertClose(darkness * backgroundAlpha, 1 - image.GetBrightness(box.GetMidX(), box.Bottom + distance), 0.03);
 				}

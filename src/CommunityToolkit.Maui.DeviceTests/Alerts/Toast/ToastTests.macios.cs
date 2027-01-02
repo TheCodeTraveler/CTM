@@ -188,21 +188,31 @@ public partial class ToastTests
 		});
 	}
 
-	// The 1.9 to 3.2 s window tells the two durations apart (Long is 3.5 s); the extra time allows for a busy main thread.
+	// A slow simulator has added a second to the wait, so the timer, and not the upper limit, tells Short from Long (3.5 s)
 	[Fact]
 	public async Task ShortToastHidesItselfAfterAboutTwoSeconds()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Act
+			var before = NSDate.Now.SecondsSinceReferenceDate;
 			var stopwatch = Stopwatch.StartNew();
 			await Toast.Make("Short", ToastDuration.Short).Show();
+			var after = NSDate.Now.SecondsSinceReferenceDate;
 
+			// Assert
+			var platformToast = Assert.IsType<PlatformToast>(GetPlatformToast(), exactMatch: false);
+			AlertsApple.AssertTimerFiresAfterTheDuration(platformToast, TimeSpan.FromSeconds(2), before, after);
+
+			// Act
 			await AssertEventually(() => GetToastAlertViews().Count == 0, timeout: 10000, message: "The short toast never hid itself.");
 			stopwatch.Stop();
 
-			Assert.InRange(stopwatch.Elapsed.TotalSeconds, 1.9, 3.2);
+			// Assert
+			Assert.InRange(stopwatch.Elapsed.TotalSeconds, 1.9, 8);
 		});
 	}
 

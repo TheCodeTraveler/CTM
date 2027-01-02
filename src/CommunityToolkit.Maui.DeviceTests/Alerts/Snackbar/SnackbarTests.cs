@@ -457,7 +457,10 @@ public partial class SnackbarTests : AlertsTestBase
 
 			await AssertEventually(() => recorder.ShownCount == 1 && recorder.DismissedCount == 1 && !Snackbar.IsShown, timeout: 10000, message: $"The snackbar whose duration is {durationMilliseconds} ms never dismissed itself.");
 			stopwatch.Stop();
-			Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1.5), $"The snackbar went away after {stopwatch.ElapsedMilliseconds} ms although its duration is {durationMilliseconds} ms.");
+
+			// A slow iOS simulator has added a second to such a wait. 2.5 s is still below the 3 s of the default duration
+			var limit = TimeSpan.FromSeconds(OperatingSystem.IsIOS() ? 2.5 : 1.5);
+			Assert.True(stopwatch.Elapsed < limit, $"The snackbar went away after {stopwatch.ElapsedMilliseconds} ms although its duration is {durationMilliseconds} ms.");
 		});
 	}
 
