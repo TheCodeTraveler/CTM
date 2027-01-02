@@ -26,6 +26,7 @@ public partial class AlertView
 	NSLayoutConstraint? keyboardLimitConstraint;
 	CGRect placedSafeArea;
 	nfloat heightCoveredByKeyboard;
+	bool isKeyboardHeightChanging;
 
 	NSObject? keyboardChangeObserver;
 	NSObject? openingKeyboardObserver;
@@ -79,6 +80,9 @@ public partial class AlertView
 		ParentView = window;
 		window.AddSubview(this);
 	}
+
+	static double GetPageAnimationDuration(UIKeyboardEventArgs keyboard) =>
+		keyboard.AnimationDuration > 0 ? keyboard.AnimationDuration : defaultPageAnimationDurationInSeconds;
 
 	// The two places are equalities that yield to the limits: together that is the higher of "above the anchor" and "at the bottom of the free area"
 	void SetVerticalConstraints()
@@ -212,7 +216,8 @@ public partial class AlertView
 
 	void PlaceAgainIfAnchorMoved(double animationDuration)
 	{
-		if (anchorConstraint is null)
+		// A removed anchor leaves the alert where it is, until the free area changes again
+		if (anchorConstraint is null || AnchorView?.IsDescendantOfView(ParentView) is not true)
 		{
 			return;
 		}
@@ -241,8 +246,18 @@ public partial class AlertView
 		// reports a frame without the input accessory view here, and each new alert would move the ones on the screen
 		openingKeyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, animationDuration: 0));
 
-		// On iOS 18, .NET MAUI can scroll to the focused field once more after the keyboard is open, later than the reading of the anchor lasts
-		keyboardChangeEndObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => ReadAnchorForAWhile(GetPageAnimationDuration(keyboard)));
+		// On iOS 18, .NET MAUI can scroll to the focused field once more after the keyboard is open, later than the reading of the anchor lasts.
+		// Only after a change of height: every new alert makes UIKit report the unchanged keyboard again
+		keyboardChangeEndObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) =>
+		{
+			if (!isKeyboardHeightChanging)
+			{
+				return;
+			}
+
+			isKeyboardHeightChanging = false;
+			ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
+		});
 
 		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
 		// one that is already open, and keeps the focus, text and selection
@@ -284,14 +299,12 @@ public partial class AlertView
 		}
 
 		heightCoveredByKeyboard = coveredHeight;
+		isKeyboardHeightChanging = true;
 
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
 		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
 		ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
 	}
-
-	static double GetPageAnimationDuration(UIKeyboardEventArgs keyboard) =>
-		keyboard.AnimationDuration > 0 ? keyboard.AnimationDuration : defaultPageAnimationDurationInSeconds;
 
 	// For an anchor that gets its place later: .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where it ends up
 	void ReadAnchorForAWhile(double animationDuration)

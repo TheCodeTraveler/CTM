@@ -81,24 +81,57 @@ static class AlertsApple
 
 		// .NET MAUI gives its text fields an accessory view, which is docked on top of the input view
 		var dockedHeight = inputViewHeight + (textField.InputAccessoryView?.Frame.Height ?? 0);
-		var keyboardFrame = CGRect.Empty;
-		using var keyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => keyboardFrame = window.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, window.Screen.CoordinateSpace));
 
-		textField.InputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
-		textField.ReloadInputViews();
-		textField.BecomeFirstResponder();
+		var keyboardFrame = await ChangeKeyboardAsync(window,
+			changeKeyboard: () =>
+			{
+				textField.InputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
+				textField.ReloadInputViews();
+				textField.BecomeFirstResponder();
+			},
+			// The top: UIKit also reports the end of the closing of an earlier keyboard, with a frame just below the window
+			isExpected: frame => textField.InputView?.Window is not null && frame.Height >= dockedHeight - 0.5 && frame.Top < window.Bounds.Bottom && frame.Bottom >= window.Bounds.Bottom,
+			describeFailure: frame => $"The docked input view did not show: the text field {(textField.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(textField.InputView?.Window is null ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {frame}.");
+
+		return keyboardFrame.Top;
+	}
+
+	// For a docked input view: a view can also have the focus without one, and then UIKit reports nothing
+	public static Task UndockInputViewAsync(UIWindow window) => ChangeKeyboardAsync(window,
+		changeKeyboard: () => window.EndEditing(true),
+		isExpected: frame => frame.Height > 0 && frame.Top >= window.Bounds.Bottom - 0.5,
+		describeFailure: static frame => $"The docked input view did not close: UIKit's last keyboard frame is {frame}.");
+
+	// UIKit can report a keyboard several times, and the end of an announced change can come much later: only a report that stays the last one counts
+	static async Task<CGRect> ChangeKeyboardAsync(UIWindow window, Action changeKeyboard, Func<CGRect, bool> isExpected, Func<CGRect, string> describeFailure)
+	{
+		var keyboardFrame = CGRect.Empty;
+		var isChangeAnnounced = false;
+		var quietPollCount = 0;
+		using var willChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame((_, _) =>
+		{
+			isChangeAnnounced = true;
+			quietPollCount = 0;
+		});
+		using var didChangeObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) =>
+		{
+			keyboardFrame = window.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, window.Screen.CoordinateSpace);
+			isChangeAnnounced = false;
+			quietPollCount = 0;
+		});
+
+		changeKeyboard();
 
 		try
 		{
-			// The top: UIKit also reports the end of the closing of an earlier keyboard, with a frame just below the window
-			await AssertEventually(() => textField.InputView?.Window is not null && keyboardFrame.Height >= dockedHeight - 0.5 && keyboardFrame.Top < window.Bounds.Bottom && keyboardFrame.Bottom >= window.Bounds.Bottom, timeout: 10000);
+			await AssertEventually(() => ++quietPollCount > 5 && !isChangeAnnounced && isExpected(keyboardFrame), timeout: 10000);
 		}
 		catch (XunitException)
 		{
-			throw new XunitException($"The docked input view did not show: the text field {(textField.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(textField.InputView?.Window is null ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {keyboardFrame}.");
+			throw new XunitException(describeFailure(keyboardFrame));
 		}
 
-		return keyboardFrame.Top;
+		return keyboardFrame;
 	}
 
 	// An alert view only hears of an open keyboard from the focused view, so without one a keyboard of an earlier test cannot move it
@@ -126,8 +159,6 @@ static class AlertsApple
 
 		return (pixels, width, height);
 	}
-
-	static bool HasFirstResponder(UIView view) => view.IsFirstResponder || view.Subviews.Any(HasFirstResponder);
 
 	public static bool IsInsideMask(UIView view, CGPoint point)
 	{
@@ -167,6 +198,8 @@ static class AlertsApple
 		Assert.NotNull(fireDate);
 		Assert.InRange(fireDate.SecondsSinceReferenceDate, before + duration.TotalSeconds - 0.001, after + Math.Max(duration.TotalSeconds, 0.0001) + 0.001);
 	}
+
+	static bool HasFirstResponder(UIView view) => view.IsFirstResponder || view.Subviews.Any(HasFirstResponder);
 }
 
 public enum AlertCorner

@@ -550,6 +550,39 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 	}
 
 	[Fact]
+	public async Task SnackbarKeepsItsPlaceWhenItsModalPageCloses()
+	{
+		// Arrange
+		SetupBuilder();
+		var page = new ContentPage();
+		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
+		var modalPage = new ContentPage { Content = new Grid { Children = { button } } };
+
+		await RunInMauiWindowAsync(new NavigationPage(page), isPagePresentedModally: false, page, async host =>
+		{
+			await host.Window.Navigation.PushModalAsync(modalPage, true);
+			await modalPage.OnLoadedAsync(showTimeout);
+			try
+			{
+				await Snackbar.Make("Saved.", duration: longDuration, anchor: button).Show();
+				var alertView = GetSingleAlertView(host.PlatformWindow);
+				await AssertIsAboveAsync(alertView, button);
+				var place = alertView.GetPlace();
+
+				// Act
+				await host.Window.Navigation.PopModalAsync(true);
+
+				// Assert
+				await alertView.AssertKeepsItsPlaceAsync(place);
+			}
+			finally
+			{
+				await Snackbar.Make(string.Empty).Dismiss();
+			}
+		});
+	}
+
+	[Fact]
 	public async Task SnackbarOfAPoppedPageDoesNotKeepThePageAlive()
 	{
 		// Arrange
@@ -562,7 +595,7 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 			try
 			{
 				// Act
-				var pageReference = await ShowOnAPushedPageAndPopItAsync(navigationPage);
+				var pageReference = await ShowOnAPushedPageAndPopItAsync(navigationPage, host.PlatformWindow);
 
 				// Assert
 				await AssertionExtensions.WaitForGC(pageReference);
@@ -575,14 +608,18 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 		});
 	}
 
-	static async Task<WeakReference> ShowOnAPushedPageAndPopItAsync(NavigationPage navigationPage)
+	static async Task<WeakReference> ShowOnAPushedPageAndPopItAsync(NavigationPage navigationPage, UIWindow window)
 	{
 		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
 		var page = new ContentPage { Content = new Grid { Children = { button } } };
 		await navigationPage.PushAsync(page, false);
 		await page.OnLoadedAsync(showTimeout);
 		await Snackbar.Make("Enter a name.", duration: longDuration, anchor: button).Show();
+		var alertView = GetSingleAlertView(window);
+		await AssertIsAboveAsync(alertView, button);
+		var place = alertView.GetPlace();
 		await navigationPage.PopAsync(false);
+		await alertView.AssertKeepsItsPlaceAsync(place);
 
 		return new WeakReference(page);
 	}

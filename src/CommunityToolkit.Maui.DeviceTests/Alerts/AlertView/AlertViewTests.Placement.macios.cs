@@ -335,40 +335,6 @@ public partial class AlertViewTests
 	// A page transition while a Snackbar anchored to a view of the page is shown (https://github.com/CommunityToolkit/Maui/issues/2827): the
 	// page's view leaves the window with the anchor still in it, so the anchor keeps its superview but no longer has a common ancestor with
 	// the alert view
-	[Fact]
-	public async Task AnchorWhosePageLeavesTheWindowWhileTheViewIsShownDoesNotMoveTheView()
-	{
-		// Arrange
-		SetupBuilder();
-
-		await InvokeOnMainThreadAsync(async () =>
-		{
-			var page = new UIView { Frame = AlertsApple.KeyWindow.Bounds };
-			var anchor = new UIView { Frame = new CGRect(20, 400, 120, 44) };
-			page.AddSubview(anchor);
-			AlertsApple.KeyWindow.AddSubview(page);
-			var alertView = CreateAlertView(false, anchor);
-			try
-			{
-				await AddToKeyWindowAndLayOutAsync(alertView);
-				var place = alertView.GetPlace();
-
-				// Act
-				page.RemoveFromSuperview();
-
-				// Assert
-				Assert.NotNull(anchor.Superview);
-				await alertView.AssertStaysAsync(place);
-				await alertView.AssertStaysAsync(place);
-			}
-			finally
-			{
-				alertView.Dismiss();
-				page.RemoveFromSuperview();
-			}
-		});
-	}
-
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -480,6 +446,22 @@ static class AlertPlace
 		await nextTurnSource.Task;
 
 		window.LayoutIfNeeded();
+	}
+
+	// For a move that a display link or a keyboard report would make after the next layout pass
+	public static async Task AssertKeepsItsPlaceAsync(this UIView view, CGRect place)
+	{
+		var pollCount = 0;
+		var didMove = false;
+
+		await AssertEventually(() =>
+		{
+			var currentPlace = view.GetPlace();
+			didMove |= Math.Abs(place.Top - currentPlace.Top) > 0.6 || Math.Abs(place.Bottom - currentPlace.Bottom) > 0.6;
+			return ++pollCount >= 8;
+		}, timeout: 10000, interval: 100);
+
+		Assert.False(didMove, $"The view left its place {place}.");
 	}
 
 	public static async Task AssertStaysAsync(this UIView view, CGRect place)
