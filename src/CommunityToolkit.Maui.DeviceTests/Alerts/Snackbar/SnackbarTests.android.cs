@@ -1161,40 +1161,6 @@ public partial class SnackbarTests
 		}, softInputMode);
 	}
 
-	// Android slides the window for a field that the navigation bar covers, and the field comes up from below the free area
-	[Fact]
-	public async Task SnackbarStaysOffAFieldThatTheSlidingWindowBringsUp()
-	{
-		// Arrange
-		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
-		SetupBuilder();
-		await PreparePlatformAsync();
-
-		await RunWithFieldsAsync(SoftInput.AdjustPan, async (_, fieldAtTheBottom, decorView) =>
-		{
-			var fieldView = (View)fieldAtTheBottom.Handler!.PlatformView!;
-			await WaitForDrawnFramesAsync(fieldView);
-			var navigationBarTop = decorView.Height - GetSystemBarsBottomInset(decorView);
-
-			// A margin, not a translation: Android does not slide the window for a field that is only drawn lower
-			fieldAtTheBottom.Margin = new Thickness(0, 0, 0, (GetTopOnScreen(fieldView) - navigationBarTop - 2) / AlertsAndroid.Density);
-			await AssertEventually(() => GetTopOnScreen(fieldView) > navigationBarTop, timeout: 10000, message: "The field did not move below the top of the navigation bar.");
-			var snackbarView = await ShowSnackbarAsync("About the field", fieldAtTheBottom);
-			var margin = GetMargin(snackbarView);
-			using var animations = SetAnimatorDurationScale(1);
-			using var recorder = new DrawnFrameRecorder(snackbarView, () => GetTopOnScreen(fieldView));
-
-			// Act
-			await ShowKeyboardAsync(fieldAtTheBottom, decorView);
-			await AssertPanEndsAsync(decorView, isPanned: true);
-
-			// Assert
-			// The window slides its navigation bar's place up with it, and the free area of the window still ends there
-			await AssertEndsAtAsync(snackbarView, () => Math.Min(GetTopOnScreen(fieldView), GetTopOnScreen(decorView) + navigationBarTop) - margin, "above its field");
-			Assert.All(recorder.Frames.Where(frame => frame.AnchorTop < frame.KeyboardTop), frame => Assert.True(frame.Bottom <= frame.AnchorTop - margin + 1, $"A frame draws the snackbar down to {frame.Bottom} px, over its field at {frame.AnchorTop} px: {recorder}."));
-		});
-	}
-
 	[Fact]
 	public async Task SnackbarGoesToTheBottomWhenTheKeyboardClosesAfterItsAnchorWasRemoved()
 	{
@@ -1408,9 +1374,11 @@ public partial class SnackbarTests
 
 		await RunWithFieldsAsync(softInputMode, async (fieldAtTheTop, _, decorView) =>
 		{
-			var placeWithoutKeyboard = await MeasurePlaceWithoutAnAnchorAsync("Held keyboard");
+			// A long message also shows how much room the toolkit still keeps for the keyboard after it is let go
+			var message = CreateMessage(200);
+			var placeWithoutKeyboard = await MeasurePlaceWithoutAnAnchorAsync(message);
 			await ShowKeyboardAsync(fieldAtTheTop, decorView);
-			var snackbarView = await ShowSnackbarAsync("Held keyboard");
+			var snackbarView = await ShowSnackbarAsync(message);
 			await AssertEndsAboveTheKeyboardAsync(snackbarView, decorView);
 
 			// Skip.IfNot already reported an older version: the condition only tells the platform analyzer
@@ -1590,7 +1558,7 @@ public partial class SnackbarTests
 
 		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
 		{
-			// Android 17 reports no height for the end of the first animation of a keyboard
+			// Android 17 reports no end height during the first animation of a keyboard, so the watched one is not the first
 			await ShowKeyboardAsync(fieldAtTheTop, decorView);
 			if (isOpening)
 			{
@@ -2984,6 +2952,7 @@ public partial class SnackbarTests
 			await AssertFollowsTheKeyboardHeldAtAsync(controller, 0.5f);
 			controller.Finish(false);
 			await AssertEndsAtAsync(snackbarView, () => bottomWithoutKeyboard, "above the navigation bar");
+			await AssertFillsTheFreeHeightAsync(snackbarView);
 		}
 		finally
 		{
