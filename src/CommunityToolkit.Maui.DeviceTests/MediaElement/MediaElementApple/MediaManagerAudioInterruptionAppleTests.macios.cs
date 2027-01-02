@@ -1045,6 +1045,38 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	// The player's own play button doesn't call Play(): only the time control status reports the start to the audio session code, which then has to write
+	// the category before it activates the session
+	[Fact]
+	public async Task MixingMediaElementThatThePlayerStartsAfterAPausedExclusiveOneSetsTheMixingCategoryBeforeItActivates()
+	{
+		// Arrange
+		SetupApple();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			AssertNoManagerHoldsTheAudioSession();
+			var session = ResetAudioSession();
+			using var mixing = CreateManager(CreateMediaElement(AudioInterruptionMode.MixWithOthers));
+			mixing.CreatePlatformView();
+			using var exclusive = CreateManager(CreateMediaElement(AudioInterruptionMode.DoNotMix));
+			exclusive.CreatePlatformView();
+			ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Playing);
+			ReportTimeControlStatus(exclusive, AVPlayerTimeControlStatus.Paused);
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Equal((AVAudioSessionCategoryOptions)0, session.CategoryOptions & mixingOptions);
+			using var recorder = AppleAudioSessionRecorder.Install();
+
+			// Act
+			ReportTimeControlStatus(mixing, AVPlayerTimeControlStatus.Playing);
+
+			// Assert
+			AotSafeAssert.SequenceEqual(["setCategory:withOptions:error:", "setActive:error:"], recorder.Selectors);
+			Assert.Equal(playback, session.Category.ToString());
+			Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, session.CategoryOptions & mixingOptions);
+		});
+	}
+
 	[Fact]
 	public async Task MediaElementThatPlaysAfterAMutedOneWasClosedGetsItsOwnCategoryBack()
 	{

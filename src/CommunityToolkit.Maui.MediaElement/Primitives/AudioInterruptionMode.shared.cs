@@ -42,6 +42,8 @@ namespace CommunityToolkit.Maui.Core;
 /// plays. On iOS, it then decides whether other apps' audio stops. Changing the mode replaces it, at the latest when the media plays again. Only a change between
 /// two modes that set up the session in the same way leaves it in place: between <see cref="DoNotMix"/> and an audible <see cref="InterruptWhenAudible"/>, or
 /// between <see cref="MixWithOthers"/> and a silent <see cref="DuckOthers"/>.
+/// Creating another <c>MediaElement</c> can replace it too: at once if the new one uses <see cref="MixWithOthers"/>, <see cref="DuckOthers"/> or a silent
+/// <see cref="InterruptWhenAudible"/>, otherwise later, for example when any media of the app starts to play or is unmuted while it plays.
 /// </para>
 /// <para>
 /// On iOS, the apps that were stopped are told that they can resume once the handler of every <c>MediaElement</c> that has played is
