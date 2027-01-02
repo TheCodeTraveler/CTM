@@ -15,8 +15,8 @@ namespace CommunityToolkit.Maui.DeviceTests;
 /// <summary>
 /// Media comes from the tiny files in Resources/Raw/avplayer, made with ffmpeg: a 2 s, 64x48, 10 fps H.264 baseline video of the testsrc2
 /// pattern (moov atom first, at the end, rotated 90 degrees through the display matrix, and in a QuickTime container), a 1 s 440 Hz AAC
-/// tone, a 40x30 PNG poster, a well-formed MP4 without any track, and a 160x120 H.264 video of 61 frames at 29.97 fps, whose duration is
-/// not a whole number of milliseconds.
+/// tone, a 40x30 PNG poster, a well-formed MP4 without any track, a 160x120 H.264 video of 61 frames at 29.97 fps, whose duration is
+/// not a whole number of milliseconds, and the tone as bare MP3 and ADTS AAC frames, which can be repeated without an end.
 /// </summary>
 public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 {

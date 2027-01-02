@@ -586,6 +586,44 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	[Theory]
+	[InlineData("mp3", "audio/mpeg", false)]
+	[InlineData("mp3", "audio/mpeg", true)]
+	[InlineData("aac", "audio/aac", false)]
+	[InlineData("aac", "audio/aac", true)]
+	public async Task InternetRadioOpensAndPlays(string format, string contentType, bool isNextSource)
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.AddEndlessStream("/radio", File.ReadAllBytes(BundlePath("radio", format)), contentType);
+		var mediaElement = CreateMediaElement();
+		mediaElement.ShouldAutoPlay = true;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			if (isNextSource)
+			{
+				await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+				await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			}
+
+			var events = new MediaElementEvents(mediaElement);
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/radio"));
+
+			// Assert
+			await WaitUntilAsync(() => events.Opened > 0, () => $"MediaOpened was not raised. Failures: {string.Join(", ", events.Failures)}", timeout: 10000);
+			await WaitUntilAsync(
+				() => mediaElement.CurrentState is MediaElementState.Playing && ReferenceEquals(player.CurrentItem, handler.Manager?.NativePlayerItem) && player.CurrentTime.Seconds > 0.5,
+				() => $"The radio did not play: {mediaElement.CurrentState}, {player.TimeControlStatus}, at {player.CurrentTime.Seconds} s.");
+			Assert.Equal(1, events.Opened);
+			Assert.Empty(events.Failures);
+		});
+	}
+
 	[Fact]
 	public async Task NextSourceOpensWhileThePreviousOneStillWaitsForItsServer()
 	{

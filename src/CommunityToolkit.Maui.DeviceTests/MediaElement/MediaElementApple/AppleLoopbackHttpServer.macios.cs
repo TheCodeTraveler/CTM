@@ -8,6 +8,7 @@ sealed class AppleLoopbackHttpServer : IDisposable
 {
 	readonly TcpListener listener = new(IPAddress.Loopback, 0);
 	readonly Dictionary<string, (byte[] Content, string ContentType)> resources = new(StringComparer.Ordinal);
+	readonly Dictionary<string, (byte[] OneSecond, string ContentType)> endlessStreams = new(StringComparer.Ordinal);
 	readonly Dictionary<string, TaskCompletionSource> heldResponseSources = new(StringComparer.Ordinal);
 	readonly List<AppleHttpRequest> requests = [];
 	readonly CancellationTokenSource cancellation = new();
@@ -38,6 +39,15 @@ sealed class AppleLoopbackHttpServer : IDisposable
 		lock (resources)
 		{
 			resources[path] = (content, contentType);
+		}
+	}
+
+	// Stands in for an internet radio station: its answer has no length, doesn't support ranges and never ends
+	public void AddEndlessStream(string path, byte[] oneSecond, string contentType)
+	{
+		lock (resources)
+		{
+			endlessStreams[path] = (oneSecond, contentType);
 		}
 	}
 
@@ -103,6 +113,22 @@ sealed class AppleLoopbackHttpServer : IDisposable
 		await stream.FlushAsync();
 	}
 
+	static async Task WriteEndlessStreamAsync(NetworkStream stream, byte[] oneSecond, string contentType, CancellationToken token)
+	{
+		await WriteAsync(stream, $"HTTP/1.1 200 OK\r\nContent-Type: {contentType}\r\nConnection: close\r\n\r\n", []);
+
+		// A station sends some seconds at once, so that the playback starts soon, and then goes on in real time
+		const int secondsSentAtOnce = 8;
+		for (var second = 0; ; second++)
+		{
+			await stream.WriteAsync(oneSecond, token);
+			if (second >= secondsSentAtOnce)
+			{
+				await Task.Delay(TimeSpan.FromSeconds(1), token);
+			}
+		}
+	}
+
 	async Task AcceptAsync()
 	{
 		while (!cancellation.IsCancellationRequested)
@@ -157,17 +183,26 @@ sealed class AppleLoopbackHttpServer : IDisposable
 				}
 
 				(byte[] Content, string ContentType) resource;
+				(byte[] OneSecond, string ContentType) endlessStream;
 				bool found;
+				bool isEndless;
 				TaskCompletionSource? heldResponseSource;
 				lock (resources)
 				{
 					found = resources.TryGetValue(request.Path, out resource);
+					isEndless = endlessStreams.TryGetValue(request.Path, out endlessStream);
 					heldResponseSources.TryGetValue(request.Path, out heldResponseSource);
 				}
 
 				if (heldResponseSource is not null)
 				{
 					await heldResponseSource.Task;
+				}
+
+				if (isEndless)
+				{
+					await WriteEndlessStreamAsync(stream, endlessStream.OneSecond, endlessStream.ContentType, cancellation.Token);
+					return;
 				}
 
 				if (!found)
