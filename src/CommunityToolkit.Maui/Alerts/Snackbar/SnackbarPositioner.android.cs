@@ -105,11 +105,11 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 		keyboard.Update(windowLayout.KeyboardHeight);
 
 		var freeHeight = windowLayout.Height - windowLayout.TopInset - Math.Max(windowLayout.BottomInset, keyboard.HighestHeightOfMovement);
-		messageLineLimiter.LimitToHeight(freeHeight - topMargin - bottomMargin);
+		var doesMessageFit = messageLineLimiter.TryLimitToHeight(freeHeight - topMargin - bottomMargin);
 		Place();
 
-		// Draw this frame also when the message gets fewer lines: the layout pass that this asks for draws the next one
-		return true;
+		// A message that is still too tall is not drawn: the layout pass that gives it fewer lines comes first
+		return doesMessageFit;
 	}
 
 	// Android slides the window for the focused field between PreDraw and Draw. Android's documentation does not allow a layout request here

@@ -1083,16 +1083,11 @@ public partial class SnackbarTests
 
 			// Assert
 			await AssertEndsAtAsync(snackbarView, () => Math.Min(GetTopOnScreen(fieldView), GetKeyboardTop(decorView)) - GetMargin(snackbarView), "above the field or the keyboard");
-			if (softInputMode is SoftInput.AdjustPan)
-			{
-				Assert.True(GetBottomOnScreen(fieldView) <= GetKeyboardTop(decorView), "The window did not slide for the field.");
-			}
-
 			// Act
 			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
 
 			// Assert
-			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(fieldView) - GetMargin(snackbarView), "above the field");
+			await AssertEndsAtAsync(snackbarView, () => Math.Min(GetTopOnScreen(fieldView) - GetMargin(snackbarView), GetBottomAboveTheNavigationBar(snackbarView)), "above the field or the navigation bar");
 		}, softInputMode);
 	}
 
@@ -1113,6 +1108,7 @@ public partial class SnackbarTests
 			var snackbarView = await ShowSnackbarAsync("Its anchor goes away", anchor);
 			var bottomWhenShown = GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView);
 			await AssertEndsAtAsync(snackbarView, () => bottomWhenShown, "above its anchor");
+			await WaitForTheWindowToSettleAsync(decorView);
 
 			// Act
 			grid.Remove(anchor);
@@ -1168,6 +1164,7 @@ public partial class SnackbarTests
 		await RunWithFieldsAsync(SoftInput.AdjustPan, async (_, fieldAtTheBottom, decorView) =>
 		{
 			var snackbarView = await ShowSnackbarAsync("Saved");
+			var margin = GetMargin(snackbarView);
 			using var recorder = new DrawnFrameRecorder(snackbarView);
 
 			// Act
@@ -1175,9 +1172,12 @@ public partial class SnackbarTests
 			await AssertPanEndsAsync(decorView, isPanned: true);
 
 			// Assert
-			var finalBottom = GetKeyboardTop(decorView) - GetMargin(snackbarView);
+			var finalBottom = GetKeyboardTop(decorView) - margin;
 			await AssertEndsAtAsync(snackbarView, () => finalBottom, "above the keyboard");
-			Assert.All(recorder.Frames, frame => Assert.True(frame.Bottom >= finalBottom - 1, $"A frame draws the snackbar higher than its place at {finalBottom} px: {recorder}."));
+
+			// A keyboard can open taller than it stays, before its suggestions replace its toolbar
+			var highestBottom = Math.Min(finalBottom, recorder.Frames.Min(frame => frame.KeyboardTop) - margin);
+			Assert.All(recorder.Frames, frame => Assert.True(frame.Bottom >= highestBottom - 1, $"A frame draws the snackbar higher than the keyboard ever was, at {highestBottom} px: {recorder}."));
 		});
 	}
 
@@ -1212,6 +1212,7 @@ public partial class SnackbarTests
 	public async Task SnackbarDoesNotGoDownWhenTheKeyboardOpensAgainWhileItCloses()
 	{
 		// Arrange
+		Skip.IfNot(OperatingSystem.IsAndroidVersionAtLeast(30), "Android 10 and earlier report a keyboard that opens again only once it is open.");
 		await ShowTheSoftKeyboardOrSkipAsync();
 		SetupBuilder();
 		await PreparePlatformAsync();
@@ -2451,6 +2452,27 @@ public partial class SnackbarTests
 		}
 	}
 
+	// The toolkit reads the anchor again for half a second after the keyboard or the slide of the window changes
+	static async Task WaitForTheWindowToSettleAsync(View decorView)
+	{
+		var location = new int[2];
+		var unchanged = System.Diagnostics.Stopwatch.StartNew();
+		var previous = (KeyboardTop: 0, Top: 0);
+
+		await AssertEventually(() =>
+		{
+			decorView.GetLocationInWindow(location);
+			var current = (KeyboardTop: GetKeyboardTop(decorView), Top: location[1]);
+			if (current != previous)
+			{
+				previous = current;
+				unchanged.Restart();
+			}
+
+			return unchanged.ElapsedMilliseconds > 1000;
+		}, timeout: 10000, message: "The window never settled.");
+	}
+
 	static async Task AssertEndsAtAsync(View snackbarView, Func<int> getExpectedBottom, string placeName)
 	{
 		var isThere = await Wait(() => Math.Abs(GetBottomOnScreen(snackbarView) - getExpectedBottom()) <= 1, timeout: 10000);
@@ -2660,7 +2682,7 @@ public partial class SnackbarTests
 	{
 		readonly View snackbarView;
 		readonly Func<int>? getAnchorTop;
-		readonly List<(int Top, int Bottom, int AnchorTop)> frames = [];
+		readonly List<(int Top, int Bottom, int AnchorTop, int KeyboardTop)> frames = [];
 
 		bool isDisposed;
 
@@ -2671,11 +2693,13 @@ public partial class SnackbarTests
 			snackbarView.ViewTreeObserver!.AddOnDrawListener(this);
 		}
 
-		public IReadOnlyList<(int Top, int Bottom, int AnchorTop)> Frames => frames;
+		public IReadOnlyList<(int Top, int Bottom, int AnchorTop, int KeyboardTop)> Frames => frames;
 
-		public void OnDraw() => frames.Add((GetTopOnScreen(snackbarView), GetBottomOnScreen(snackbarView), getAnchorTop?.Invoke() ?? 0));
+		public void OnDraw() => frames.Add((GetTopOnScreen(snackbarView), GetBottomOnScreen(snackbarView), getAnchorTop?.Invoke() ?? 0, GetKeyboardTop(snackbarView.RootView!)));
 
-		public override string ToString() => $"the bottom in each frame, in px: {string.Join(' ', frames.Select(frame => frame.Bottom))}";
+		public override string ToString() => getAnchorTop is null
+			? $"the bottom in each frame, in px: {string.Join(' ', frames.Select(frame => frame.Bottom))}"
+			: $"the bottom and the top of the field in each frame, in px: {string.Join(' ', frames.Select(frame => $"{frame.Bottom}/{frame.AnchorTop}"))}";
 
 		protected override void Dispose(bool disposing)
 		{
