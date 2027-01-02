@@ -61,6 +61,8 @@ public partial class ToastTests
 			// 16 before the icon, the icon, 10 beside it, and 16 after the text
 			AlertsApple.AssertClose(16 + 24 + textWidth + 16 + 10, alertView.Frame.Width, 1);
 			await AssertEventually(() => Math.Abs(alertView.GetBackground().Layer.CornerRadius - 22) < 0.6, timeout: 10000, message: "The pill was not rounded to half its height.");
+			// A continuous corner flattens the ends of a pill
+			Assert.Equal(CoreAnimation.CACornerCurve.Circular, alertView.GetBackground().Layer.CornerCurve);
 		});
 	}
 
@@ -328,7 +330,15 @@ public partial class ToastTests
 			var container = alertView.GetContainer();
 			AlertsApple.AssertClose(0.066, alertView.GetAnimation("opacity").Duration, 0.001);
 			AlertsApple.AssertClose(0.283, container.GetAnimation("opacity").Duration, 0.001);
+			// Before UIKit commits them, the begin time of an animation is its delay
+			AlertsApple.AssertClose(0, alertView.GetAnimation("opacity").BeginTime, 0.001);
+			AlertsApple.AssertClose(0.05, container.GetAnimation("opacity").BeginTime, 0.001);
 			AssertScales(alertView, 0.333);
+			if (!isReduceMotionEnabled)
+			{
+				AlertsApple.AssertClose(0.9, alertView.GetStartScale(), 0.001);
+				AlertsApple.AssertCurve(alertView.GetAnimation("transform"), 0, 0, 0, 1);
+			}
 
 			// Act
 			await AssertEventually(() => alertView.Layer.AnimationKeys is null or [] && container.Layer.AnimationKeys is null or [], timeout: 10000, message: "The toast did not finish appearing.");
@@ -337,7 +347,14 @@ public partial class ToastTests
 			// Assert
 			AlertsApple.AssertClose(0.1, alertView.GetAnimation("opacity").Duration, 0.001);
 			AlertsApple.AssertClose(0.166, container.GetAnimation("opacity").Duration, 0.001);
+			AlertsApple.AssertClose(0.15, alertView.GetAnimation("opacity").BeginTime, 0.001);
+			AlertsApple.AssertClose(0, container.GetAnimation("opacity").BeginTime, 0.001);
 			AssertScales(alertView, 0.25);
+			if (!isReduceMotionEnabled)
+			{
+				AlertsApple.AssertClose(0.9, alertView.Transform.A, 0.001);
+				AlertsApple.AssertCurve(alertView.GetAnimation("transform"), 0.3, 0, 1, 1);
+			}
 			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 

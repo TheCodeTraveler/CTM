@@ -14,9 +14,6 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// Between the hugging of the message, which must not narrow the view, and its compression resistance, so that long text widens it
 	const float priorityOfMinimumWidthInWideWindow = 500;
 
-	// Below the compression resistance of the message: when the screen has too little room, the view shrinks and changes sides
-	const float priorityOfMinimumHeight = 700;
-
 	const float priorityOfWidthOfTextThatWraps = (float)UILayoutPriority.Required - 1;
 
 	// UIKit sends no taps to a view whose alpha is 0.01 or less, and they would reach the page behind a leaving alert
@@ -261,9 +258,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		Container.TrailingAnchor.ConstraintEqualTo(TrailingAnchor, -Style.ContentInset).Active = true;
 		Container.TopAnchor.ConstraintEqualTo(TopAnchor).Active = true;
 		Container.BottomAnchor.ConstraintEqualTo(BottomAnchor).Active = true;
-		var heightConstraint = Container.HeightAnchor.ConstraintGreaterThanOrEqualTo(Style.MinimumHeight);
-		heightConstraint.Priority = priorityOfMinimumHeight;
-		heightConstraint.Active = true;
+		Container.HeightAnchor.ConstraintGreaterThanOrEqualTo(Style.MinimumHeight).Active = true;
 	}
 
 	void Initialize()

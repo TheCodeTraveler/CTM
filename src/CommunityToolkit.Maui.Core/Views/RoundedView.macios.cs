@@ -46,6 +46,7 @@ public class RoundedView(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 		{
 			// Unlike a mask, the corner radius of the layer animates with the bounds
 			Layer.Mask = null;
+			Layer.CornerCurve = CoreAnimation.CACornerCurve.Circular;
 			Layer.CornerRadius = scale * LeftPadding;
 			return;
 		}

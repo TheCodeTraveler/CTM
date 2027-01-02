@@ -323,7 +323,10 @@ public partial class SnackbarTests
 				return;
 			}
 
-			AlertsApple.AssertClose(0.35, snackbar.View.GetAnimation("transform").Duration, 0.001);
+			var transform = snackbar.View.GetAnimation("transform");
+			AlertsApple.AssertClose(0.35, transform.Duration, 0.001);
+			AlertsApple.AssertClose(0.8, snackbar.View.GetStartScale(), 0.001);
+			AlertsApple.AssertCurve(transform, 0, 0, 0.2, 1);
 		});
 	}
 

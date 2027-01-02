@@ -15,8 +15,8 @@ public class PlatformSnackbar : PlatformToast
 	const double actionLetterSpacingPerPointOfFont = 0.0893;
 	const double maximumWidthOfActionBesideWrappedMessage = 128;
 
-	// Below the compression resistance of the message, as the minimum height of the AlertView: out of room, the snackbar changes sides
-	const float priorityOfMinimumHeight = 700;
+	// Below the compression resistance of the message: out of room, the action gives way before the message does
+	const float priorityOfActionHeight = 700;
 
 	// Below required, so that an action wider than the screen is shortened and does not leave it
 	const float priorityOfActionWidth = (float)UILayoutPriority.Required - 1;
@@ -71,7 +71,7 @@ public class PlatformSnackbar : PlatformToast
 		actionButton.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
 		actionButton.WidthAnchor.ConstraintGreaterThanOrEqualTo((nfloat)minimumActionSize).Active = true;
 		var minimumHeightConstraint = actionButton.HeightAnchor.ConstraintGreaterThanOrEqualTo((nfloat)minimumActionSize);
-		minimumHeightConstraint.Priority = priorityOfMinimumHeight;
+		minimumHeightConstraint.Priority = priorityOfActionHeight;
 		minimumHeightConstraint.Active = true;
 
 		actionButton.TitleLabel.Font = actionButtonFont;

@@ -28,6 +28,22 @@ static class AlertsApple
 		view.Layer.AnimationForKey(keyPath)
 			?? throw new XunitException($"No {keyPath} animation: the layer animates {string.Join(", ", view.Layer.AnimationKeys ?? [])}.");
 
+	// The scale that a "transform" animation starts at, relative to the scale that it ends at
+	public static double GetStartScale(this UIView view) =>
+		Assert.IsType<NSValue>(Assert.IsType<CoreAnimation.CABasicAnimation>(view.GetAnimation("transform"), exactMatch: false).From, exactMatch: false).CATransform3DValue.m11;
+
+	// The control points of the cubic timing curve of an animation
+	public static void AssertCurve(CoreAnimation.CAAnimation animation, double firstX, double firstY, double secondX, double secondY)
+	{
+		var timingFunction = animation.TimingFunction ?? throw new XunitException("The animation has no timing function.");
+		var first = timingFunction.GetControlPoint(1);
+		var second = timingFunction.GetControlPoint(2);
+		AssertClose(firstX, first.X, 0.001);
+		AssertClose(firstY, first.Y, 0.001);
+		AssertClose(secondX, second.X, 0.001);
+		AssertClose(secondY, second.Y, 0.001);
+	}
+
 	public static UIStackView GetContainer(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<UIStackView>());
 
 	public static RoundedView GetBackground(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<RoundedView>());
