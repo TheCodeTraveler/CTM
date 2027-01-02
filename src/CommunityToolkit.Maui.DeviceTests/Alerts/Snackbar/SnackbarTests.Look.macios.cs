@@ -313,6 +313,37 @@ public partial class SnackbarTests
 		});
 	}
 
+	[Fact]
+	public async Task DisposedSnackbarChangesItsWidthWithoutAnException()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var snackbar = CreateLookSnackbar("Disposed", "OK", parentWindow: window);
+			try
+			{
+				await ShowAndLayOutAsync(snackbar);
+				var width = snackbar.View.Frame.Width;
+				snackbar.Dispose();
+
+				// Act
+				window.Frame = new CGRect(0, 0, 590, window.Frame.Height);
+				window.LayoutIfNeeded();
+
+				// Assert
+				Assert.True(snackbar.View.Frame.Width > width, $"The snackbar is still {snackbar.View.Frame.Width} wide.");
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
+		});
+	}
+
 	// Without the end of the fade no later alert would appear
 	[Theory]
 	[InlineData(false)]

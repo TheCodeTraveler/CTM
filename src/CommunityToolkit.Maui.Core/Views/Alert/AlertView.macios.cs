@@ -23,6 +23,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	readonly bool shouldFillAndExpandHorizontally = shouldFillAndExpandHorizontally;
 
 	bool isWideWindow;
+	nfloat widthOfLastLayout;
 
 	/// <summary>
 	/// Parent UIView: the key window, or the window of the anchor once the <see cref="Alert"/> is shown
@@ -97,6 +98,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	/// <inheritdoc />
 	public override void LayoutSubviews()
 	{
+		WrapMessageAgainIfTheWidthChanged();
 		PlaceAction();
 		base.LayoutSubviews();
 		PlaceAgainIfTheSafeAreaChanged();
@@ -178,6 +180,23 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		var animator = new UIViewPropertyAnimator(scale.Duration, new UICubicTimingParameters(scale.FirstControlPoint, scale.SecondControlPoint));
 		animator.AddAnimations(() => Transform = transform);
 		animator.StartAnimation();
+	}
+
+	// UIKit can keep the width that it wrapped the message at when the view gets wider
+	void WrapMessageAgainIfTheWidthChanged()
+	{
+		if (Bounds.Width == widthOfLastLayout)
+		{
+			return;
+		}
+
+		widthOfLastLayout = Bounds.Width;
+
+		// Snackbar.Dispose disposes the message label, also while the snackbar is shown
+		if (children.OfType<PaddedLabel>().FirstOrDefault() is PaddedLabel messageLabel && messageLabel.Handle != ObjCRuntime.NativeHandle.Zero)
+		{
+			messageLabel.PreferredMaxLayoutWidth = 0;
+		}
 	}
 
 	// Only changes Container: Snackbar.Dispose disposes the message label, also while the snackbar is shown
