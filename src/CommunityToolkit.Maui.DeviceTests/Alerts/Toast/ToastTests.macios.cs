@@ -246,7 +246,7 @@ public partial class ToastTests
 			await toast.Dismiss();
 
 			// The last toast stays referenced by the static platform toast, so show another one.
-			await Toast.Make("Replacement", ToastDuration.Long).Show();
+			await ShowAndWaitForDisplayAsync(Toast.Make("Replacement", ToastDuration.Long));
 		});
 
 		await AssertionExtensions.WaitForGC(toastReference, platformReference, alertViewReference);
