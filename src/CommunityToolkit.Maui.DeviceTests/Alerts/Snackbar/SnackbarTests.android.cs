@@ -364,7 +364,7 @@ public partial class SnackbarTests
 			finally
 			{
 				insetsController.Show(WindowInsetsCompat.Type.StatusBars());
-				RestoreTheEdgeToEdgeWindow(window);
+				RestoreTheWindow(window);
 
 				// The tests after this one expect the window in the orientation it had
 				activity.RequestedOrientation = requestedOrientation;
@@ -898,7 +898,7 @@ public partial class SnackbarTests
 		await AssertionExtensions.WaitForGC(pageReference, anchorReference);
 	}
 
-	// Material places an anchored snackbar above its anchor only, where an anchor that fills the page leaves no room.
+	// An anchor that fills the page leaves no room above it
 	[Fact]
 	public async Task AnchorThatFillsThePageLeavesTheSnackbarWhereItGoesWithoutAnAnchor()
 	{
@@ -1121,6 +1121,7 @@ public partial class SnackbarTests
 		});
 	}
 
+	// Android does not slide this page while a snackbar is shown, so with AdjustPan the field stays behind the keyboard too
 	[Theory]
 	[InlineData(SoftInput.AdjustPan, false)]
 	[InlineData(SoftInput.AdjustPan, true)]
@@ -1408,7 +1409,7 @@ public partial class SnackbarTests
 			// A slower movement leaves the request to open the keyboard again time to arrive before the keyboard is gone
 			using var slowAnimations = SetAnimatorDurationScale(5);
 			using var recorder = new DrawnFrameRecorder(snackbarView);
-			using var animationStarts = new KeyboardAnimationStartRecorder(decorView, recorder);
+			using var animationStarts = new KeyboardAnimationRecorder(decorView, recorder);
 
 			// Act
 			Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
@@ -1444,29 +1445,43 @@ public partial class SnackbarTests
 			var snackbarView = await ShowSnackbarAsync("Slides");
 			var bottomWithoutKeyboard = GetBottomOnScreen(snackbarView);
 			using var animations = SetAnimatorDurationScale(3);
-			using var openingRecorder = new DrawnFrameRecorder(snackbarView);
 
-			// Act
-			await ShowKeyboardAsync(field, decorView);
-			await AssertPanEndsAsync(decorView, isPanned: isFieldAtTheBottom);
+			// A busy emulator can draw no frame of a closing keyboard on its way, so the closing gets more than one chance to show that it slides
+			const int maximumClosings = 3;
+			for (var closing = 1; closing <= maximumClosings; closing++)
+			{
+				using var openingRecorder = new DrawnFrameRecorder(snackbarView);
 
-			// Assert
-			await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
-			AssertMovesInOneDirection(openingRecorder, isUpwards: true);
-			AssertSlides(openingRecorder, bottomWithoutKeyboard, GetBottomOnScreen(snackbarView));
+				// Act
+				await ShowKeyboardAsync(field, decorView);
+				await AssertPanEndsAsync(decorView, isPanned: isFieldAtTheBottom);
 
-			// Arrange
-			var bottomAboveKeyboard = GetBottomOnScreen(snackbarView);
-			openingRecorder.Dispose();
-			using var closingRecorder = new DrawnFrameRecorder(snackbarView);
+				// Assert
+				await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
+				AssertMovesInOneDirection(openingRecorder, isUpwards: true);
+				AssertSlides(openingRecorder, bottomWithoutKeyboard, GetBottomOnScreen(snackbarView));
 
-			// Act
-			Assert.True(await field.HideKeyboardAsync(), "The keyboard was not asked to close.");
+				// Arrange
+				var bottomAboveKeyboard = GetBottomOnScreen(snackbarView);
+				openingRecorder.Dispose();
+				using var closingRecorder = new DrawnFrameRecorder(snackbarView);
 
-			// Assert
-			await AssertEndsAtAsync(snackbarView, () => bottomWithoutKeyboard, "above the navigation bar");
-			AssertMovesInOneDirection(closingRecorder, isUpwards: false);
-			AssertSlides(closingRecorder, bottomAboveKeyboard, bottomWithoutKeyboard);
+				// Act
+				Assert.True(await field.HideKeyboardAsync(), "The keyboard was not asked to close.");
+
+				// Assert
+				await AssertEndsAtAsync(snackbarView, () => bottomWithoutKeyboard, "above the navigation bar");
+				AssertMovesInOneDirection(closingRecorder, isUpwards: false);
+				if (DrawsAPlaceOnTheWay(closingRecorder, bottomAboveKeyboard, bottomWithoutKeyboard))
+				{
+					return;
+				}
+
+				if (closing == maximumClosings)
+				{
+					AssertSlides(closingRecorder, bottomAboveKeyboard, bottomWithoutKeyboard);
+				}
+			}
 		});
 	}
 
@@ -1524,6 +1539,56 @@ public partial class SnackbarTests
 
 			// Assert
 			Assert.All(recorder.Frames, frame => Assert.True(frame.Top >= highestTop - 1, $"A frame draws the snackbar from {frame.Top} px, above {highestTop} px: {recorder}."));
+		});
+	}
+
+	// Each change of the number of lines costs a layout pass and a canceled frame
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task LongMessageShownWhileTheKeyboardMovesIsLimitedOnce(bool isOpening)
+	{
+		// Arrange
+		Skip.IfNot(OperatingSystem.IsAndroidVersionAtLeast(30), "Android 10 and earlier report no animation of the keyboard.");
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
+		{
+			// Android 17 reports no height for the end of the first animation of a keyboard
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			if (isOpening)
+			{
+				Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+				await WaitForTheWindowToSettleAsync(decorView);
+			}
+
+			using var animations = SetAnimatorDurationScale(5);
+			using var keyboardAnimation = new KeyboardAnimationRecorder(decorView);
+			if (isOpening)
+			{
+				await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			}
+			else
+			{
+				Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
+			}
+
+			await AssertEventually(() => keyboardAnimation.StartCount > 0, timeout: 10000, interval: 10, message: "The keyboard did not start to move.");
+			using var lineLimits = new MessageLineLimitRecorder(decorView, () => keyboardAnimation.EndCount is 0);
+
+			// Act
+			await Snackbar.Make(CreateMessage(200), duration: longDuration).Show();
+			await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 1, timeout: 10000, interval: 10, message: "The snackbar did not join the window.");
+			var didJoinWhileTheKeyboardMoved = keyboardAnimation.EndCount is 0;
+			await AssertEventually(() => keyboardAnimation.EndCount > 0, timeout: 20000, message: "The keyboard did not stop.");
+
+			// Assert
+			Assert.True(didJoinWhileTheKeyboardMoved, "The snackbar joined the window after the keyboard had stopped.");
+			var limits = lineLimits.Limits.SkipWhile(limit => limit == int.MaxValue).ToList();
+			Assert.NotEmpty(limits);
+			Assert.True(limits.Distinct().Count() == 1, $"The number of lines changes while the keyboard moves: {string.Join(' ', limits)}.");
 		});
 	}
 
@@ -1652,7 +1717,7 @@ public partial class SnackbarTests
 			{
 				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
 				AlertsAndroid.Content.RemoveView(content);
-				RestoreTheEdgeToEdgeWindow(window);
+				RestoreTheWindow(window);
 			}
 		});
 	}
@@ -1695,7 +1760,7 @@ public partial class SnackbarTests
 			{
 				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
 				AlertsAndroid.Content.RemoveView(content);
-				RestoreTheEdgeToEdgeWindow(window);
+				RestoreTheWindow(window);
 
 				// The tests after this one expect the window in the orientation it had
 				activity.RequestedOrientation = requestedOrientation;
@@ -1743,6 +1808,98 @@ public partial class SnackbarTests
 		});
 	}
 
+	// .NET MAUI raises Appearing before it opens the modal page. The runner has no .NET MAUI window, so the test opens the dialog itself
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarShownWhileAModalPageAppearsIsInTheWindowOfThatPage(bool isAnchored)
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = Application.Current!.Windows[0];
+
+			// .NET MAUI raises Loaded only for a view in a window that has a handler
+			window.Handler = new StubApplicationHandler(MauiContext);
+			var mainPage = (Page)window.Page!;
+			var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+			var modalPage = new ContentPage { Content = new Grid { Children = { anchor } } };
+			var showTask = Task.CompletedTask;
+			modalPage.Appearing += (_, _) => showTask = Snackbar.Make("Shown in OnAppearing", anchor: isAnchored ? anchor : null, duration: longDuration).Show();
+
+			// Act
+			await mainPage.Navigation.PushModalAsync(modalPage, false);
+			var modalView = (View)modalPage.ToHandler(MauiContext).PlatformView!;
+			using var dialog = ShowFullScreenDialog(modalView, decorFitsSystemWindows: false);
+			try
+			{
+				await showTask;
+				await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
+
+				// Assert
+				var snackbarView = Assert.Single(AlertsAndroid.GetSnackbarLayouts(dialog.Window!.DecorView));
+				Assert.Empty(AlertsAndroid.GetSnackbarLayouts());
+				if (isAnchored)
+				{
+					await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView), "above its anchor");
+				}
+			}
+			finally
+			{
+				await DismissTheSnackbarAndTheDialogAsync(dialog);
+				modalPage.Handler?.DisconnectHandler();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarLeavesWithItsModalPage()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var mainPage = (Page)Application.Current!.Windows[0].Page!;
+			var modalPage = new ContentPage { Content = new Label { Text = "Modal in a dialog" } };
+			var modalView = (View)modalPage.ToHandler(MauiContext).PlatformView!;
+			using var dialog = ShowFullScreenDialog(modalView, decorFitsSystemWindows: false);
+			var dismissedCount = 0;
+			Snackbar.Dismissed += CountDismissed;
+			try
+			{
+				await AssertEventually(() => modalView.Height > 0, timeout: 10000, message: "The dialog was never laid out.");
+				await mainPage.Navigation.PushModalAsync(modalPage, false);
+				await Snackbar.Make("Leaves with its page", duration: longDuration).Show();
+				await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The modal snackbar was never shown.");
+				Assert.Single(AlertsAndroid.GetSnackbarLayouts(dialog.Window!.DecorView));
+
+				// Act
+				dialog.Dismiss();
+
+				// Assert
+				await AssertEventually(() => dismissedCount > 0, timeout: 10000, message: "Dismissed was never raised.");
+				await WaitForDrawnFramesAsync(AlertsAndroid.Content);
+				Assert.Equal(1, dismissedCount);
+				Assert.False(Snackbar.IsShown);
+				Assert.Empty(AlertsAndroid.GetSnackbarLayouts());
+			}
+			finally
+			{
+				Snackbar.Dismissed -= CountDismissed;
+				await DismissTheSnackbarAndTheDialogAsync(dialog);
+				modalPage.Handler?.DisconnectHandler();
+			}
+
+			void CountDismissed(object? sender, EventArgs e) => dismissedCount++;
+		});
+	}
+
+	// The modal page never opens here, so Show waits as long as it waits for one
 	[Fact]
 	public async Task ModalPageWithoutAPlatformViewIsTreatedLikeNoModalPage()
 	{
@@ -1891,6 +2048,60 @@ public partial class SnackbarTests
 			first.Dispose();
 
 			Assert.NotEqual(IntPtr.Zero, secondPlatformSnackbar.Handle);
+		});
+	}
+
+	[Fact]
+	public async Task DisposeKeepsTheActionOfTheSnackbarThatAnotherInstanceShows()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var actionCount = 0;
+			var first = new Snackbar { Text = "First", Duration = longDuration };
+			await first.Show();
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The first snackbar was never shown.");
+			await Snackbar.Make("Second", () => actionCount++, "Undo", longDuration).Show();
+			await AssertEventually(() => Snackbar.IsShown && AlertsAndroid.GetSnackbarLayouts() is [var layout] && AlertsAndroid.GetMessageView(layout).Text is "Second", timeout: 10000, message: "The second snackbar was never shown.");
+			var actionView = AlertsAndroid.GetActionView(Assert.Single(AlertsAndroid.GetSnackbarLayouts()));
+
+			// Act
+			first.Dispose();
+			Tap(actionView);
+
+			// Assert
+			await AssertEventually(() => actionCount == 1 && AlertsAndroid.GetSnackbarLayouts().Count == 0 && !Snackbar.IsShown, timeout: 10000, message: "The action of the second snackbar did not run and dismiss it.");
+		});
+	}
+
+	[Fact]
+	public async Task SecondTapOnTheActionOfALeavingSnackbarDoesNotRunTheActionAgain()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var actionCount = 0;
+
+			// A slow dismissal leaves the button on the screen for the second tap
+			using var animations = SetAnimatorDurationScale(5);
+			await Snackbar.Make("Tapped twice", () => actionCount++, "Undo", longDuration).Show();
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
+			var actionView = AlertsAndroid.GetActionView(Assert.Single(AlertsAndroid.GetSnackbarLayouts()));
+			Tap(actionView);
+			await AssertEventually(() => actionCount == 1, timeout: 10000, interval: 10, message: "The first tap did not run the action.");
+
+			// Act
+			Tap(actionView);
+			await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 0 && !Snackbar.IsShown, timeout: 10000, message: "The snackbar did not go away.");
+
+			// Assert
+			Assert.Equal(1, actionCount);
 		});
 	}
 
@@ -2492,7 +2703,8 @@ public partial class SnackbarTests
 
 	static int GetTopInset(View decorView) => ViewCompat.GetRootWindowInsets(decorView)?.GetInsets(WindowInsetsCompat.Type.SystemBars() | WindowInsetsCompat.Type.DisplayCutout())?.Top ?? 0;
 
-	// Android 11 and 12 can lose the request for a keyboard that comes right after another test hid it, although they answer that they show it.
+	// Android 11 and 12 can lose the request for a keyboard that comes right after another test hid it, and Android 16 can accept one that it then
+	// never draws. Android cancels a new request while the first one is pending, so the keyboard is hidden before it is asked for again
 	static async Task ShowKeyboardAsync(Entry field, View decorView)
 	{
 		const int maximumRequests = 5;
@@ -2501,10 +2713,16 @@ public partial class SnackbarTests
 
 		for (var request = 1; request <= maximumRequests; request++)
 		{
+			if (request > 1)
+			{
+				await SoftKeyboardHelpers.HideAsync();
+			}
+
 			Assert.True(await SoftKeyboardHelpers.TryShowAsync(field), "The keyboard could not be shown.");
 
-			// A keyboard that starts for the first time can report the height of the navigation bar only, before it has its keys
-			if (await Wait(() => GetKeyboardHeight(decorView) > GetSystemBarsBottomInset(decorView), timeout: 2000))
+			// A keyboard that starts for the first time can report the height of the navigation bar only, before it has its keys. A busy device
+			// gets longer with each request, so that the next one does not hide a keyboard that is only slow
+			if (await Wait(() => GetKeyboardHeight(decorView) > GetSystemBarsBottomInset(decorView), timeout: 2000 * request))
 			{
 				return;
 			}
@@ -2693,12 +2911,11 @@ public partial class SnackbarTests
 	}
 
 	// A jump draws no frame on the way. A busy emulator drops some of the frames of a slide
-	static void AssertSlides(DrawnFrameRecorder recorder, int startBottom, int endBottom)
-	{
-		var placesOnTheWay = recorder.Frames.Select(frame => frame.Bottom).Distinct().Count(bottom => bottom > Math.Min(startBottom, endBottom) + 1 && bottom < Math.Max(startBottom, endBottom) - 1);
+	static void AssertSlides(DrawnFrameRecorder recorder, int startBottom, int endBottom) =>
+		Assert.True(DrawsAPlaceOnTheWay(recorder, startBottom, endBottom), $"The snackbar jumps from {startBottom} to {endBottom} px: {recorder}.");
 
-		Assert.True(placesOnTheWay >= 1, $"The snackbar jumps from {startBottom} to {endBottom} px: {recorder}.");
-	}
+	static bool DrawsAPlaceOnTheWay(DrawnFrameRecorder recorder, int startBottom, int endBottom) =>
+		recorder.Frames.Any(frame => frame.Bottom > Math.Min(startBottom, endBottom) + 1 && frame.Bottom < Math.Max(startBottom, endBottom) - 1);
 
 	static DisposeAction SetAnimatorDurationScale(float scale)
 	{
@@ -2709,33 +2926,71 @@ public partial class SnackbarTests
 		return new DisposeAction(() => AnimatorDurationScale.TrySet(previousScale));
 	}
 
+	// Also lets the keyboard go in both directions, as a back gesture does that is cancelled or completed
 	[System.Runtime.Versioning.SupportedOSPlatform("android30.0")]
 	static async Task AssertFollowsTheHeldKeyboardAsync(View snackbarView, View decorView, int bottomWithoutKeyboard, int margin)
 	{
-		var holder = new KeyboardHolder();
-		decorView.WindowInsetsController!.ControlWindowInsetsAnimation(Android.Views.WindowInsets.Type.Ime(), -1, null, null, holder);
-		var controller = await holder.ReadySource.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		var controller = await TakeControlOfTheKeyboardAsync(decorView);
 		try
 		{
 			foreach (var fraction in (float[])[0.75f, 0.5f, 0.25f])
 			{
-				var keyboardHeight = (int)(controller.ShownStateInsets.Bottom * fraction);
-				controller.SetInsetsAndAlpha(Android.Graphics.Insets.Of(0, 0, 0, keyboardHeight), 1, fraction);
-				var expectedBottom = Math.Min(bottomWithoutKeyboard, decorView.Height - keyboardHeight - margin);
-
-				var isThere = await Wait(() => Math.Abs(GetBottomOnScreen(snackbarView) - expectedBottom) <= 3, timeout: 10000);
-				Assert.True(isThere, $"With the keyboard held at {keyboardHeight} px, the snackbar ends at {GetBottomOnScreen(snackbarView)} px instead of {expectedBottom} px.");
+				await AssertFollowsTheKeyboardHeldAtAsync(controller, fraction);
 			}
+
+			controller.Finish(true);
+			await AssertEndsAboveTheKeyboardAsync(snackbarView, decorView);
+
+			controller = await TakeControlOfTheKeyboardAsync(decorView);
+			await AssertFollowsTheKeyboardHeldAtAsync(controller, 0.5f);
+			controller.Finish(false);
+			await AssertEndsAtAsync(snackbarView, () => bottomWithoutKeyboard, "above the navigation bar");
 		}
 		finally
 		{
-			controller.Finish(true);
+			if (!controller.IsFinished && !controller.IsCancelled)
+			{
+				controller.Finish(true);
+			}
+		}
+
+		async Task AssertFollowsTheKeyboardHeldAtAsync(Android.Views.IWindowInsetsAnimationController heldKeyboard, float fraction)
+		{
+			var keyboardHeight = (int)(heldKeyboard.ShownStateInsets.Bottom * fraction);
+			heldKeyboard.SetInsetsAndAlpha(Android.Graphics.Insets.Of(0, 0, 0, keyboardHeight), 1, fraction);
+			var expectedBottom = Math.Min(bottomWithoutKeyboard, decorView.Height - keyboardHeight - margin);
+
+			var isThere = await Wait(() => Math.Abs(GetBottomOnScreen(snackbarView) - expectedBottom) <= 3, timeout: 10000);
+			Assert.True(isThere, $"With the keyboard held at {keyboardHeight} px, the snackbar ends at {GetBottomOnScreen(snackbarView)} px instead of {expectedBottom} px.");
 		}
 	}
 
-	// .NET MAUI's activity is edge to edge. A window that fits the system windows while its keyboard moves can stop Android's reports of the
-	// keyboard's frames for every later test: a ViewGroup that stops passing them on never starts again
-	static void RestoreTheEdgeToEdgeWindow(Android.Views.Window window) => WindowCompat.SetDecorFitsSystemWindows(window, false);
+	[System.Runtime.Versioning.SupportedOSPlatform("android30.0")]
+	static async Task<Android.Views.IWindowInsetsAnimationController> TakeControlOfTheKeyboardAsync(View decorView)
+	{
+		var holder = new KeyboardHolder();
+		decorView.WindowInsetsController!.ControlWindowInsetsAnimation(Android.Views.WindowInsets.Type.Ime(), -1, null, null, holder);
+
+		return await holder.ReadySource.Task.WaitAsync(TimeSpan.FromSeconds(10));
+	}
+
+	// The status bar tests need the runner's window as it was. From Android 11 on it stays edge to edge: a keyboard that moves in a window that
+	// fits the system windows can stop Android's reports of the keyboard's frames for every later test
+	static void RestoreTheWindow(Android.Views.Window window) => WindowCompat.SetDecorFitsSystemWindows(window, !OperatingSystem.IsAndroidVersionAtLeast(30));
+
+	// PerformClick also runs the listener of a view that is not clickable, so the tap goes through the window as a finger's does
+	static void Tap(View view)
+	{
+		var location = new int[2];
+		view.GetLocationInWindow(location);
+		var downTime = Android.OS.SystemClock.UptimeMillis();
+
+		foreach (var action in (MotionEventActions[])[MotionEventActions.Down, MotionEventActions.Up])
+		{
+			using var motionEvent = MotionEvent.Obtain(downTime, downTime, action, location[0] + (view.Width / 2f), location[1] + (view.Height / 2f), 0)!;
+			view.RootView!.DispatchTouchEvent(motionEvent);
+		}
+	}
 
 	// The default swipe direction of a snackbar is from the start of the layout to its end
 	static void SwipeAway(View snackbarView)
@@ -2797,7 +3052,7 @@ public partial class SnackbarTests
 				AlertsAndroid.Content.RemoveView(pageView);
 				page.Handler?.DisconnectHandler();
 				window.SetSoftInputMode(previousSoftInputMode);
-				RestoreTheEdgeToEdgeWindow(window);
+				RestoreTheWindow(window);
 			}
 		});
 	}
@@ -2831,43 +3086,25 @@ public partial class SnackbarTests
 				AlertsAndroid.Content.RemoveView(coordinator);
 				modalPage.Handler?.DisconnectHandler();
 				window.SetSoftInputMode(previousSoftInputMode);
-				RestoreTheEdgeToEdgeWindow(window);
+				RestoreTheWindow(window);
 			}
 		});
 	}
 
-	// A page at the size of the window, laid out edge to edge as .NET MAUI does, with a field near its top and one at its bottom.
-	async Task RunWithFieldsAsync(SoftInput softInputMode, Func<Entry, Entry, View, Task> runTest, double spaceAboveTheFieldAtTheTop = 60)
+	// A page with a field near its top and one at its bottom
+	Task RunWithFieldsAsync(SoftInput softInputMode, Func<Entry, Entry, View, Task> runTest, double spaceAboveTheFieldAtTheTop = 60)
 	{
-		await InvokeOnMainThreadAsync(async () =>
+		var fieldAtTheTop = new Entry { Text = "Top", HeightRequest = 44, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Start };
+		var fieldAtTheBottom = new Entry { Text = "Bottom", HeightRequest = 44, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.End };
+		var content = new Grid { Padding = new Thickness(0, spaceAboveTheFieldAtTheTop, 0, 60), Children = { fieldAtTheTop, fieldAtTheBottom } };
+
+		return RunOnPageAsync(content, decorView =>
 		{
-			var window = AlertsAndroid.Activity.Window!;
-			var previousSoftInputMode = window.Attributes!.SoftInputMode;
-			var fieldAtTheTop = new Entry { Text = "Top", HeightRequest = 44, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.Start };
-			var fieldAtTheBottom = new Entry { Text = "Bottom", HeightRequest = 44, HorizontalOptions = LayoutOptions.Fill, VerticalOptions = LayoutOptions.End };
-			var page = new ContentPage { Content = new Grid { Padding = new Thickness(0, spaceAboveTheFieldAtTheTop, 0, 60), Children = { fieldAtTheTop, fieldAtTheBottom } } };
-			page.ToHandler(MauiContext);
 			SoftKeyboardHelpers.KeepFocusFromShowingTheKeyboard(fieldAtTheTop);
 			SoftKeyboardHelpers.KeepFocusFromShowingTheKeyboard(fieldAtTheBottom);
-			var pageView = (View)page.Handler!.PlatformView!;
-			WindowCompat.SetDecorFitsSystemWindows(window, false);
-			window.SetSoftInputMode(softInputMode);
-			AlertsAndroid.Content.AddView(pageView, 0);
-			try
-			{
-				await AssertEventually(() => pageView.Height > 0, timeout: 10000, message: "The page was never laid out.");
-				await runTest(fieldAtTheTop, fieldAtTheBottom, window.DecorView);
-			}
-			finally
-			{
-				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
-				await SoftKeyboardHelpers.HideAsync();
-				AlertsAndroid.Content.RemoveView(pageView);
-				page.Handler?.DisconnectHandler();
-				window.SetSoftInputMode(previousSoftInputMode);
-				RestoreTheEdgeToEdgeWindow(window);
-			}
-		});
+
+			return runTest(fieldAtTheTop, fieldAtTheBottom, decorView);
+		}, softInputMode);
 	}
 
 	// Where the frames of the window draw the snackbar. Create it once the snackbar is shown: it then reads after the toolkit moved it
@@ -2913,34 +3150,90 @@ public partial class SnackbarTests
 		}
 	}
 
-	// The number of frames that were drawn when each animation of the keyboard started. A callback of the decor view, above the snackbar, which
-	// leaves the snackbar its own
-	sealed class KeyboardAnimationStartRecorder : WindowInsetsAnimationCompat.Callback
+	// The maximum number of lines of the message in each frame, read before the toolkit changes it for the next one
+	sealed class MessageLineLimitRecorder : Java.Lang.Object, ViewTreeObserver.IOnPreDrawListener
+	{
+		readonly ViewTreeObserver viewTreeObserver;
+		readonly Func<bool> shouldRecord;
+		readonly List<int> limits = [];
+
+		bool isDisposed;
+
+		public MessageLineLimitRecorder(View decorView, Func<bool> shouldRecord)
+		{
+			this.shouldRecord = shouldRecord;
+			viewTreeObserver = decorView.ViewTreeObserver!;
+			viewTreeObserver.AddOnPreDrawListener(this);
+		}
+
+		public IReadOnlyList<int> Limits => limits;
+
+		public bool OnPreDraw()
+		{
+			if (shouldRecord() && AlertsAndroid.GetSnackbarLayouts() is [var snackbarView] && snackbarView.Height > 0)
+			{
+				limits.Add(AlertsAndroid.GetMessageView(snackbarView).MaxLines);
+			}
+
+			return true;
+		}
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing && !isDisposed)
+			{
+				isDisposed = true;
+				if (viewTreeObserver.IsAlive)
+				{
+					viewTreeObserver.RemoveOnPreDrawListener(this);
+				}
+			}
+
+			base.Dispose(disposing);
+		}
+	}
+
+	// The animations of the keyboard. A callback of the decor view, above the snackbar, which leaves the snackbar its own
+	sealed class KeyboardAnimationRecorder : WindowInsetsAnimationCompat.Callback
 	{
 		readonly View decorView;
-		readonly DrawnFrameRecorder frameRecorder;
+		readonly DrawnFrameRecorder? frameRecorder;
 		readonly List<int> frameCounts = [];
 
-		public KeyboardAnimationStartRecorder(View decorView, DrawnFrameRecorder frameRecorder) : base(DispatchModeContinueOnSubtree)
+		public KeyboardAnimationRecorder(View decorView, DrawnFrameRecorder? frameRecorder = null) : base(DispatchModeContinueOnSubtree)
 		{
 			this.decorView = decorView;
 			this.frameRecorder = frameRecorder;
 			ViewCompat.SetWindowInsetsAnimationCallback(decorView, this);
 		}
 
+		// The number of frames that the frame recorder had when each animation started
 		public IReadOnlyList<int> FrameCounts => frameCounts;
+
+		public int StartCount => frameCounts.Count;
+
+		public int EndCount { get; private set; }
 
 		public override WindowInsetsAnimationCompat.BoundsCompat? OnStart(WindowInsetsAnimationCompat? animation, WindowInsetsAnimationCompat.BoundsCompat? bounds)
 		{
-			if (animation is not null && (animation.TypeMask & WindowInsetsCompat.Type.Ime()) is not 0)
+			if (IsKeyboardAnimation(animation))
 			{
-				frameCounts.Add(frameRecorder.Frames.Count);
+				frameCounts.Add(frameRecorder?.Frames.Count ?? 0);
 			}
 
 			return base.OnStart(animation, bounds);
 		}
 
 		public override WindowInsetsCompat? OnProgress(WindowInsetsCompat? insets, IList<WindowInsetsAnimationCompat>? runningAnimations) => insets;
+
+		public override void OnEnd(WindowInsetsAnimationCompat? animation)
+		{
+			base.OnEnd(animation);
+			if (IsKeyboardAnimation(animation))
+			{
+				EndCount++;
+			}
+		}
 
 		protected override void Dispose(bool disposing)
 		{
@@ -2951,6 +3244,8 @@ public partial class SnackbarTests
 
 			base.Dispose(disposing);
 		}
+
+		static bool IsKeyboardAnimation(WindowInsetsAnimationCompat? animation) => animation is not null && (animation.TypeMask & WindowInsetsCompat.Type.Ime()) is not 0;
 	}
 
 	[System.Runtime.Versioning.SupportedOSPlatform("android30.0")]

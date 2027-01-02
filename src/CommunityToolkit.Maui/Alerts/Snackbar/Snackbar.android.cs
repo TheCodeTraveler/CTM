@@ -41,10 +41,8 @@ public partial class Snackbar
 		isDisposed = true;
 	}
 
-	// Material adds the window insets that the snackbar receives to its margins, which keeps it beside a navigation bar or a cutout at the side:
-	// SnackbarPositioner takes care of the bottom. Before Android 11, a view that consumes the insets also hides them from the views after it in
-	// the same parent, as the root view of .NET MAUI does, so the snackbar gets them here: when it is attached, and again after every layout
-	// pass, because a rotation changes them.
+	// Material stays beside a bar or cutout at the side with the insets the snackbar receives. Before Android 11 the root view of .NET MAUI hides
+	// them from it, so pass them on when it is attached, and after every layout pass because a rotation changes them
 	static void PassWindowInsetsBeforeAndroid11(View snackbarView)
 	{
 		if (OperatingSystem.IsAndroidVersionAtLeast(30))
@@ -236,7 +234,12 @@ public partial class Snackbar
 
 		snackActionButtonView.SetTypeface(fontManager.GetTypeface(VisualOptions.ActionButtonFont), TypefaceStyle.Normal);
 
-		platformSnackbar.SetAction(ActionButtonText, _ => Action?.Invoke());
+		platformSnackbar.SetAction(ActionButtonText, actionView =>
+		{
+			// Material runs the action again for a second tap while the snackbar animates out
+			actionView.Clickable = false;
+			Action?.Invoke();
+		});
 
 		platformSnackbar.AddCallback(new SnackbarCallback(this, dismissedTCS = new()));
 	}

@@ -75,7 +75,7 @@ sealed class KeyboardHeightTracker(View snackbarView, bool doesAndroidReportEach
 		if (keyboardAnimation is not null && keyboardAnimation.Equals(animation))
 		{
 			didKeyboardAnimationStart = true;
-			SettledHeight = ViewCompat.GetRootWindowInsets(snackbarView)?.GetInsets(WindowInsetsCompat.Type.Ime())?.Bottom ?? 0;
+			SettledHeight = ReadHeightFromTheRootInsets();
 
 			heightAtEnd = SettledHeight;
 			heightToKeep = 0;
@@ -91,16 +91,18 @@ sealed class KeyboardHeightTracker(View snackbarView, bool doesAndroidReportEach
 			return insets;
 		}
 
+		var liveHeight = insets.GetInsets(WindowInsetsCompat.Type.Ime())?.Bottom ?? 0;
+
 		// A snackbar that is shown while the keyboard moves was not there when the animation was prepared
 		if (keyboardAnimation is null)
 		{
+			SettledHeight = ReadHeightFromTheRootInsets();
+			CurrentHeight = liveHeight;
 			RememberKeyboardAnimation(runningKeyboardAnimation);
 			didKeyboardAnimationStart = true;
 			didKeyboardAnimationReportAHeight = true;
 			isHeightKnown = true;
 		}
-
-		var liveHeight = insets.GetInsets(WindowInsetsCompat.Type.Ime())?.Bottom ?? 0;
 
 		// Android 16 starts a keyboard that opens again while it closes from hidden, and Android 17 one that only changes its height. The
 		// snackbar then waits, where it is or where the keyboard ends, instead of going down and up again
@@ -137,6 +139,9 @@ sealed class KeyboardHeightTracker(View snackbarView, bool doesAndroidReportEach
 	}
 
 	static bool IsKeyboardAnimation(WindowInsetsAnimationCompat animation) => (animation.TypeMask & WindowInsetsCompat.Type.Ime()) is not 0;
+
+	// The root insets have the height that the keyboard ends at while it still moves
+	int ReadHeightFromTheRootInsets() => ViewCompat.GetRootWindowInsets(snackbarView)?.GetInsets(WindowInsetsCompat.Type.Ime())?.Bottom ?? 0;
 
 	void FollowChangeWithoutAnimation(int settledHeight)
 	{
