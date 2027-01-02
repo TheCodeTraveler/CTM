@@ -60,11 +60,12 @@ public class KeyboardProbeTests : CommunityToolkitHandlerTestBase
 	{
 		var activity = SoftKeyboardHelpers.RunnerActivity;
 		var inputMethodManager = (InputMethodManager)activity.GetSystemService(Context.InputMethodService)!;
-		using var dialog = new Android.App.Dialog(activity);
+		// A popup's window is full screen and resizes for the keyboard
+		using var dialog = new Android.App.Dialog(activity, Android.Resource.Style.ThemeMaterialLightNoActionBar);
 		using var field = new Android.Widget.EditText(activity);
 		dialog.SetContentView(field);
+		dialog.Window!.SetSoftInputMode(Android.Views.SoftInput.AdjustResize);
 		dialog.Show();
-		// As tall as a popup's window: the visible frame of a small dialog doesn't change with the keyboard
 		dialog.Window!.SetLayout(Android.Views.ViewGroup.LayoutParams.MatchParent, Android.Views.ViewGroup.LayoutParams.MatchParent);
 
 		try
