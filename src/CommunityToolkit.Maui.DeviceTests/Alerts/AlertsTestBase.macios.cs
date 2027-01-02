@@ -15,7 +15,7 @@ public abstract partial class AlertsTestBase
 	protected override async ValueTask InitializeAsyncCore()
 	{
 		await base.InitializeAsyncCore();
-		await InvokeOnMainThreadAsync(AlertsApple.HideTheSoftwareKeyboardAsync);
+		await InvokeOnMainThreadAsync(AlertsApple.EndEditingInEveryWindowAsync);
 	}
 
 	// The headless Apple runner's application has no handler, unlike a real app's: the toolkit resolves IFontManager through the handler's

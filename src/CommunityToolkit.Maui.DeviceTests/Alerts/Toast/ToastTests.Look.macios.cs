@@ -161,22 +161,31 @@ public partial class ToastTests
 		{
 			// Arrange
 			var window = AlertsApple.KeyWindow;
-			await Toast.Make("Moves", ToastDuration.Long).Show();
-			var alertView = AlertsApple.GetSingleAlertView();
-			await AlertsApple.WaitForLayoutAsync(alertView);
-			AlertsApple.AssertClose(window.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48, alertView.Frame.Bottom);
+			// Longer than a Toast lasts: on a slow simulator the keyboard takes several seconds
+			var toast = new TestPlatformToast("Moves", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 16) { Duration = TimeSpan.FromSeconds(30) };
+			try
+			{
+				toast.Show();
+				var alertView = toast.View;
+				await AlertsApple.WaitForLayoutAsync(alertView);
+				AlertsApple.AssertClose(window.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48, alertView.Frame.Bottom);
 
-			// Act
-			var keyboardTop = await AlertsApple.DockInputViewAsync(field, 200);
+				// Act
+				var keyboardTop = await AlertsApple.DockInputViewAsync(field, 200);
 
-			// Assert
-			await AssertEventually(() => Math.Abs(alertView.Frame.Bottom - (keyboardTop - 8)) < 0.6, timeout: 10000, message: $"The toast ends at {alertView.Frame.Bottom}, the keyboard starts at {keyboardTop}.");
+				// Assert
+				await AssertEventually(() => Math.Abs(alertView.Frame.Bottom - (keyboardTop - 8)) < 0.6, timeout: 10000, message: $"The toast ends at {alertView.Frame.Bottom}, the keyboard starts at {keyboardTop}.");
 
-			// Act
-			await AlertsApple.HideTheSoftwareKeyboardAsync();
+				// Act
+				await AlertsApple.UndockInputViewAsync(window);
 
-			// Assert
-			await AssertEventually(() => Math.Abs(alertView.Frame.Bottom - (window.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48)) < 0.6, timeout: 10000, message: $"The toast ends at {alertView.Frame.Bottom} after the keyboard closed.");
+				// Assert
+				await AssertEventually(() => Math.Abs(alertView.Frame.Bottom - (window.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48)) < 0.6, timeout: 10000, message: $"The toast ends at {alertView.Frame.Bottom} after the keyboard closed.");
+			}
+			finally
+			{
+				toast.Dismiss();
+			}
 		});
 	}
 

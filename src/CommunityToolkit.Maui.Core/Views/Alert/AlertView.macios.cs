@@ -43,10 +43,15 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	public AlertViewVisualOptions VisualOptions { get; } = new();
 
 	/// <summary>
-	/// <see cref="UIView"/> on which Alert will appear. When null, off the screen when the alert is shown, or without enough room next to it,
-	/// <see cref="AlertView"/> will appear at the bottom of the screen. An anchor that was off the screen is used once it comes onto the screen.
-	/// The view stays above a docked software keyboard, but not above a floating or split keyboard on an iPad.
+	/// <see cref="UIView"/> above which <see cref="AlertView"/> appears. When null, <see cref="AlertView"/> appears at the bottom of the screen.
 	/// </summary>
+	/// <remarks>
+	/// The view appears 8 points above the top edge of its anchor when the anchor is on the screen and the whole view fits above it. Otherwise it
+	/// appears where it goes without an anchor: at the bottom of the screen, or above a docked software keyboard. It stays there when the page scrolls
+	/// or changes its layout, when the anchor moves or is removed, and when another page is shown. It is placed again, by the same rule, only when the
+	/// window is rotated or resized, or when the software keyboard opens, changes its height or closes. A message that is too long for the room above
+	/// the anchor is shown at the bottom of the screen. The view does not stay above a floating or split keyboard on an iPad.
+	/// </remarks>
 	public UIView? AnchorView { get; set; }
 
 	internal AlertViewStyle Style { get; set; } = AlertViewStyle.CreateSnackbar() with { MinimumWidthInWideWindow = null, MaximumWidthInWideWindow = null };
@@ -75,11 +80,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	/// <summary>
 	/// Dismisses the Popup from the screen
 	/// </summary>
-	public void Dismiss()
-	{
-		StopFollowingAnchor();
-		RemoveFromSuperview();
-	}
+	public void Dismiss() => RemoveFromSuperview();
 
 	/// <summary>
 	/// Adds a <see cref="UIView"/> to <see cref="Children"/>
