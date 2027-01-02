@@ -285,7 +285,7 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
-	// Before iOS 26, the player is not told to play before the media has loaded, so it reports no pause that would end the ducking
+	// Before iOS 26, the manager keeps the play until the media has loaded: a pause that left it there would keep other apps lowered
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
