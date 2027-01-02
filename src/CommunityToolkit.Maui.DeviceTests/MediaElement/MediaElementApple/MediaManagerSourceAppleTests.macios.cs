@@ -365,7 +365,6 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		});
 	}
 
-	// On iOS 17 and 18 the manager plays again by itself when such a player reports an outdated pause, which must not undo a pause of the app
 	[Fact]
 	public async Task NextSourceThatIsPlayedAndPausedBeforeItHasLoadedStaysPaused()
 	{

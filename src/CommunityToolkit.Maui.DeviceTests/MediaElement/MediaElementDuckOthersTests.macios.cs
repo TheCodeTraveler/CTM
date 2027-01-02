@@ -285,7 +285,7 @@ public partial class MediaElementDuckOthersTests
 	}
 
 	// A failed item can leave its player waiting for good, with no further change of the time control status
-	// iOS 17 and 18 report such a player as Paused by themselves, so the product tells it to play twice, and one pause must end both
+	// iOS 17 and 18 report such a player as Paused all the time, which the product ignores: the real pause must still end the ducking
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -315,6 +315,58 @@ public partial class MediaElementDuckOthersTests
 			{
 				mediaElement.Pause();
 			}
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
+	[Fact]
+	public async Task NextSourceThatIsPlayedAndPausedAtOnceEndsTheDucking()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+			mediaElement.Play();
+			mediaElement.Pause();
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
+	// iOS 17 and 18 report the player as Paused before the failure, so no change of its status tells of the end
+	[Fact]
+	public async Task NextSourceThatPlayStartedAndThatFailsEndsTheDucking()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/corrupt.wav", "This is not a media file."u8.ToArray(), "audio/wav");
+		var heldResponseSource = server.HoldResponses("/corrupt.wav");
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/corrupt.wav"));
+			mediaElement.Play();
+
+			// Longer than the delay before the ducking ends
+			await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
+
+			// Act
+			heldResponseSource.TrySetResult();
 
 			// Assert
 			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
