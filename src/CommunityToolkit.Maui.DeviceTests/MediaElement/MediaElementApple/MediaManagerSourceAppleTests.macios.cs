@@ -624,6 +624,62 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	[Theory]
+	[InlineData("player")]
+	[InlineData("media")]
+	public async Task NextSourceOpensAlthoughThePreviousOneFailsWhileItLoads(string failure)
+	{
+		// Arrange
+		Skip.If(OperatingSystem.IsIOSVersionAtLeast(26), "From iOS 26 the player gets the next media at once.");
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+		var path = CreateCorruptMediaFile();
+
+		try
+		{
+			await HostAsync(mediaElement, async handler =>
+			{
+				var manager = handler.Manager ?? throw new InvalidOperationException("The handler has no MediaManager.");
+				var player = new AppleFakeAVPlayer { Volume = 0.05f };
+				manager.NativePlayer = player;
+				manager.NativePlayerViewController?.Player = player;
+				await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+				var events = new MediaElementEvents(mediaElement);
+				mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+				await WaitUntilAsync(() => server.Requests.Count > 0, "The next media was not requested.");
+
+				// Act
+				if (failure is "player")
+				{
+					player.StatusOverride = AVPlayerStatus.Failed;
+				}
+				else
+				{
+					player.ReplaceCurrentItemWithPlayerItem(new AVPlayerItem(NSUrl.FromFilename(path)));
+					await WaitUntilAsync(() => player.CurrentItem?.Status is AVPlayerItemStatus.Failed, "The previous media did not fail.");
+				}
+
+				heldResponseSource.TrySetResult();
+
+				// Assert
+				await WaitUntilAsync(() => events.Opened > 0, "The next media did not open.");
+				await WaitUntilReadyAsync(handler);
+				Assert.Same(manager.NativePlayer, manager.NativePlayerViewController?.Player);
+				mediaElement.Play();
+				await WaitUntilAsync(() => manager.NativePlayer?.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The next media did not play.");
+				AotSafeAssert.Equal((64, 48), (mediaElement.MediaWidth, mediaElement.MediaHeight));
+				Assert.Empty(events.Failures);
+			});
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
 	[Fact]
 	public async Task NextSourceOpensWhileThePreviousOneStillWaitsForItsServer()
 	{

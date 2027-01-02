@@ -305,9 +305,7 @@ public partial class MediaManager : IDisposable
 			return ValueTask.CompletedTask;
 		}
 
-		// A failed AVPlayer cannot play again (AVPlayer.status). Before iOS 17 an AVPlayer whose item failed never readies another item either
-		if (Player.Status is AVPlayerStatus.Failed
-			|| (!OperatingSystem.IsIOSVersionAtLeast(17) && Player.CurrentItem?.Status is AVPlayerItemStatus.Failed))
+		if (IsUnusable(Player))
 		{
 			ReplacePlayer(Player);
 		}
@@ -319,24 +317,7 @@ public partial class MediaManager : IDisposable
 			streamResourceLoader = null;
 		}
 
-		// Metadata is retained for the app's lifetime by the shared MPRemoteCommandCenter, so pass a weak-reference
-		// playback callback. Passing PlayAtSpeed directly would give Metadata a strong reference to this MediaManager and,
-		// through it, its MediaElement and MauiContext, keeping them (and their managed view trees) alive after disposal.
-		metaData ??= new(Player, CreatePlaybackCallback(new WeakReference<MediaManager>(this)), Logger, CreateWithdrawalCallback(new WeakReference<MediaManager>(this)));
-
-		static Action CreatePlaybackCallback(WeakReference<MediaManager> manager)
-		{
-			return () =>
-			{
-				if (manager.TryGetTarget(out var target))
-				{
-					target.PlayAtSpeed();
-				}
-			};
-		}
-
-		static Func<bool> CreateWithdrawalCallback(WeakReference<MediaManager> manager) =>
-			() => manager.TryGetTarget(out var target) && target.IsPlayWaitingForMedia && target.TryWithdrawPostponedPlay();
+		metaData ??= CreateMetadata(Player);
 
 		Metadata.ClearNowPlaying();
 		PlayerViewController?.ContentOverlayView?.Subviews.FirstOrDefault()?.RemoveFromSuperview();
@@ -970,12 +951,38 @@ public partial class MediaManager : IDisposable
 		Player = null;
 	}
 
+	// A failed AVPlayer cannot play again (AVPlayer.status). Before iOS 17 an AVPlayer whose item failed never readies another item either
+	static bool IsUnusable(AVPlayer player) =>
+		player.Status is AVPlayerStatus.Failed
+		|| (!OperatingSystem.IsIOSVersionAtLeast(17) && player.CurrentItem?.Status is AVPlayerItemStatus.Failed);
+
+	// Metadata is retained for the app's lifetime by the shared MPRemoteCommandCenter, so pass a weak-reference
+	// playback callback. Passing PlayAtSpeed directly would give Metadata a strong reference to this MediaManager and,
+	// through it, its MediaElement and MauiContext, keeping them (and their managed view trees) alive after disposal.
+	Metadata CreateMetadata(AVPlayer player)
+	{
+		return new(player, CreatePlaybackCallback(new WeakReference<MediaManager>(this)), Logger, CreateWithdrawalCallback(new WeakReference<MediaManager>(this)));
+
+		static Action CreatePlaybackCallback(WeakReference<MediaManager> manager)
+		{
+			return () =>
+			{
+				if (manager.TryGetTarget(out var target))
+				{
+					target.PlayAtSpeed();
+				}
+			};
+		}
+
+		static Func<bool> CreateWithdrawalCallback(WeakReference<MediaManager> manager) =>
+			() => manager.TryGetTarget(out var target) && target.IsPlayWaitingForMedia && target.TryWithdrawPostponedPlay();
+	}
+
 	void ReplacePlayer(AVPlayer unusablePlayer)
 	{
 		RemovePlayerObservers();
 
 		metaData?.Dispose();
-		metaData = null;
 
 		var player = new AVPlayer
 		{
@@ -992,6 +999,8 @@ public partial class MediaManager : IDisposable
 		{
 			PlayerViewController.Player = player;
 		}
+
+		metaData = CreateMetadata(player);
 
 		// The Initial notification of the new player's Unknown status would report Stopped while the source is Opening
 		AddPlayerObservers(NSKeyValueObservingOptions.New);
@@ -1254,6 +1263,13 @@ public partial class MediaManager : IDisposable
 				if (!token.IsCancellationRequested && itemAttachedSource is TaskCompletionSource attachedSource)
 				{
 					itemAttachedSource = null;
+
+					// The previous media, which the player kept until now, can have failed meanwhile
+					if (Player is not null && IsUnusable(Player))
+					{
+						ReplacePlayer(Player);
+					}
+
 					Player?.ReplaceCurrentItemWithPlayerItem(playerItem);
 					attachedSource.TrySetResult();
 				}
