@@ -1189,7 +1189,8 @@ public partial class SnackbarTests
 			await AssertPanEndsAsync(decorView, isPanned: true);
 
 			// Assert
-			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(fieldView) - margin, "above its field");
+			// The window slides its navigation bar's place up with it, and the free area of the window still ends there
+			await AssertEndsAtAsync(snackbarView, () => Math.Min(GetTopOnScreen(fieldView), GetTopOnScreen(decorView) + navigationBarTop) - margin, "above its field");
 			Assert.All(recorder.Frames.Where(frame => frame.AnchorTop < frame.KeyboardTop), frame => Assert.True(frame.Bottom <= frame.AnchorTop - margin + 1, $"A frame draws the snackbar down to {frame.Bottom} px, over its field at {frame.AnchorTop} px: {recorder}."));
 		});
 	}
