@@ -256,6 +256,35 @@ public partial class AlertViewTests
 	}
 
 	[Fact]
+	public async Task AnchorThatReturnsToTheWindowRightAfterTheViewIsShownDecidesThePlacement()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var anchor = new UIView { Frame = new CGRect(20, 400, 120, 44) };
+			var alertView = CreateAlertView(false, anchor);
+			try
+			{
+				await AddToKeyWindowAndLayOutAsync(alertView);
+
+				// Act
+				AlertsApple.KeyWindow.AddSubview(anchor);
+
+				// Assert
+				await AssertEventually(() => Math.Abs(alertView.GetPlace().Bottom - (anchor.Frame.Top - spacingAroundTheAlert)) <= 0.5, timeout: 5000,
+					message: "The alert view did not move above its anchor.");
+			}
+			finally
+			{
+				alertView.Dismiss();
+				anchor.RemoveFromSuperview();
+			}
+		});
+	}
+
+	[Fact]
 	public async Task LayoutOfAViewThatIsNotSetUpAddsNoConstraints()
 	{
 		// Arrange

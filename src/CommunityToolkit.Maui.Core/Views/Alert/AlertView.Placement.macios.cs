@@ -119,7 +119,16 @@ public partial class AlertView
 		UpdateAnchorConstraint();
 
 		// UIKit can lay out this view before the page: the anchor then still has the frame it had before the rotation
-		DispatchQueue.MainQueue.DispatchAsync(() => PlaceAboveAnchorOrAtBottom(animationDuration));
+		DispatchQueue.MainQueue.DispatchAsync(() =>
+		{
+			PlaceAboveAnchorOrAtBottom(animationDuration);
+
+			// A page that appears again, after a full screen modal page closed, can put its views back into the window later than this
+			if (Window is not null && AnchorView is not null && AnchorView.Window is null)
+			{
+				ReadAnchorForAWhile(animationDuration: 0);
+			}
+		});
 	}
 
 	// UIKit lays out a view again only when its size or a subview changes, and a resized window can leave the size of this view as it is
@@ -233,7 +242,7 @@ public partial class AlertView
 		openingKeyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, animationDuration: 0));
 
 		// On iOS 18, .NET MAUI can scroll to the focused field once more after the keyboard is open, later than the reading of the anchor lasts
-		keyboardChangeEndObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => PlaceAgainWhileThePageMoves(keyboard.AnimationDuration));
+		keyboardChangeEndObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => ReadAnchorForAWhile(GetPageAnimationDuration(keyboard)));
 
 		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
 		// one that is already open, and keeps the focus, text and selection
@@ -278,13 +287,15 @@ public partial class AlertView
 
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
 		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
-		PlaceAgainWhileThePageMoves(animationDuration);
+		ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
 	}
 
-	// .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where the anchor ends up
-	void PlaceAgainWhileThePageMoves(double keyboardAnimationDuration)
+	static double GetPageAnimationDuration(UIKeyboardEventArgs keyboard) =>
+		keyboard.AnimationDuration > 0 ? keyboard.AnimationDuration : defaultPageAnimationDurationInSeconds;
+
+	// For an anchor that gets its place later: .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where it ends up
+	void ReadAnchorForAWhile(double animationDuration)
 	{
-		var animationDuration = keyboardAnimationDuration > 0 ? keyboardAnimationDuration : defaultPageAnimationDurationInSeconds;
 		StopReadingAnchor();
 
 		if (AnchorView is null)
