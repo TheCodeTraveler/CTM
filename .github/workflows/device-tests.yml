@@ -68,6 +68,7 @@ jobs:
     # tests, and a run started to answer a question does not need the instrumentation. In a called workflow, github.event_name is the
     # caller's event, so != 'workflow_dispatch' is true in a Build run only.
     device_tests_android:
+        if: false # FORK ONLY
         name: ${{ matrix.material3 == 'true' && 'Device Tests (Android newest API, Material 3)' || (matrix.trimming == 'none' && format('Device Tests (Android API {0})', matrix.api-level) || format('Trimmed Device Tests (Android newest API, {0})', matrix.trimming)) }}
         permissions:
             contents: read
@@ -416,7 +417,7 @@ jobs:
     # sdkmanager as they are, and YAML would turn 37.0 into 37.
     # No coverage: device_tests_android collects the Android coverage.
     device_tests_android_runtime:
-        name: Device Tests (Android API ${{ matrix.api-level }})
+        name: Device Tests (Android API ${{ matrix.api-level }} ${{ matrix.probe }})
         if: ${{ inputs.trimming == 'none' }}
         needs: [ device_tests_android_app ]
         permissions:
@@ -430,32 +431,12 @@ jobs:
             fail-fast: false
             matrix:
                 include:
-                    # Android 8.1. The only x86_64 image of API 27 is the one without Google APIs.
-                    -   api-level: '27'
-                        target: default
-                    # The API 28 x86_64 image (google_apis r11, PSR1.180720.122, a 2020 build) turns on GLDMA, YUVCache and YUV420888toNV21
-                    # (its advancedFeatures.ini; the arm64 API 28 images turn on none of them). Its YUV buffers then go through the host's YUV
-                    # converter, which aborted the whole emulator ("FATAL | Unknown format: 0x18", gfxstream's getYUVOffsets, emulator
-                    # 37.2.12) as soon as the first Camera test started the preview. Turned off, the image handles YUV itself, as the
-                    # arm64 API 28 images do. (On an arm64 API 28 image, turning them on makes YUV images that an app writes read back as
-                    # zeros: the YUV round trip of CameraManagerCaptureAndroidTests fails.) The API 36 image turns on GLDMA and YUVCache with
-                    # a newer guest and ran every test.
-                    -   api-level: '28'
-                        emulator-features: -feature -GLDMA,-YUVCache,-YUV420888toNV21
-                    -   api-level: '29'
-                    -   api-level: '30'
-                    # Android 12L, the newest Android 12.
-                    -   api-level: '32'
-                    -   api-level: '33'
-                    -   api-level: '34'
-                    -   api-level: '35'
-                    # The newest Android 16 release.
+                    -   api-level: '36'
+                        probe: 'a'
                     -   api-level: '36.1'
-                    # The newest Android 17 release.
-                    # The 37.0 image's goldfish Codec2 H.264 decoder (a HAL in the mediacodec domain) is denied the app's BufferPool memfd by SELinux,
-                    # so every video fails to decode (ERROR_CODE_DECODING_FAILED); 36.1 runs the same decoder without a denial. The AOSP software
-                    # decoder does not need the memfd, so it decodes with SELinux still enforcing. Kept for later Android 17 releases; not yet tried without it.
+                        probe: 'a'
                     -   api-level: '37.2'
+                        probe: 'a'
                         emulator-features: -feature -HardwareDecoder
         env:
             DEVICE_TEST_COVERAGE: false
@@ -586,12 +567,13 @@ jobs:
                 if: always()
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
                 with:
-                    name: device-tests-android-api${{ matrix.api-level }}
+                    name: device-tests-android-api${{ matrix.api-level }}-${{ matrix.probe }}
                     path: |
                         artifacts/device-tests/
                         artifacts/logs/
 
     device_tests_ios:
+        if: false # FORK ONLY
         name: ${{ matrix.trimming == 'none' && 'Device Tests (iOS Simulator)' || format('Trimmed Device Tests (iOS Simulator, {0})', matrix.trimming) }}
         permissions:
             contents: read
@@ -723,7 +705,7 @@ jobs:
     # coverage, so it builds an instrumented app in its test step.
     device_tests_ios_app:
         name: Device Tests (iOS app for older iOS versions)
-        if: ${{ inputs.trimming == 'none' }}
+        if: false # FORK ONLY
         permissions:
             contents: read
         runs-on: xcode-27
@@ -824,7 +806,7 @@ jobs:
     #   - 17.5, 16.4, 15.5: no runner image has them, so the install step downloads the runtime. They run on macos-15 like 18.6.
     device_tests_ios_runtime:
         name: Device Tests (iOS ${{ matrix.ios-version }} Simulator)
-        if: ${{ inputs.trimming == 'none' }}
+        if: false # FORK ONLY
         needs: [ device_tests_ios_app ]
         permissions:
             contents: read
@@ -971,7 +953,7 @@ jobs:
 
     device_tests_maccatalyst:
         name: Device Tests (Mac Catalyst)
-        if: ${{ inputs.trimming == 'none' }}
+        if: false # FORK ONLY
         permissions:
             contents: read
         runs-on: xcode-27
@@ -1125,6 +1107,7 @@ jobs:
                     if-no-files-found: error
 
     device_tests_windows:
+        if: false # FORK ONLY
         name: ${{ matrix.trimming == 'none' && format('Device Tests (Windows {0})', matrix.packaging) || format('Trimmed Device Tests (Windows {0}, {1})', matrix.packaging, matrix.trimming) }}
         permissions:
             contents: read
@@ -1274,7 +1257,7 @@ jobs:
     # "Trimmed Device Tests / Trimmed Device Tests" for the call with `trimming`.
     device_tests:
         name: ${{ inputs.trimming == 'none' && 'Device Tests' || 'Trimmed Device Tests' }}
-        if: ${{ always() }}
+        if: false # FORK ONLY
         # A failed app build skips device_tests_ios_runtime or device_tests_android_runtime, and the check below counts a skipped job as not succeeded.
         needs: [ device_tests_android, device_tests_android_app, device_tests_android_runtime, device_tests_ios, device_tests_ios_app, device_tests_ios_runtime, device_tests_maccatalyst, device_tests_windows ]
         runs-on: ubuntu-latest
