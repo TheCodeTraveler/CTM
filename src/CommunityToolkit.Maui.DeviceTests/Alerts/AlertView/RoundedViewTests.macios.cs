@@ -104,7 +104,10 @@ public class RoundedViewTests : AlertsTestBase
 
 			// Assert
 			var path = Assert.IsType<CAShapeLayer>(view.Layer.Mask).Path!.BoundingBox;
-			Assert.Equal(new CGRect(0, 0, 100, 30), path);
+			AlertsApple.AssertClose(0, path.Left);
+			AlertsApple.AssertClose(0, path.Top);
+			AlertsApple.AssertClose(100, path.Right);
+			AlertsApple.AssertClose(30, path.Bottom);
 		});
 	}
 

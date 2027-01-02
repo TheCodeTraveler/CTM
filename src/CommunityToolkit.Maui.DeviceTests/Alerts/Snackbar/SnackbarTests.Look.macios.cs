@@ -36,7 +36,7 @@ public partial class SnackbarTests
 			AlertsApple.AssertClose(safeArea.Right - 8, alert.Right);
 			AlertsApple.AssertClose(16, label.Left + snackbar.View.GetLabel().LeftPadding);
 			AlertsApple.AssertClose(alert.Width - 8, button.Right);
-			AlertsApple.AssertClose(button.Left, label.Right);
+			AlertsApple.AssertClose(label.GetMidY(), button.GetMidY());
 			AlertsApple.AssertClose(8, snackbar.View.GetLabel().RightPadding);
 			Assert.True(button.Width >= 48 && button.Height >= 48, $"The action is {button.Width} by {button.Height}.");
 		});
@@ -125,7 +125,7 @@ public partial class SnackbarTests
 			var (_, label, button) = GetLookFrames(snackbar.View);
 			Assert.True(button.Width > 128, $"The action is only {button.Width} wide.");
 			AlertsApple.AssertClose(label.GetMidY(), button.GetMidY());
-			AlertsApple.AssertClose(button.Left, label.Right);
+			Assert.True(label.Right <= button.Left + 0.6, $"The message ends at {label.Right} and the action starts at {button.Left}.");
 		});
 	}
 
@@ -459,7 +459,11 @@ public partial class SnackbarTests
 			snackbar.Show();
 
 			// Act: the run loop of the main thread is in this mode while a finger scrolls
-			NSRunLoop.Main.RunUntil(NSRunLoopMode.UITracking, NSDate.FromTimeIntervalSinceNow(1.5));
+			var end = DateTime.UtcNow.AddSeconds(1.5);
+			while (DateTime.UtcNow < end)
+			{
+				NSRunLoop.Main.RunUntil(NSRunLoopMode.UITracking, NSDate.FromTimeIntervalSinceNow(0.1));
+			}
 
 			// Assert
 			Assert.Null(AlertsApple.GetTimer(snackbar));

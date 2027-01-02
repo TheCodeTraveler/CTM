@@ -200,6 +200,8 @@ public partial class SnackbarTests
 			var shortAlertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(shortAlertView);
 			var shortHeight = shortAlertView.Frame.Height;
+			await Snackbar.Make(string.Empty).Dismiss();
+			await AlertsApple.WaitForNoAlertViewAsync();
 
 			await Snackbar.Make(string.Join(' ', Enumerable.Repeat("A very long snackbar message that has to wrap.", 40)), () => { }, "Undo", longDuration).Show();
 			var longAlertView = AlertsApple.GetSingleAlertView();
@@ -289,6 +291,7 @@ public partial class SnackbarTests
 		using var recorder = new SnackbarEventRecorder();
 		var snackbar = Snackbar.Make("Stays", duration: longDuration);
 		await InvokeOnMainThreadAsync(() => snackbar.Show());
+		await AssertHelpers.AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
 
 		await Assert.ThrowsAsync<UIKitThreadAccessException>(() => Task.Run(() => snackbar.Dismiss()));
 
@@ -486,6 +489,7 @@ public partial class SnackbarTests
 			await new Snackbar { Text = "Second", Action = () => actionCount++, Duration = longDuration }.Show();
 
 			first.Dispose();
+			await AssertHelpers.AssertEventually(() => AlertsApple.GetAlertViews().Count is 1, timeout: 10000, message: "The first snackbar never left.");
 			Assert.True(await ClickVisibleActionAsync(), "No snackbar action button was found to click.");
 
 			Assert.Equal(1, actionCount);

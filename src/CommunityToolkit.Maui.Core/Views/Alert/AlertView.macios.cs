@@ -14,6 +14,14 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// Between the hugging of the message, which must not narrow the view, and its compression resistance, so that long text widens it
 	const float priorityOfMinimumWidthInWideWindow = 500;
 
+	// Below the compression resistance of the message: when the screen has too little room, the view shrinks and changes sides
+	const float priorityOfMinimumHeight = 700;
+
+	const float priorityOfWidthOfTextThatWraps = (float)UILayoutPriority.Required - 1;
+
+	// UIKit sends no taps to a view whose alpha is 0.01 or less, and they would reach the page behind a leaving alert
+	const double alphaOfViewThatStillTakesTaps = 0.011;
+
 	readonly List<UIView> children = [];
 	readonly bool shouldFillAndExpandHorizontally = shouldFillAndExpandHorizontally;
 
@@ -58,7 +66,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	/// </summary>
 	protected UIStackView Container { get; } = new()
 	{
-		Alignment = UIStackViewAlignment.Fill,
+		Alignment = UIStackViewAlignment.Center,
 		Distribution = UIStackViewDistribution.EqualSpacing,
 		Axis = UILayoutConstraintAxis.Horizontal,
 		TranslatesAutoresizingMaskIntoConstraints = false
@@ -131,7 +139,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		}
 
 		var smallest = Style.Disappearing.Scale?.Smallest ?? 1;
-		Play(Style.Disappearing, alpha: 0, CGAffineTransform.MakeScale(smallest, smallest), () =>
+		Play(Style.Disappearing, (nfloat)alphaOfViewThatStillTakesTaps, CGAffineTransform.MakeScale(smallest, smallest), () =>
 		{
 			Dismiss();
 			handleDisappeared();
@@ -175,7 +183,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 		var isBelow = axis is UILayoutConstraintAxis.Vertical;
 		Container.Axis = axis;
-		Container.Alignment = isBelow ? UIStackViewAlignment.Trailing : UIStackViewAlignment.Fill;
+		Container.Alignment = isBelow ? UIStackViewAlignment.Trailing : UIStackViewAlignment.Center;
 		Container.Distribution = isBelow ? UIStackViewDistribution.Fill : UIStackViewDistribution.EqualSpacing;
 		Container.Spacing = isBelow ? (nfloat)spacingAboveActionBelowMessage : 0;
 	}
@@ -200,6 +208,14 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		if (maximumWidth is nfloat maximum)
 		{
 			WidthAnchor.ConstraintLessThanOrEqualTo(maximum).Active = true;
+
+			// As on Android, text that wraps takes the whole width. A UILabel would shrink to its longest line
+			if (children.Sum(static child => child.IntrinsicContentSize.Width) + (2 * Style.ContentInset) > maximum)
+			{
+				var widthConstraint = WidthAnchor.ConstraintEqualTo(maximum);
+				widthConstraint.Priority = priorityOfWidthOfTextThatWraps;
+				widthConstraint.Active = true;
+			}
 		}
 
 		if (isWideWindow && Style.MinimumWidthInWideWindow is nfloat minimum)
@@ -219,7 +235,9 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		Container.TrailingAnchor.ConstraintEqualTo(TrailingAnchor, -Style.ContentInset).Active = true;
 		Container.TopAnchor.ConstraintEqualTo(TopAnchor).Active = true;
 		Container.BottomAnchor.ConstraintEqualTo(BottomAnchor).Active = true;
-		Container.HeightAnchor.ConstraintGreaterThanOrEqualTo(Style.MinimumHeight).Active = true;
+		var heightConstraint = Container.HeightAnchor.ConstraintGreaterThanOrEqualTo(Style.MinimumHeight);
+		heightConstraint.Priority = priorityOfMinimumHeight;
+		heightConstraint.Active = true;
 	}
 
 	void Initialize()

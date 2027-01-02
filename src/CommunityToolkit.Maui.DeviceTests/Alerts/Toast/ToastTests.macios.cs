@@ -312,7 +312,9 @@ public partial class ToastTests
 	static async Task ShowAndWaitForDisplayAsync(IToast toast)
 	{
 		await toast.Show();
-		Assert.NotEmpty(GetToastAlertViews());
+
+		// The toast that it replaces is still in the window while it leaves
+		await AssertHelpers.AssertEventually(() => GetToastAlertViews() is [var alertView] && alertView.Subviews.Length > 0, timeout: 10000, message: "The toast was never displayed.");
 	}
 
 	static Task<bool> IsDisplayedAsync() => Task.FromResult(GetToastAlertViews().Count > 0);
