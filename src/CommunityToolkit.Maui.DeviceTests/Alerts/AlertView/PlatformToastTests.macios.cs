@@ -256,8 +256,9 @@ public class PlatformToastTests : AlertsTestBase
 		SetupBuilder();
 		WeakReference toastReference = null!, alertViewReference = null!, labelReference = null!, backgroundReference = null!;
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var toast = new TestPlatformToast("leak", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 0) { Duration = TimeSpan.FromSeconds(30) };
 			toastReference = new WeakReference(toast);
 			alertViewReference = new WeakReference(toast.View);
@@ -265,9 +266,15 @@ public class PlatformToastTests : AlertsTestBase
 
 			toast.Show();
 			backgroundReference = new WeakReference(toast.View.GetBackground());
+
+			// Act
 			toast.Dismiss();
+
+			// The toast leaves with an animation, which keeps it until its end
+			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 
+		// Assert
 		await AssertionExtensions.WaitForGC(toastReference, alertViewReference, labelReference, backgroundReference);
 	}
 

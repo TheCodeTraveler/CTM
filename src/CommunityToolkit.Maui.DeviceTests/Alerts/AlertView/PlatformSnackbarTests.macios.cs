@@ -266,8 +266,9 @@ public class PlatformSnackbarTests : AlertsTestBase
 		SetupBuilder();
 		WeakReference snackbarReference = null!, alertViewReference = null!, buttonReference = null!;
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var actionCount = 0;
 			var snackbar = CreateSnackbar("leak", "Undo", () => actionCount++);
 			snackbar.Duration = TimeSpan.FromSeconds(30);
@@ -276,12 +277,18 @@ public class PlatformSnackbarTests : AlertsTestBase
 			buttonReference = new WeakReference(snackbar.View.GetActionButton());
 
 			snackbar.Show();
+
+			// Act
 			snackbar.Dismiss();
+
+			// The snackbar leaves with an animation, which keeps it until its end
+			await AlertsApple.WaitForNoAlertViewAsync();
 
 			// The action button's TouchUpInside subscription points back at the snackbar: only Dispose breaks that cycle.
 			snackbar.Dispose();
 		});
 
+		// Assert
 		await AssertionExtensions.WaitForGC(snackbarReference, alertViewReference, buttonReference);
 	}
 

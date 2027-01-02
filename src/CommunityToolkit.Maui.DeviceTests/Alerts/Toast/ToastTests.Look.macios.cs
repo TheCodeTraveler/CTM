@@ -186,8 +186,29 @@ public partial class ToastTests
 	}
 
 	[Fact]
+	public async Task ToastIs48AboveTheBottomOfTheSafeArea()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var toast = Toast.Make("Above the bottom", ToastDuration.Long);
+
+			// Act
+			await toast.Show();
+
+			// Assert
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48, alertView.Frame.Bottom);
+		});
+	}
+
+	[Fact]
 	public async Task ToastIs48AboveTheSafeAreaAnd8AboveTheKeyboard()
 	{
+		Skip.If(OperatingSystem.IsMacCatalyst(), "Mac Catalyst has no software keyboard.");
 		SetupBuilder();
 		var field = new Entry { VerticalOptions = LayoutOptions.Start };
 
