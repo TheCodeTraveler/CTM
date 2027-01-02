@@ -23,6 +23,13 @@ static class AlertsApple
 
 	public static CGRect GetFrameInKeyWindow(this UIView view) => view.ConvertRectToView(view.Bounds, KeyWindow);
 
+	public static Task WaitForNoAlertViewAsync() =>
+		AssertEventually(() => GetAlertViews().Count is 0, timeout: 10000, message: "An alert view is still in the window.");
+
+	public static CoreAnimation.CAAnimation GetAnimation(this UIView view, string keyPath) =>
+		view.Layer.AnimationForKey(keyPath)
+			?? throw new XunitException($"No {keyPath} animation: the layer animates {string.Join(", ", view.Layer.AnimationKeys ?? [])}.");
+
 	public static UIStackView GetContainer(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<UIStackView>());
 
 	public static RoundedView GetBackground(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<RoundedView>());
@@ -159,14 +166,15 @@ static class AlertsApple
 	// NSTimer sets its fire date to the time it is created plus the interval, a negative interval included, although its documentation says
 	// that it uses 0.1 ms for an interval that is not positive: a duration of -2 ms gave fire dates 1.2 to 1.7 ms before `before`. The margin
 	// only absorbs floating point rounding.
-	public static void AssertTimerFiresAfterTheDuration(Alert alert, TimeSpan duration, double before, double after)
+	public static void AssertTimerFiresAfterTheDuration(Alert alert, TimeSpan duration, double before, double after, double secondsBeforeDurationStarts = 0)
 	{
 		var timer = GetTimer(alert);
 		Assert.NotNull(timer);
 		Assert.True(timer.IsValid, "The timer of the alert is not valid.");
 		var fireDate = timer.FireDate;
 		Assert.NotNull(fireDate);
-		Assert.InRange(fireDate.SecondsSinceReferenceDate, before + duration.TotalSeconds - 0.001, after + Math.Max(duration.TotalSeconds, 0.0001) + 0.001);
+		var interval = duration.TotalSeconds + secondsBeforeDurationStarts;
+		Assert.InRange(fireDate.SecondsSinceReferenceDate, before + interval - 0.001, after + Math.Max(interval, 0.0001) + 0.001);
 	}
 }
 
@@ -183,6 +191,12 @@ sealed class TestAlert : Alert
 	public AlertView View => AlertView;
 }
 
+static class AlertAnimations
+{
+	// A snackbar's duration counts from the moment it is fully visible
+	public const double SecondsASnackbarTakesToAppear = 0.35;
+}
+
 sealed class TestAlertView(bool shouldFillAndExpandHorizontally) : AlertView(shouldFillAndExpandHorizontally)
 {
 	public UIStackView ContainerView => Container;
@@ -196,9 +210,14 @@ sealed class TestPlatformToast(string message, UIColor backgroundColor, CGRect c
 	public void CallDispose(bool isDisposing) => Dispose(isDisposing);
 }
 
-sealed class TestPlatformSnackbar(string message, UIColor backgroundColor, CGRect cornerRadius, UIColor textColor, UIFont textFont, double characterSpacing, string actionButtonText, UIColor actionTextColor, UIFont actionButtonFont, nfloat padding)
-	: PlatformSnackbar(message, backgroundColor, cornerRadius, textColor, textFont, characterSpacing, actionButtonText, actionTextColor, actionButtonFont, padding)
+sealed class TestPlatformSnackbar : PlatformSnackbar
 {
+	public TestPlatformSnackbar(string message, UIColor backgroundColor, CGRect cornerRadius, UIColor textColor, UIFont textFont, double characterSpacing, string actionButtonText, UIColor actionTextColor, UIFont actionButtonFont, nfloat padding, UIWindow? parentWindow = null)
+		: base(message, backgroundColor, cornerRadius, textColor, textFont, characterSpacing, actionButtonText, actionTextColor, actionButtonFont, padding)
+	{
+		ParentWindow = parentWindow;
+	}
+
 	public AlertView View => AlertView;
 
 	public void CallDispose(bool isDisposing) => Dispose(isDisposing);

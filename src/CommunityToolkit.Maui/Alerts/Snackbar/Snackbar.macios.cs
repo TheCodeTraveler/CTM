@@ -10,6 +10,8 @@ public partial class Snackbar
 {
 	static readonly AlertQueue<PlatformSnackbar> snackbarQueue = new();
 
+	static PlatformSnackbar? PlatformSnackbar => snackbarQueue.Latest;
+
 	// Completes when the snackbar that this instance showed last is gone
 	Task dismissedTask = Task.CompletedTask;
 
@@ -25,7 +27,7 @@ public partial class Snackbar
 
 		if (isDisposing)
 		{
-			snackbarQueue.Latest?.Dispose();
+			PlatformSnackbar?.Dispose();
 		}
 
 		isDisposed = true;
@@ -36,7 +38,7 @@ public partial class Snackbar
 	{
 		token.ThrowIfCancellationRequested();
 
-		snackbarQueue.Latest?.Dismiss();
+		PlatformSnackbar?.Dismiss();
 		await dismissedTask.WaitAsync(token);
 	}
 

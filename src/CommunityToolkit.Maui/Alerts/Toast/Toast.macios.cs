@@ -13,6 +13,8 @@ public partial class Toast
 
 	static readonly AlertQueue<PlatformToast> toastQueue = new();
 
+	static PlatformToast? PlatformToast => toastQueue.Latest;
+
 	/// <summary>
 	/// Dispose Toast
 	/// </summary>
@@ -25,7 +27,7 @@ public partial class Toast
 
 		if (isDisposing)
 		{
-			toastQueue.Latest?.Dispose();
+			PlatformToast?.Dispose();
 		}
 
 		isDisposed = true;
@@ -35,7 +37,7 @@ public partial class Toast
 	{
 		token.ThrowIfCancellationRequested();
 
-		toastQueue.Latest?.Dismiss();
+		PlatformToast?.Dismiss();
 	}
 
 	/// <summary>

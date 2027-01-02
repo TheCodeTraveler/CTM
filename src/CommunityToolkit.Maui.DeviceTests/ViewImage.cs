@@ -51,6 +51,15 @@ sealed class ViewImage(int width, int height, int[] pixels, double viewHeight)
 		return rows.Count is 0 ? double.NaN : ToUnits(rows.Average());
 	}
 
+	// 0 for black and 1 for white, at a point in device-independent units
+	public double GetBrightness(double x, double y)
+	{
+		var scale = height / viewHeight;
+		var pixel = pixels[((int)(y * scale) * width) + (int)(x * scale)];
+
+		return (((pixel >> 16) & 0xFF) + ((pixel >> 8) & 0xFF) + (pixel & 0xFF)) / (3.0 * 255);
+	}
+
 	public bool HasSameMiddlePixel(ViewImage other, double horizontalFraction) =>
 		!IsEmpty && !other.IsEmpty && IsSamePixel(GetMiddlePixel(horizontalFraction), other.GetMiddlePixel(horizontalFraction));
 

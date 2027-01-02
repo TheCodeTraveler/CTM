@@ -27,12 +27,15 @@ public abstract partial class AlertsTestBase
 		applicationWithTestHandler.Handler = new StubApplicationHandler(MauiContext);
 	}
 
-	Task CleanUpAlertsAsync()
+	async Task CleanUpAlertsAsync()
 	{
 		try
 		{
-			_ = Snackbar.Make(string.Empty).Dismiss(CancellationToken.None);
-			_ = Toast.Make(string.Empty).Dismiss(CancellationToken.None);
+			await Snackbar.Make(string.Empty).Dismiss(CancellationToken.None);
+			await Toast.Make(string.Empty).Dismiss(CancellationToken.None);
+
+			// Dismissed is raised when a fade ends: without this wait it would be raised in a later test
+			await AssertHelpers.AssertEventually(() => GetPlatformSnackbar() is null && GetPlatformToast() is null, timeout: 10000, message: "A Snackbar or a Toast was never dismissed.");
 
 			foreach (var alertView in AlertsApple.GetAlertViews())
 			{
@@ -50,7 +53,5 @@ public abstract partial class AlertsTestBase
 				applicationWithTestHandler = null;
 			}
 		}
-
-		return Task.CompletedTask;
 	}
 }

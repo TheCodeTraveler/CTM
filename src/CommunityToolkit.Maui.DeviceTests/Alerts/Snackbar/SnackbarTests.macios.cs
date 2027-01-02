@@ -130,25 +130,6 @@ public partial class SnackbarTests
 		});
 	}
 
-	[Fact]
-	public async Task PaddingIsTheLargestCornerRadiusPlusTheDefaultPadding()
-	{
-		SetupBuilder();
-
-		await InvokeOnMainThreadAsync(async () =>
-		{
-			var options = new SnackbarOptions { CornerRadius = new CornerRadius(1, 2, 3, 40) };
-
-			await Snackbar.Make("Padding", () => { }, "Undo", longDuration, options).Show();
-
-			var alertView = AlertsApple.GetSingleAlertView();
-			Assert.Equal(50, (double)alertView.GetLabel().LeftPadding);
-			Assert.Equal(50, (double)alertView.GetLabel().BottomPadding);
-			Assert.Equal(50, (double)alertView.GetActionButton()!.RightPadding);
-			Assert.Equal(new UIEdgeInsets(50, 50, 50, 50), alertView.GetActionButton()!.GetContentEdgeInsets());
-		});
-	}
-
 	[Theory]
 	[InlineData(AlertCorner.TopLeft)]
 	[InlineData(AlertCorner.TopRight)]
@@ -203,9 +184,8 @@ public partial class SnackbarTests
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
-			AlertsApple.AssertClose(safeArea.Left + 10, alertView.Frame.Left);
-			AlertsApple.AssertClose(safeArea.Right - 10, alertView.Frame.Right);
-			AlertsApple.AssertClose(safeArea.Bottom - 10, alertView.Frame.Bottom);
+			AlertsApple.AssertClose(safeArea.Left + 8, alertView.Frame.Left);
+			AlertsApple.AssertClose(safeArea.Right - 8, alertView.Frame.Right);
 		});
 	}
 
@@ -230,7 +210,7 @@ public partial class SnackbarTests
 		});
 	}
 
-	// AlertView keeps its top at least 10 points below the top of the safe area instead of growing upwards off screen.
+	// AlertView keeps its top at least 8 points below the top of the safe area instead of growing upwards off screen.
 	[Fact]
 	public async Task VeryLongSnackbarStaysWithinTheSafeArea()
 	{
@@ -244,8 +224,8 @@ public partial class SnackbarTests
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
 
-			Assert.True(alertView.Frame.Top >= safeArea.Top + 10 - 0.6, $"The alert view starts at {alertView.Frame.Top}, above the top of the safe area ({safeArea.Top}) plus 10.");
-			AlertsApple.AssertClose(safeArea.Bottom - 10, alertView.Frame.Bottom);
+			Assert.True(alertView.Frame.Top >= safeArea.Top + 8 - 0.6, $"The alert view starts at {alertView.Frame.Top}, above the top of the safe area ({safeArea.Top}) plus 8.");
+			AlertsApple.AssertClose(safeArea.Bottom - 8, alertView.Frame.Bottom);
 		});
 	}
 
@@ -262,21 +242,23 @@ public partial class SnackbarTests
 		});
 	}
 
-	// Android hides the action for this input (SnackbarTests.EmptyActionButtonTextHidesTheActionButton): the platforms differ.
 	[Fact]
-	public async Task EmptyActionButtonTextKeepsAnEmptyActionButton()
+	public async Task EmptyActionButtonTextShowsNoButton()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			await Snackbar.Make("No action text", () => { }, string.Empty, longDuration).Show();
+			// Arrange
+			var snackbar = Snackbar.Make("No action text", () => { }, string.Empty, longDuration);
 
+			// Act
+			await snackbar.Show();
+
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
-			var button = Assert.IsType<PaddedButton>(alertView.Children[1]);
+			Assert.IsType<PaddedLabel>(Assert.Single(alertView.Children));
 			Assert.Equal(string.Empty, Assert.IsType<PlatformSnackbar>(GetPlatformSnackbar(), exactMatch: false).ActionButtonText);
-			Assert.False(button.Hidden);
-			Assert.Contains(button, alertView.GetContainer().ArrangedSubviews);
 			Assert.Equal("No action text", alertView.GetLabel().Text);
 		});
 	}
@@ -319,25 +301,30 @@ public partial class SnackbarTests
 		});
 	}
 
-	// ShowPlatform dismisses the snackbar that is shown before it checks the token again: a token cancelled while that happens (here by a
-	// Dismissed handler, which the Apple dismissal raises synchronously) stops the new snackbar.
+	// A Show of the instance that shows the snackbar waits for its dismissal, as on Android, and checks the token while it waits
 	[Fact]
-	public async Task ShowWithATokenCancelledWhileTheShownSnackbarIsDismissedThrowsAndShowsNothing()
+	public async Task ShowAgainWithATokenCancelledWhileItsSnackbarLeavesThrowsAndShowsNothing()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			await Snackbar.Make("First", duration: longDuration).Show();
+			// Arrange
+			var snackbar = Snackbar.Make("Shown twice", duration: longDuration);
+			await snackbar.Show();
 			using var cancellationTokenSource = new CancellationTokenSource();
-			using var recorder = new SnackbarEventRecorder(afterDismissed: cancellationTokenSource.Cancel);
+			using var recorder = new SnackbarEventRecorder();
 
-			await Assert.ThrowsAsync<OperationCanceledException>(() => Snackbar.Make("Second", duration: longDuration).Show(cancellationTokenSource.Token));
+			// Act
+			var secondShow = snackbar.Show(cancellationTokenSource.Token);
+			await cancellationTokenSource.CancelAsync();
 
-			Assert.Equal(new[] { nameof(Snackbar.Dismissed) }, recorder.Sequence);
+			// Assert
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondShow);
+			await AlertsApple.WaitForNoAlertViewAsync();
 			Assert.Null(GetPlatformSnackbar());
 			Assert.False(Snackbar.IsShown);
-			Assert.Empty(AlertsApple.GetAlertViews());
+			Assert.Equal(1, recorder.DismissedCount);
 		});
 	}
 
@@ -410,7 +397,7 @@ public partial class SnackbarTests
 			Assert.Equal("Act", alertView.GetActionButton()!.Title(UIControlState.Normal));
 			var platformSnackbar = Assert.IsType<PlatformSnackbar>(GetPlatformSnackbar(), exactMatch: false);
 			Assert.Equal(TimeSpan.FromMilliseconds(12345), platformSnackbar.Duration);
-			AlertsApple.AssertTimerFiresAfterTheDuration(platformSnackbar, TimeSpan.FromMilliseconds(12345), before, after);
+			AlertsApple.AssertTimerFiresAfterTheDuration(platformSnackbar, TimeSpan.FromMilliseconds(12345), before, after, AlertAnimations.SecondsASnackbarTakesToAppear);
 		});
 	}
 

@@ -59,39 +59,47 @@ public class PlatformSnackbarTests : AlertsTestBase
 	}
 
 	[Fact]
-	public async Task ActionButtonPaddingIsTheRequestedPaddingPlusTheDefaultPaddingAndItNeverShrinks()
+	public async Task PaddingIsAddedToTheMessageAndActionPaddingsAndTheActionShrinksLast()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			// Arrange & Act
 			var snackbar = CreateSnackbar("message", "Undo", padding: 6);
 
+			// Assert
 			var button = snackbar.View.GetActionButton()!;
-			Assert.Equal(new UIEdgeInsets(16, 16, 16, 16), button.GetContentEdgeInsets());
-			Assert.Equal(16, (double)button.LeftPadding);
-			Assert.Equal(16, (double)snackbar.View.GetLabel().LeftPadding);
-			Assert.Equal(1000f, button.ContentCompressionResistancePriority(UILayoutConstraintAxis.Horizontal));
+			var label = snackbar.View.GetLabel();
+			Assert.Equal(new UIEdgeInsets(16, 14, 16, 14), button.GetContentEdgeInsets());
+			Assert.Equal(14, (double)button.LeftPadding);
+			Assert.Equal(14, (double)label.LeftPadding);
+			Assert.Equal(21.5, (double)label.TopPadding);
+			Assert.Equal(999f, button.ContentCompressionResistancePriority(UILayoutConstraintAxis.Horizontal));
 			Assert.Equal(1000f, button.ContentHuggingPriority(UILayoutConstraintAxis.Horizontal));
 		});
 	}
 
 	[Fact]
-	public async Task TappingTheActionButtonInvokesTheActionOnceAndRemovesTheView()
+	public async Task TappingTheActionButtonInvokesTheActionOnceAndRemovesTheViewAfterItsFade()
 	{
 		SetupBuilder();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var actionCount = 0;
 			var snackbar = CreateSnackbar("message", "Undo", () => actionCount++);
+			snackbar.Duration = TimeSpan.FromSeconds(30);
 			snackbar.Show();
 			Assert.Same(snackbar.View, AlertsApple.GetSingleAlertView());
 
+			// Act
 			snackbar.View.GetActionButton()!.SendActionForControlEvents(UIControlEvent.TouchUpInside);
 
+			// Assert
 			Assert.Equal(1, actionCount);
-			Assert.Empty(AlertsApple.GetAlertViews());
+			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 	}
 
@@ -100,33 +108,19 @@ public class PlatformSnackbarTests : AlertsTestBase
 	{
 		SetupBuilder();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var snackbar = CreateSnackbar("message", "Undo");
+			snackbar.Duration = TimeSpan.FromSeconds(30);
 			snackbar.Show();
 
+			// Act
 			var exception = Record.Exception(() => snackbar.View.GetActionButton()!.SendActionForControlEvents(UIControlEvent.TouchUpInside));
 
+			// Assert
 			Assert.Null(exception);
-			Assert.Empty(AlertsApple.GetAlertViews());
-		});
-	}
-
-	[Fact]
-	public async Task TappingTheActionButtonDismissesTheAlertAndRaisesOnDismissedAtOnce()
-	{
-		SetupBuilder();
-
-		await InvokeOnMainThreadAsync(() =>
-		{
-			var dismissedCount = 0;
-			var snackbar = CreateSnackbar("message", "Undo");
-			snackbar.OnDismissed = () => dismissedCount++;
-			snackbar.Show();
-
-			snackbar.View.GetActionButton()!.SendActionForControlEvents(UIControlEvent.TouchUpInside);
-
-			Assert.Equal(1, dismissedCount);
+			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 	}
 
@@ -136,18 +130,22 @@ public class PlatformSnackbarTests : AlertsTestBase
 	{
 		SetupBuilder();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var dismissedCount = 0;
 			TestPlatformSnackbar? snackbar = null;
 			snackbar = CreateSnackbar("message", "Undo", () => snackbar?.Dismiss());
 			snackbar.OnDismissed = () => dismissedCount++;
+			snackbar.Duration = TimeSpan.FromSeconds(30);
 			snackbar.Show();
 
+			// Act
 			snackbar.View.GetActionButton()!.SendActionForControlEvents(UIControlEvent.TouchUpInside);
 
+			// Assert
+			await AlertsApple.WaitForNoAlertViewAsync();
 			Assert.Equal(1, dismissedCount);
-			Assert.Empty(AlertsApple.GetAlertViews());
 		});
 	}
 

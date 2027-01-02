@@ -30,7 +30,7 @@ public partial class ToastTests
 	}
 
 	[Fact]
-	public async Task ToastUsesTheAlertDefaultsForColorsCornersAndPadding()
+	public async Task ToastHasAndroidsColorsCornersPaddingsAndLineLimit()
 	{
 		SetupBuilder();
 
@@ -40,14 +40,14 @@ public partial class ToastTests
 
 			var alertView = AlertsApple.GetSingleAlertView();
 			var label = alertView.GetLabel();
-			AlertsApple.AssertColor(211 / 255d, 211 / 255d, 211 / 255d, 1, alertView.GetBackground().BackgroundColor);
-			AlertsApple.AssertColor(0, 0, 0, 1, label.TextColor);
+			AlertsApple.AssertColor(238 / 255d, 237 / 255d, 244 / 255d, 1, alertView.GetBackground().BackgroundColor);
+			AlertsApple.AssertColor(26 / 255d, 27 / 255d, 33 / 255d, 1, label.TextColor);
 			Assert.Equal(14, (double)label.Font.PointSize);
-			Assert.Equal(new CGRect(4, 4, 4, 4), alertView.VisualOptions.CornerRadius);
-			Assert.Equal(4, (double)alertView.GetBackground().LeftPadding);
-			Assert.Equal(14, (double)label.LeftPadding);
-			Assert.Equal(14, (double)label.BottomPadding);
-			Assert.Equal(0, (int)label.Lines);
+			Assert.Equal(new CGRect(28, 28, 28, 28), alertView.VisualOptions.CornerRadius);
+			Assert.Equal(28, (double)alertView.GetBackground().LeftPadding);
+			Assert.Equal(16, (double)label.LeftPadding);
+			Assert.Equal(13, (double)label.BottomPadding);
+			Assert.Equal(2, (int)label.Lines);
 			var attributes = label.AttributedText!.GetCoreTextAttributes(0, out _);
 			Assert.Equal(0, attributes!.KerningAdjustment!.Value, 3);
 		});
@@ -88,7 +88,7 @@ public partial class ToastTests
 	}
 
 	[Fact]
-	public async Task ToastIsCenteredAtTheBottomOfTheSafeAreaAndDoesNotFillTheWidth()
+	public async Task ToastIsCenteredInTheSafeAreaAndDoesNotFillTheWidth()
 	{
 		SetupBuilder();
 
@@ -101,7 +101,6 @@ public partial class ToastTests
 			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
 			Assert.True(alertView.Frame.Width < safeArea.Width - 20, $"The toast is {alertView.Frame.Width} wide in a safe area of {safeArea.Width}.");
 			AlertsApple.AssertClose(safeArea.GetMidX(), alertView.Frame.GetMidX());
-			AlertsApple.AssertClose(safeArea.Bottom - 10, alertView.Frame.Bottom);
 		});
 	}
 
@@ -139,21 +138,28 @@ public partial class ToastTests
 		});
 	}
 
+	// Android's next toast waits until the one that it replaces has left
 	[Fact]
-	public async Task ShowRemovesTheDisplayedToastBeforeItShowsTheNextOne()
+	public async Task ShowLetsTheDisplayedToastLeaveBeforeTheNextOneAppears()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			await Toast.Make("First", ToastDuration.Long).Show();
 			var first = Assert.IsType<PlatformToast>(GetPlatformToast(), exactMatch: false);
 			var firstAlertView = Assert.Single(GetToastAlertViews());
 
+			// Act
 			await Toast.Make("Second", ToastDuration.Long).Show();
 
-			Assert.Null(firstAlertView.Superview);
+			// Assert
+			var secondAlertView = GetToastAlertViews().Single(alertView => alertView != firstAlertView);
 			Assert.Null(AlertsApple.GetTimer(first));
+			Assert.NotNull(firstAlertView.Superview);
+			Assert.Empty(secondAlertView.Subviews);
+			await AssertEventually(() => firstAlertView.Superview is null && secondAlertView.Subviews.Length > 0, timeout: 10000, message: "The second toast did not take the place of the first one.");
 			Assert.Equal(new[] { "Second" }, await GetDisplayedTextsAsync());
 		});
 	}
@@ -218,6 +224,7 @@ public partial class ToastTests
 
 			await Toast.Make("Other").Dismiss();
 
+			await AssertEventually(() => GetPlatformToast() is null, timeout: 10000, message: "The toast was never dismissed.");
 			Assert.Equal(new[] { "Snackbar stays" }, AlertsApple.GetAlertViews().Select(alertView => alertView.GetLabel().Text).ToArray());
 		});
 	}

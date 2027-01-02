@@ -168,12 +168,12 @@ public partial class AlertViewTests : AlertsTestBase
 
 				if (shouldFillAndExpandHorizontally)
 				{
-					AlertsApple.AssertClose(safeArea.Left + defaultSpacing, alertView.Frame.Left);
-					AlertsApple.AssertClose(safeArea.Right - defaultSpacing, alertView.Frame.Right);
+					AlertsApple.AssertClose(safeArea.Left + 8, alertView.Frame.Left);
+					AlertsApple.AssertClose(safeArea.Right - 8, alertView.Frame.Right);
 				}
 				else
 				{
-					Assert.True(alertView.Frame.Width < safeArea.Width - (2 * defaultSpacing), $"Expected a compact view, got {alertView.Frame} in {safeArea}.");
+					Assert.True(alertView.Frame.Width < safeArea.Width - 16, $"Expected a compact view, got {alertView.Frame} in {safeArea}.");
 					AlertsApple.AssertClose(safeArea.GetMidX(), alertView.Frame.GetMidX());
 				}
 			}
@@ -185,22 +185,26 @@ public partial class AlertViewTests : AlertsTestBase
 	}
 
 	[Fact]
-	public async Task ContainerIsInsetByTheDefaultSpacingOnEverySide()
+	public async Task ContainerIsInsetFromTheSidesOnly()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var alertView = CreateAlertView(false);
 			try
 			{
+				// Act
 				await AddToKeyWindowAndLayOutAsync(alertView);
 
+				// Assert
 				var container = alertView.ContainerView.Frame;
-				AlertsApple.AssertClose(defaultSpacing, container.Left);
-				AlertsApple.AssertClose(defaultSpacing, container.Top);
-				AlertsApple.AssertClose(alertView.Bounds.Width - defaultSpacing, container.Right);
-				AlertsApple.AssertClose(alertView.Bounds.Height - defaultSpacing, container.Bottom);
+				AlertsApple.AssertClose(8, container.Left);
+				AlertsApple.AssertClose(0, container.Top);
+				AlertsApple.AssertClose(alertView.Bounds.Width - 8, container.Right);
+				AlertsApple.AssertClose(alertView.Bounds.Height, container.Bottom);
+				Assert.True(container.Height >= 48, $"The container is {container.Height} high.");
 			}
 			finally
 			{

@@ -49,7 +49,7 @@ public class PlatformSnackbar : PlatformToast
 		nfloat padding)
 		: base(message, backgroundColor, cornerRadius, textColor, textFont, characterSpacing, GetMessagePadding(padding), true, extraVerticalPaddingForSeveralLines)
 	{
-		this.actionButtonText = actionButtonText;
+		this.actionButtonText = actionButtonText ?? string.Empty;
 		this.actionTextColor = actionTextColor;
 		this.actionButtonFont = actionButtonFont;
 

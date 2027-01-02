@@ -26,7 +26,7 @@ public class PlatformToastTests : AlertsTestBase
 			AlertsApple.AssertColor(0, 0, 1, 1, label.TextColor);
 			Assert.Equal(20, (double)toast.Font.PointSize);
 			Assert.Equal(20, (double)label.Font.PointSize);
-			Assert.Equal(0, (int)label.Lines);
+			Assert.Equal(2, (int)label.Lines);
 			AlertsApple.AssertColor(1, 0, 0, 1, toast.View.VisualOptions.BackgroundColor);
 			Assert.Equal(new CGRect(1, 2, 3, 4), toast.View.VisualOptions.CornerRadius);
 			Assert.Same(label, Assert.Single(toast.View.Children));
@@ -145,7 +145,7 @@ public class PlatformToastTests : AlertsTestBase
 	{
 		SetupBuilder();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
 			var toast = new TestPlatformToast("show", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 0) { Duration = TimeSpan.FromSeconds(30) };
 			Assert.Same(AlertsApple.KeyWindow, toast.View.Superview);
@@ -154,7 +154,7 @@ public class PlatformToastTests : AlertsTestBase
 			Assert.Same(toast.View, AlertsApple.GetSingleAlertView());
 
 			toast.Dismiss();
-			Assert.Empty(AlertsApple.GetAlertViews());
+			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 	}
 

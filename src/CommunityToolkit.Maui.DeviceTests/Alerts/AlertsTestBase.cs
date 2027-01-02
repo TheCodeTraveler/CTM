@@ -46,6 +46,10 @@ public abstract partial class AlertsTestBase : CommunityToolkitHandlerTestBase
 	{
 		var property = type.GetProperty(name, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
 			?? throw new InvalidOperationException($"{type.FullName}.{name} was not found.");
-		property.SetValue(null, value);
+		// On iOS and Mac Catalyst the platform alerts are read-only properties: CleanUpAlertsAsync empties them by dismissing the alerts
+		if (property.CanWrite)
+		{
+			property.SetValue(null, value);
+		}
 	}
 }

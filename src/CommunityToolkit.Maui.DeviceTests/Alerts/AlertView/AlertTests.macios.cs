@@ -56,11 +56,11 @@ public class AlertTests : AlertsTestBase
 	}
 
 	[Fact]
-	public async Task ShowSetsUpTheViewAppliesTheAnchorAndInvokesOnShownOnce()
+	public async Task ShowSetsUpTheViewAppliesTheAnchorAndInvokesOnShownOnceItHasAppeared()
 	{
 		SetupBuilder();
 
-		await InvokeOnMainThreadAsync(() =>
+		await InvokeOnMainThreadAsync(async () =>
 		{
 			var anchor = new UIView();
 			var shownCount = 0;
@@ -75,7 +75,8 @@ public class AlertTests : AlertsTestBase
 
 			alert.Show();
 
-			Assert.Equal(1, shownCount);
+			Assert.Equal(0, shownCount);
+			await AssertEventually(() => shownCount is 1, timeout: 10000, message: "OnShown was never invoked.");
 			Assert.Same(anchor, alert.View.AnchorView);
 			Assert.Single(alert.View.Subviews.OfType<UIStackView>());
 			Assert.False(alert.View.TranslatesAutoresizingMaskIntoConstraints);
@@ -124,7 +125,7 @@ public class AlertTests : AlertsTestBase
 
 			try
 			{
-				AlertsApple.AssertTimerFiresAfterTheDuration(alert, alert.Duration, before, after);
+				AlertsApple.AssertTimerFiresAfterTheDuration(alert, alert.Duration, before, after, AlertAnimations.SecondsASnackbarTakesToAppear);
 			}
 			finally
 			{
@@ -168,7 +169,7 @@ public class AlertTests : AlertsTestBase
 	}
 
 	[Fact]
-	public async Task AlertWithAZeroDurationDismissesItselfOnTheNextRunLoopPass()
+	public async Task AlertWithAZeroDurationDismissesItselfOnceItHasAppeared()
 	{
 		SetupBuilder();
 
@@ -199,8 +200,9 @@ public class AlertTests : AlertsTestBase
 
 			alert.Dismiss();
 
+			Assert.Null(AlertsApple.GetTimer(alert));
+			await AssertEventually(() => dismissedCount is 1, timeout: 10000, message: "OnDismissed was never invoked.");
 			Assert.Null(alert.View.Superview);
-			Assert.Equal(1, dismissedCount);
 
 			// A sentinel alert with a later timer: when it fires, the first alert's timer would already have fired if it were still valid.
 			var sentinelDismissed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

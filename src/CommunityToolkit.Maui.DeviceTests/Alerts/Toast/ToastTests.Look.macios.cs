@@ -1,0 +1,347 @@
+using CommunityToolkit.Maui.Alerts;
+using CommunityToolkit.Maui.Core;
+using CommunityToolkit.Maui.Core.Views;
+using CoreGraphics;
+using UIKit;
+using static CommunityToolkit.Maui.DeviceTests.AssertHelpers;
+
+namespace CommunityToolkit.Maui.DeviceTests;
+
+// The look of the toast of Android 12 and later on iOS and Mac Catalyst, in points
+public partial class ToastTests
+{
+	const string longToastText = "Enter a name. The name field cannot stay empty, so type your first and last name before you continue. "
+		+ "We use it on your profile, on every receipt and in the messages that we send to you.";
+
+	[Fact]
+	public async Task ToastKeepsAndroidsColorsInDarkMode()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var window = AlertsApple.KeyWindow;
+			var style = window.OverrideUserInterfaceStyle;
+			window.OverrideUserInterfaceStyle = UIUserInterfaceStyle.Dark;
+			try
+			{
+				// Act
+				await Toast.Make("Dark", ToastDuration.Long).Show();
+
+				// Assert
+				var alertView = AlertsApple.GetSingleAlertView();
+				await AlertsApple.WaitForLayoutAsync(alertView);
+				AlertsApple.AssertColor(238 / 255d, 237 / 255d, 244 / 255d, 1, alertView.GetBackground().BackgroundColor!.GetResolvedColor(alertView.TraitCollection));
+				AlertsApple.AssertColor(26 / 255d, 27 / 255d, 33 / 255d, 1, alertView.GetLabel().TextColor!.GetResolvedColor(alertView.TraitCollection));
+			}
+			finally
+			{
+				window.OverrideUserInterfaceStyle = style;
+			}
+		});
+	}
+
+	[Fact]
+	public async Task ToastWithOneLineIsAPillThatFitsItsText()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Act
+			await Toast.Make("Enter a name.", ToastDuration.Long).Show();
+
+			// Assert
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			var label = alertView.GetLabel();
+			var textWidth = label.SizeThatFits(new CGSize(nfloat.MaxValue, nfloat.MaxValue)).Width;
+			AlertsApple.AssertClose(44, alertView.Frame.Height);
+			AlertsApple.AssertClose(textWidth + 32, alertView.Frame.Width, 1);
+			await AssertEventually(() => Math.Abs(alertView.GetBackground().Layer.CornerRadius - 22) < 0.6, timeout: 10000, message: "The pill was not rounded to half its height.");
+		});
+	}
+
+	[Fact]
+	public async Task LongToastEndsAfterTwoLines()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Act
+			await Toast.Make(longToastText, ToastDuration.Long).Show();
+
+			// Assert
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			var label = alertView.GetLabel();
+			var isWideWindow = AlertsApple.KeyWindow.Bounds.Width >= 600 && AlertsApple.KeyWindow.TraitCollection.VerticalSizeClass is not UIUserInterfaceSizeClass.Compact;
+			Assert.True(alertView.Frame.Width <= (isWideWindow ? 580.5 : 320.5), $"The toast is {alertView.Frame.Width} wide.");
+			Assert.InRange((double)alertView.Frame.Height, 59, 61);
+			Assert.Equal(longToastText, label.Text);
+			Assert.Equal(UILineBreakMode.TailTruncation, label.LineBreakMode);
+		});
+	}
+
+	[Theory]
+	[InlineData(-1, 1)]
+	[InlineData(1, 2)]
+	public async Task TextThatFitsTheWidestToastIsNotCut(double pointsOverTheLimit, int expectedLines)
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			const string text = "A message near the limit";
+			var font = UIFont.SystemFontOfSize(14)!;
+			using var measureLabel = new UILabel { Text = text, Font = font };
+			var textWidth = measureLabel.SizeThatFits(new CGSize(nfloat.MaxValue, nfloat.MaxValue)).Width;
+			var sidePadding = (nfloat)((320 + pointsOverTheLimit - textWidth) / 2);
+			var toast = new LimitToast(text, font, new UIEdgeInsets(13, sidePadding, 13, sidePadding)) { Duration = TimeSpan.FromSeconds(30) };
+
+			// Act
+			toast.Show();
+
+			// Assert
+			await AlertsApple.WaitForLayoutAsync(toast.View);
+			Assert.Equal(expectedLines, (int)Math.Round((toast.View.Frame.Height - 26) / font.LineHeight));
+		});
+	}
+
+	[Fact]
+	public async Task ToastIs48AboveTheSafeAreaAnd8AboveTheKeyboard()
+	{
+		SetupBuilder();
+		var field = new Entry { VerticalOptions = LayoutOptions.Start };
+
+		await AttachAndRun(new VerticalStackLayout { field }, async _ =>
+		{
+			// Arrange
+			var window = AlertsApple.KeyWindow;
+			await Toast.Make("Moves", ToastDuration.Long).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			AlertsApple.AssertClose(window.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48, alertView.Frame.Bottom);
+
+			// Act
+			var keyboardTop = await AlertsApple.DockInputViewAsync(field, 200);
+
+			// Assert
+			await AssertEventually(() => Math.Abs(alertView.Frame.Bottom - (keyboardTop - 8)) < 0.6, timeout: 10000, message: $"The toast ends at {alertView.Frame.Bottom}, the keyboard starts at {keyboardTop}.");
+
+			// Act
+			await AlertsApple.HideTheSoftwareKeyboardAsync();
+
+			// Assert
+			await AssertEventually(() => Math.Abs(alertView.Frame.Bottom - (window.SafeAreaLayoutGuide.LayoutFrame.Bottom - 48)) < 0.6, timeout: 10000, message: $"The toast ends at {alertView.Frame.Bottom} after the keyboard closed.");
+		});
+	}
+
+	[Fact]
+	public async Task TapOnAToastReachesThePage()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			await Toast.Make("Tap through", ToastDuration.Long).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+
+			// Act
+			var hitView = AlertsApple.KeyWindow.HitTest(alertView.Center, null);
+
+			// Assert
+			Assert.NotNull(hitView);
+			Assert.False(hitView.IsDescendantOfView(alertView));
+		});
+	}
+
+	[Fact]
+	public async Task ToastStaysAboveAModalPageThatOpensLater()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var window = AlertsApple.KeyWindow;
+			await Toast.Make("Above", ToastDuration.Long).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			using var modalPage = new UIViewController { ModalPresentationStyle = UIModalPresentationStyle.FullScreen };
+			modalPage.View!.BackgroundColor = UIColor.Black;
+
+			// Act
+			await window.RootViewController!.PresentViewControllerAsync(modalPage, false);
+			try
+			{
+				// Assert: the pill's color just inside its top edge
+				await AssertEventually(async () =>
+				{
+					var image = await VisualBehaviorHelpers.GetImageAsync(window, MauiContext);
+					return image.GetBrightness(alertView.Frame.GetMidX(), alertView.Frame.Top + 5) > 0.9;
+				}, timeout: 10000, message: "The modal page covers the toast.");
+			}
+			finally
+			{
+				await modalPage.DismissViewControllerAsync(false);
+			}
+		});
+	}
+
+	[Fact]
+	public async Task ToastCastsAShadow()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var window = AlertsApple.KeyWindow;
+			using var page = new UIView(window.Bounds) { BackgroundColor = UIColor.White };
+			window.AddSubview(page);
+			try
+			{
+				await Toast.Make("Shadow", ToastDuration.Long).Show();
+				var alertView = AlertsApple.GetSingleAlertView();
+				await AssertEventually(() => alertView.Layer.AnimationKeys is null or [] && alertView.Frame.Width > 0, timeout: 10000, message: "The toast did not finish appearing.");
+
+				// Act
+				var image = await VisualBehaviorHelpers.GetImageAsync(window, MauiContext);
+
+				// Assert
+				var box = alertView.Frame;
+				Assert.InRange(1 - image.GetBrightness(box.GetMidX(), box.Bottom + 1), 0.10, 0.22);
+				AlertsApple.AssertClose(0, 1 - image.GetBrightness(box.GetMidX(), box.Top - 5), 0.02);
+			}
+			finally
+			{
+				page.RemoveFromSuperview();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task ToastAppearsAndDisappearsWithAndroidsAnimations()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var toast = Toast.Make("Animated", ToastDuration.Long);
+
+			// Act
+			await toast.Show();
+
+			// Assert
+			var alertView = AlertsApple.GetSingleAlertView();
+			var container = alertView.GetContainer();
+			AlertsApple.AssertClose(0.066, alertView.GetAnimation("opacity").Duration, 0.001);
+			AlertsApple.AssertClose(0.283, container.GetAnimation("opacity").Duration, 0.001);
+			AssertScales(alertView, 0.333);
+
+			// Act
+			await AssertEventually(() => alertView.Layer.AnimationKeys is null or [] && container.Layer.AnimationKeys is null or [], timeout: 10000, message: "The toast did not finish appearing.");
+			await toast.Dismiss();
+
+			// Assert
+			AlertsApple.AssertClose(0.1, alertView.GetAnimation("opacity").Duration, 0.001);
+			AlertsApple.AssertClose(0.166, container.GetAnimation("opacity").Duration, 0.001);
+			AssertScales(alertView, 0.25);
+			await AlertsApple.WaitForNoAlertViewAsync();
+		});
+
+		static void AssertScales(AlertView alertView, double duration)
+		{
+			if (UIAccessibility.IsReduceMotionEnabled)
+			{
+				Assert.Null(alertView.Layer.AnimationForKey("transform"));
+				return;
+			}
+
+			AlertsApple.AssertClose(duration, alertView.GetAnimation("transform").Duration, 0.001);
+		}
+	}
+
+	public enum ToastDismissal
+	{
+		Once,
+		Twice,
+		WhileItAppears,
+		AfterItWasDisposed
+	}
+
+	[Theory]
+	[InlineData(ToastDismissal.Once)]
+	[InlineData(ToastDismissal.Twice)]
+	[InlineData(ToastDismissal.WhileItAppears)]
+	[InlineData(ToastDismissal.AfterItWasDisposed)]
+	public async Task DismissedToastLeavesAfterItsAnimation(ToastDismissal dismissal)
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var toast = Toast.Make("Leaves", ToastDuration.Long);
+			await toast.Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			if (dismissal is not ToastDismissal.WhileItAppears)
+			{
+				await AssertEventually(() => alertView.Layer.AnimationKeys is null or [], timeout: 10000, message: "The toast did not finish appearing.");
+			}
+
+			if (dismissal is ToastDismissal.AfterItWasDisposed)
+			{
+				toast.Dispose();
+			}
+
+			// Act
+			await toast.Dismiss();
+			if (dismissal is ToastDismissal.Twice)
+			{
+				await toast.Dismiss();
+			}
+
+			// Assert
+			Assert.NotNull(alertView.Superview);
+			await AssertEventually(() => alertView.Superview is null && GetPlatformToast() is null, timeout: 10000, message: "The toast stayed in the window.");
+		});
+	}
+
+	[Fact]
+	public async Task ShowAnnouncesTheMessageOfAToastToVoiceOver()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			// Arrange
+			var announcements = new List<string>();
+			var toast = new TestPlatformToast("Saved", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 0)
+			{
+				Duration = TimeSpan.FromSeconds(30),
+				PostAnnouncement = announcements.Add
+			};
+
+			// Act
+			toast.Show();
+
+			// Assert
+			Assert.Equal(new[] { "Saved" }, announcements);
+			toast.Dismiss();
+		});
+	}
+
+	sealed class LimitToast(string message, UIFont font, UIEdgeInsets messagePadding)
+		: PlatformToast(message, UIColor.White, CGRect.Empty, UIColor.Black, font, 0, messagePadding)
+	{
+		public AlertView View => AlertView;
+	}
+}

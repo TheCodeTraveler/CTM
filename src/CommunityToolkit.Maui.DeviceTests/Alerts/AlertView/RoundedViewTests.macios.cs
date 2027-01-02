@@ -25,64 +25,86 @@ public class RoundedViewTests : AlertsTestBase
 		});
 	}
 
+	// Unlike a mask, the corner radius of the layer animates with the bounds
 	[Fact]
-	public async Task DrawClipsTheViewToARoundedMaskCoveringTheRect()
+	public async Task EqualRadiiRoundTheLayerWithoutAMask()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
-			var view = new RoundedView(10, 10, 10, 10);
+			// Arrange
+			var view = new RoundedView(10, 10, 10, 10) { Frame = new CGRect(0, 0, 100, 40) };
+
+			// Act
+			view.LayoutSubviews();
+
+			// Assert
+			Assert.True(view.ClipsToBounds);
+			Assert.Equal(10, (double)view.Layer.CornerRadius);
+			Assert.Null(view.Layer.Mask);
+		});
+	}
+
+	[Fact]
+	public async Task UnequalRadiiClipTheViewToARoundedMaskCoveringTheRect()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			// Arrange
+			var view = new RoundedView(10, 12, 10, 10);
 			var rect = new CGRect(0, 0, 100, 40);
 
+			// Act
 			view.Draw(rect);
 
+			// Assert
 			Assert.True(view.ClipsToBounds);
-			Assert.True(view.Layer.MasksToBounds);
 			var mask = Assert.IsType<CAShapeLayer>(view.Layer.Mask);
 			Assert.Equal(rect, mask.Frame);
 			Assert.NotNull(mask.Path);
+			Assert.Equal(0, (double)view.Layer.CornerRadius);
 		});
 	}
 
-	[Fact]
-	public async Task LayoutSubviewsRedrawsTheMask()
+	[Theory]
+	[InlineData(28, 22)]
+	[InlineData(10, 10)]
+	public async Task RoundedViewShrinksCornersThatDoNotFit(double radius, double expectedRadius)
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
-			var view = new RoundedView(10, 10, 10, 10) { Frame = new CGRect(0, 0, 100, 40) };
-			Assert.Null(view.Layer.Mask);
+			// Arrange
+			var view = new RoundedView((nfloat)radius, (nfloat)radius, (nfloat)radius, (nfloat)radius) { Frame = new CGRect(0, 0, 100, 44) };
 
+			// Act
 			view.LayoutSubviews();
 
-			var mask = Assert.IsType<CAShapeLayer>(view.Layer.Mask);
-			Assert.Equal(new CGRect(0, 0, 100, 40), mask.Frame);
-			Assert.True(view.ClipsToBounds);
+			// Assert
+			Assert.Equal(expectedRadius, (double)view.Layer.CornerRadius, 3);
 		});
 	}
 
 	[Fact]
-	public async Task MaskIsInsideTheRectAtTheCenterAndAtStraightEdgesOfAUniformlyRoundedView()
+	public async Task UnequalCornersThatDoNotFitShrinkByOneFactor()
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
-			var view = new RoundedView(12, 12, 12, 12) { Frame = new CGRect(0, 0, 100, 40) };
+			// Arrange: the top left and bottom left radii are 60 together, in a view that is 30 high
+			var view = new RoundedView(40, 20, 0, 0) { Frame = new CGRect(0, 0, 100, 30) };
+
+			// Act
 			view.LayoutSubviews();
 
-			Assert.True(AlertsApple.IsInsideMask(view, new CGPoint(50, 20)));
-			Assert.True(AlertsApple.IsInsideMask(view, new CGPoint(50, 1)));
-			Assert.True(AlertsApple.IsInsideMask(view, new CGPoint(50, 38)));
-			Assert.True(AlertsApple.IsInsideMask(view, new CGPoint(1, 20)));
-			Assert.True(AlertsApple.IsInsideMask(view, new CGPoint(98, 20)));
-			Assert.False(AlertsApple.IsInsideMask(view, new CGPoint(0.5, 0.5)));
-			Assert.False(AlertsApple.IsInsideMask(view, new CGPoint(99.5, 0.5)));
-			Assert.False(AlertsApple.IsInsideMask(view, new CGPoint(0.5, 39.5)));
-			Assert.False(AlertsApple.IsInsideMask(view, new CGPoint(99.5, 39.5)));
-			Assert.False(AlertsApple.IsInsideMask(view, new CGPoint(-5, 20)));
+			// Assert
+			var path = Assert.IsType<CAShapeLayer>(view.Layer.Mask).Path!.BoundingBox;
+			Assert.Equal(new CGRect(0, 0, 100, 30), path);
 		});
 	}
 
@@ -137,7 +159,6 @@ public class RoundedViewTests : AlertsTestBase
 
 			AlertsApple.KeyWindow.AddSubview(view);
 			view.LayoutSubviews();
-			Assert.NotNull(view.Layer.Mask);
 			view.RemoveFromSuperview();
 		});
 
@@ -151,7 +172,7 @@ public class RoundedViewTests : AlertsTestBase
 
 		await InvokeOnMainThreadAsync(() =>
 		{
-			var view = new RoundedView(10, 10, 10, 10) { Frame = new CGRect(20, 30, 100, 40) };
+			var view = new RoundedView(10, 12, 10, 10) { Frame = new CGRect(20, 30, 100, 40) };
 
 			view.LayoutSubviews();
 
