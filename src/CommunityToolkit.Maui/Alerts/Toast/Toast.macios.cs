@@ -8,7 +8,6 @@ namespace CommunityToolkit.Maui.Alerts;
 
 public partial class Toast
 {
-	// Android 12 and later draw a text toast of an app in these colors, also in dark mode, with this corner radius and these paddings
 	const int cornerRadiusOfToast = 28;
 
 	static readonly AlertQueue<PlatformToast> toastQueue = new();
@@ -50,6 +49,7 @@ public partial class Toast
 		var font = UIFont.SystemFontOfSize((NFloat)TextSize)
 			?? throw new InvalidOperationException("Unable to create the toast font.");
 
+		// Android 12 and later draw a text toast of an app in these colors, also in dark mode, with this corner radius and these paddings
 		var platformToast = new PlatformToast(Text,
 											UIColor.FromRGB(238, 237, 244),
 											new CGRect(cornerRadiusOfToast, cornerRadiusOfToast, cornerRadiusOfToast, cornerRadiusOfToast),

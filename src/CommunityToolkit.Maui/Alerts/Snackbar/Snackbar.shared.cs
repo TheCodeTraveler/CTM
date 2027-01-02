@@ -89,8 +89,9 @@ public partial class Snackbar : ISnackbar
 	/// Returns <see langword="true"/> if the <see cref="Snackbar"/> is currently visible.
 	/// </summary>
 	/// <remarks>
-	/// On Android, iOS and Mac Catalyst, it is still <see langword="false"/> when <c>Show</c> returns, becomes <see langword="true"/> when the
-	/// Snackbar has fully appeared, and stays <see langword="true"/> until the Snackbar is gone.
+	/// On Android, iOS and Mac Catalyst, it becomes <see langword="true"/> when the Snackbar has fully appeared, usually after <c>Show</c> returns, and
+	/// stays <see langword="true"/> until the Snackbar is gone. On iOS and Mac Catalyst with VoiceOver on, the Snackbar appears at once, so it can already be
+	/// <see langword="true"/> when <c>Show</c> returns. To know when it appears, subscribe to <see cref="Shown"/> before calling <c>Show</c>.
 	/// </remarks>
 	public static bool IsShown { get; private set; }
 
@@ -119,7 +120,7 @@ public partial class Snackbar : ISnackbar
 
 	/// <inheritdoc/>
 	/// <remarks>
-	/// The snackbar appears 8 units above the top edge of its anchor when the anchor is on the screen and the whole snackbar fits above it. Otherwise it
+	/// The snackbar appears 8 units above the top edge of its anchor when the anchor is visible on the screen and the whole snackbar fits above it. Otherwise it
 	/// appears where it goes without an anchor: at the bottom of the screen, or above a docked software keyboard. It stays there when the page scrolls
 	/// or changes its layout, when the anchor moves or is removed, and when another page is shown. It is placed again, by the same rule, only when the
 	/// window is rotated or resized, or when the software keyboard opens, changes its height or closes. A message that is too long for the room above
@@ -196,6 +197,8 @@ public partial class Snackbar : ISnackbar
 	internal static TimeSpan GetDefaultTimeSpan() => TimeSpan.FromSeconds(3);
 
 #if ANDROID || IOS || MACCATALYST
+	private static partial bool IsOpening(Page modalPage);
+
 	Page? GetActiveModalPage()
 	{
 		var window = (Anchor as VisualElement)?.Window ?? Application.Current?.Windows.FirstOrDefault();
@@ -203,10 +206,10 @@ public partial class Snackbar : ISnackbar
 		return window?.Page?.Navigation.ModalStack.LastOrDefault();
 	}
 
-	// .NET MAUI raises Appearing of a modal page before it opens the page, which would then cover a snackbar that is already shown
+	// .NET MAUI raises Appearing of a modal page, and ShowPopup returns, before the page is on the screen: it would then cover the snackbar
 	async Task WaitUntilActiveModalPageIsLoaded(CancellationToken token)
 	{
-		if (GetActiveModalPage() is not Page { Handler: null } modalPage)
+		if (GetActiveModalPage() is not Page modalPage || !IsOpening(modalPage))
 		{
 			return;
 		}

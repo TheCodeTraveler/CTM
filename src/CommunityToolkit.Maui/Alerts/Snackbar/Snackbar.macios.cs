@@ -13,6 +13,9 @@ public partial class Snackbar
 	// Completes when the snackbar that this instance showed last is gone
 	Task dismissedTask = Task.CompletedTask;
 
+	// PlatformSnackbar is shared by every Snackbar, so another instance may have replaced the one that this instance showed
+	PlatformSnackbar? shownPlatformSnackbar;
+
 	static PlatformSnackbar? PlatformSnackbar => snackbarQueue.Latest;
 
 	/// <summary>
@@ -27,7 +30,7 @@ public partial class Snackbar
 
 		if (isDisposing)
 		{
-			PlatformSnackbar?.Dispose();
+			shownPlatformSnackbar?.Dispose();
 		}
 
 		isDisposed = true;
@@ -37,6 +40,14 @@ public partial class Snackbar
 	{
 		return new CGRect(cornerRadius.BottomLeft, cornerRadius.TopLeft, cornerRadius.TopRight, cornerRadius.BottomRight);
 	}
+
+	// .NET MAUI gives a popup its handler before UIKit has presented it. Only a page that is being presented becomes loaded: one that a full screen
+	// view controller covers is not loaded either
+	private static partial bool IsOpening(Page modalPage) =>
+		modalPage.Handler is null || (!modalPage.IsLoaded && modalPage.Handler is IPlatformViewHandler handler && IsBeingPresented(handler.ViewController));
+
+	static bool IsBeingPresented(UIViewController? viewController) =>
+		viewController is not null && (viewController.IsBeingPresented || IsBeingPresented(viewController.ParentViewController));
 
 	// As on Android, every Snackbar dismisses the one that is shown, and waits only for its own to be gone
 	async Task DismissPlatform(CancellationToken token)
@@ -85,6 +96,7 @@ public partial class Snackbar
 		platformSnackbar.OnDismissed = () => OnPlatformSnackbarDismissed(platformSnackbar);
 
 		dismissedTask = platformSnackbar.DismissedTask;
+		shownPlatformSnackbar = platformSnackbar;
 		snackbarQueue.ShowWhenScreenIsFree(platformSnackbar);
 	}
 
@@ -93,6 +105,11 @@ public partial class Snackbar
 	{
 		platformSnackbar.Dispose();
 		snackbarQueue.Remove(platformSnackbar);
+		if (shownPlatformSnackbar == platformSnackbar)
+		{
+			shownPlatformSnackbar = null;
+		}
+
 		OnDismissed();
 	}
 }

@@ -85,6 +85,8 @@ public partial class Snackbar
 		ViewCompat.DispatchApplyWindowInsets(snackbarView, rootInsets.Inset(left, top, right, bottom));
 	}
 
+	private static partial bool IsOpening(Page modalPage) => modalPage.Handler is null;
+
 	// Material reads 0, -1 and -2 as its LENGTH_LONG, LENGTH_SHORT and LENGTH_INDEFINITE constants and only a positive duration as a
 	// number of milliseconds: a Duration below 1 ms is shown for 1 ms, so that the snackbar goes away at once, as on the other platforms
 	static int GetMaterialDuration(TimeSpan duration) => (int)Math.Max(duration.TotalMilliseconds, 1);

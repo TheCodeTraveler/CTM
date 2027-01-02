@@ -192,13 +192,32 @@ public partial class AlertView
 		anchorConstraint.Active = isAboveAnchor;
 	}
 
+	// .NET MAUI leaves a view with IsVisible = false in its parent
+	bool IsAnchorShown()
+	{
+		for (var view = AnchorView; view is not null; view = view.Superview)
+		{
+			if (view.Equals(ParentView))
+			{
+				return true;
+			}
+
+			if (view.Hidden)
+			{
+				return false;
+			}
+		}
+
+		return false;
+	}
+
 	// An anchor below the free area also counts: the limits then hold the view at the bottom, which is the same place
 	bool TryGetBottomAboveAnchor(out nfloat bottom)
 	{
 		bottom = 0;
 
 		// UIKit throws when it activates a constraint for a position in another window
-		if (AnchorView?.IsDescendantOfView(ParentView) is not true)
+		if (AnchorView is null || !IsAnchorShown())
 		{
 			return false;
 		}
@@ -220,8 +239,8 @@ public partial class AlertView
 
 	void PlaceAgainIfAnchorMoved(double animationDuration)
 	{
-		// A removed anchor leaves the alert where it is, until the free area changes again
-		if (anchorConstraint is null || AnchorView?.IsDescendantOfView(ParentView) is not true)
+		// A removed or hidden anchor leaves the alert where it is, until the free area changes again
+		if (anchorConstraint is null || AnchorView is null || !IsAnchorShown())
 		{
 			return;
 		}

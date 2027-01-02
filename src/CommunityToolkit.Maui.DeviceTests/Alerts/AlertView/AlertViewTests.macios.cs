@@ -1,4 +1,3 @@
-using System.Reflection;
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Core.Views;
 using CoreGraphics;
@@ -11,8 +10,6 @@ namespace CommunityToolkit.Maui.DeviceTests;
 [Collection(TestCollections.DisableParallelization)]
 public partial class AlertViewTests : AlertsTestBase
 {
-	const double defaultSpacing = 10;
-
 	[Fact]
 	public async Task ParentViewIsTheKeyWindow()
 	{
@@ -52,12 +49,15 @@ public partial class AlertViewTests : AlertsTestBase
 	[Fact]
 	public async Task ContainerIsAHorizontalStackViewThatCentersWithEqualSpacing()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			// Act
 			var alertView = new TestAlertView(false);
 
+			// Assert
 			Assert.Equal(UILayoutConstraintAxis.Horizontal, alertView.ContainerView.Axis);
 			Assert.Equal(UIStackViewAlignment.Center, alertView.ContainerView.Alignment);
 			Assert.Equal(UIStackViewDistribution.EqualSpacing, alertView.ContainerView.Distribution);
@@ -106,6 +106,7 @@ public partial class AlertViewTests : AlertsTestBase
 	[Fact]
 	public async Task SetupAddsTheContainerWithARoundedBackgroundBuiltFromTheVisualOptions()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
@@ -117,8 +118,10 @@ public partial class AlertViewTests : AlertsTestBase
 			alertView.VisualOptions.CornerRadius = new CGRect(1, 2, 3, 4);
 			AlertsApple.KeyWindow.AddSubview(alertView);
 
+			// Act
 			alertView.Setup();
 
+			// Assert
 			Assert.False(alertView.TranslatesAutoresizingMaskIntoConstraints);
 			Assert.Equal(2, alertView.Subviews.Length);
 			Assert.Same(alertView.ContainerView, alertView.Subviews[1]);
@@ -156,6 +159,7 @@ public partial class AlertViewTests : AlertsTestBase
 	[InlineData(false)]
 	public async Task HorizontalConstraintsFillTheSafeAreaOnlyWhenRequested(bool shouldFillAndExpandHorizontally)
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -163,7 +167,10 @@ public partial class AlertViewTests : AlertsTestBase
 			var alertView = CreateAlertView(shouldFillAndExpandHorizontally);
 			try
 			{
+				// Act
 				await AddToKeyWindowAndLayOutAsync(alertView);
+
+				// Assert
 				var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
 
 				if (shouldFillAndExpandHorizontally)
@@ -176,6 +183,36 @@ public partial class AlertViewTests : AlertsTestBase
 					Assert.True(alertView.Frame.Width < safeArea.Width - 16, $"Expected a compact view, got {alertView.Frame} in {safeArea}.");
 					AlertsApple.AssertClose(safeArea.GetMidX(), alertView.Frame.GetMidX());
 				}
+			}
+			finally
+			{
+				alertView.Dismiss();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task LayoutKeepsTheVerticalContainerOfADerivedClass()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var alertView = new TestAlertView(false);
+			var first = new UILabel { Text = "First" };
+			var second = new UILabel { Text = "Second" };
+			alertView.AddChild(first);
+			alertView.AddChild(second);
+			alertView.ContainerView.Axis = UILayoutConstraintAxis.Vertical;
+			try
+			{
+				// Act
+				await AddToKeyWindowAndLayOutAsync(alertView);
+
+				// Assert
+				Assert.Equal(UILayoutConstraintAxis.Vertical, alertView.ContainerView.Axis);
+				Assert.True(second.Frame.Top >= first.Frame.Bottom, $"The second child starts at {second.Frame.Top}, and the first ends at {first.Frame.Bottom}.");
 			}
 			finally
 			{

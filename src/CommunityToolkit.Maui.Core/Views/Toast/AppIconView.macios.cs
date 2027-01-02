@@ -1,36 +1,26 @@
 ﻿namespace CommunityToolkit.Maui.Core.Views;
 
-// The app's icon where Android's toast shows it: a circle of 24 points, 16 from the leading edge
-sealed class AppIconView : UIView
+// The app's icon as Android's toast shows it: a circle of 24 points
+sealed class AppIconView : UIImageView
 {
-	const double leadingSpacing = 16;
 	const double iconSize = 24;
 
-	AppIconView(UIImage icon)
+	AppIconView(UIImage icon) : base(icon)
 	{
-		var imageView = new UIImageView(icon)
-		{
-			ContentMode = UIViewContentMode.ScaleAspectFill,
-			ClipsToBounds = true,
-			TranslatesAutoresizingMaskIntoConstraints = false
-		};
-		imageView.Layer.CornerRadius = (nfloat)(iconSize / 2);
+		ContentMode = UIViewContentMode.ScaleAspectFill;
+		ClipsToBounds = true;
+		Layer.CornerRadius = (nfloat)(iconSize / 2);
 #if MACCATALYST
 		// A Mac icon stands in a margin, 824 of 1024 wide: without it, the icon fills the circle, as on iOS
-		imageView.Layer.ContentsRect = new CGRect(100.0 / 1024, 100.0 / 1024, 824.0 / 1024, 824.0 / 1024);
+		Layer.ContentsRect = new CGRect(100.0 / 1024, 100.0 / 1024, 824.0 / 1024, 824.0 / 1024);
 #endif
-		AddSubview(imageView);
-
-		imageView.LeadingAnchor.ConstraintEqualTo(LeadingAnchor, (nfloat)leadingSpacing).Active = true;
-		imageView.CenterYAnchor.ConstraintEqualTo(CenterYAnchor).Active = true;
-		imageView.WidthAnchor.ConstraintEqualTo((nfloat)iconSize).Active = true;
-		imageView.HeightAnchor.ConstraintEqualTo((nfloat)iconSize).Active = true;
 
 		SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
 		SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
 	}
 
-	public override CGSize IntrinsicContentSize => new(leadingSpacing + iconSize, iconSize);
+	// Not the size of the image, which a UIImageView reports: AlertView adds up these sizes to find the width of the toast
+	public override CGSize IntrinsicContentSize => new(iconSize, iconSize);
 
 	public static AppIconView? Create() => GetPrimaryAppIcon() is UIImage icon ? new AppIconView(icon) : null;
 

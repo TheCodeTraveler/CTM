@@ -13,12 +13,15 @@ public class PlatformToastTests : AlertsTestBase
 	[Fact]
 	public async Task ConstructorAppliesTheMessageColorFontAndBackgroundToTheAlertView()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			// Act
 			var toast = new TestPlatformToast("Toast message", UIColor.Red, new CGRect(1, 2, 3, 4), UIColor.Blue, UIFont.SystemFontOfSize(20)!, 0, 6);
 
+			// Assert
 			var label = toast.View.GetLabel();
 			Assert.Equal("Toast message", toast.Message);
 			Assert.Equal("Toast message", label.Text);
@@ -36,12 +39,15 @@ public class PlatformToastTests : AlertsTestBase
 	[Fact]
 	public async Task ConstructorAddsTheDefaultPaddingToTheRequestedPadding()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			// Act
 			var toast = new TestPlatformToast("padding", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 6);
 
+			// Assert
 			var label = toast.View.GetLabel();
 			// The icon of the app stands 10 before the text
 			Assert.Equal(10, (double)label.LeftPadding);
@@ -169,6 +175,7 @@ public class PlatformToastTests : AlertsTestBase
 	[Fact]
 	public async Task DisposeDisposesTheManagedPeerOfTheMessageLabelAndLeavesTheNativeLabelInTheAlertView()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
@@ -178,8 +185,10 @@ public class PlatformToastTests : AlertsTestBase
 			Assert.False(AlertsApple.IsManagedPeerDisposed(label));
 			Assert.False(AlertsApple.IsDisposed(toast));
 
+			// Act
 			toast.Dispose();
 
+			// Assert
 			Assert.True(AlertsApple.IsManagedPeerDisposed(label));
 			Assert.True(AlertsApple.IsDisposed(toast));
 			Assert.Same(label, Assert.Single(toast.View.Children.OfType<PaddedLabel>()));
@@ -211,6 +220,7 @@ public class PlatformToastTests : AlertsTestBase
 	[Fact]
 	public async Task DisposeWithoutDisposingManagedStateDoesNotThrowAndALaterDisposeIsANoOp()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
@@ -218,14 +228,18 @@ public class PlatformToastTests : AlertsTestBase
 			var toast = new TestPlatformToast("finalizer path", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 0);
 			var label = toast.View.GetLabel();
 
+			// Act
 			var exception = Record.Exception(() => toast.CallDispose(false));
 
+			// Assert
 			Assert.Null(exception);
 			Assert.True(AlertsApple.IsDisposed(toast));
 			Assert.False(AlertsApple.IsManagedPeerDisposed(label));
 
+			// Act
 			exception = Record.Exception(toast.Dispose);
 
+			// Assert
 			Assert.Null(exception);
 			Assert.False(AlertsApple.IsManagedPeerDisposed(label));
 			Assert.Same(label, Assert.Single(toast.View.Children.OfType<PaddedLabel>()));

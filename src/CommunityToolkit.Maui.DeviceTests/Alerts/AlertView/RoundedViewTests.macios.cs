@@ -108,6 +108,8 @@ public class RoundedViewTests : AlertsTestBase
 			AlertsApple.AssertClose(0, path.Top);
 			AlertsApple.AssertClose(100, path.Right);
 			AlertsApple.AssertClose(30, path.Bottom);
+			Assert.True(AlertsApple.IsInsideMask(view, new CGPoint(3.5, 3.5)));
+			Assert.False(AlertsApple.IsInsideMask(view, new CGPoint(5, 25)));
 		});
 	}
 
@@ -152,33 +154,44 @@ public class RoundedViewTests : AlertsTestBase
 	[Fact]
 	public async Task RoundedViewDoesNotLeakAfterItIsRemovedFromTheWindow()
 	{
+		// Arrange
 		SetupBuilder();
 		WeakReference viewReference = null!;
 
 		await InvokeOnMainThreadAsync(() =>
 		{
-			var view = new RoundedView(10, 10, 10, 10) { Frame = new CGRect(0, 0, 100, 40) };
+			var view = new RoundedView(10, 12, 10, 10) { Frame = new CGRect(0, 0, 100, 40) };
 			viewReference = new WeakReference(view);
 
+			// Act
 			AlertsApple.KeyWindow.AddSubview(view);
 			view.LayoutSubviews();
+
+			// Assert
+			Assert.NotNull(view.Layer.Mask);
+
+			// Act
 			view.RemoveFromSuperview();
 		});
 
+		// Assert
 		await AssertionExtensions.WaitForGC(viewReference);
 	}
 
 	[Fact]
 	public async Task MaskFollowsTheViewBoundsEvenWhenTheViewIsNotAtTheOrigin()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
 			var view = new RoundedView(10, 12, 10, 10) { Frame = new CGRect(20, 30, 100, 40) };
 
+			// Act
 			view.LayoutSubviews();
 
+			// Assert
 			var mask = Assert.IsType<CAShapeLayer>(view.Layer.Mask);
 			Assert.Equal(view.Bounds, mask.Frame);
 		});

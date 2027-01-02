@@ -440,6 +440,43 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
+	public async Task TransparentSnackbarDrawsNoShadow()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			window.BackgroundColor = UIColor.White;
+			var snackbar = CreateLookSnackbar("MMMMMMMM", "OK", UIColor.Clear, window);
+
+			try
+			{
+				var emptyWindow = Draw(window);
+
+				// Act
+				await ShowAndWaitUntilShownAsync(snackbar);
+				var image = Draw(window);
+
+				// Assert
+				var label = snackbar.View.GetLabel();
+				var text = label.ConvertRectToView(label.Bounds, window);
+				var belowTheLetters = new CGRect(text.Left + label.LeftPadding, text.Bottom - label.BottomPadding + 4, 60, 8);
+				var darkest = GetDarkestValue(image, belowTheLetters);
+				var darkestOfTheEmptyWindow = GetDarkestValue(emptyWindow, belowTheLetters);
+				Console.WriteLine($"SHADOW below={darkest} empty={darkestOfTheEmptyWindow} area={belowTheLetters} window={window.Bounds} scale={image.CurrentScale}");
+				Assert.True(darkest >= darkestOfTheEmptyWindow - 1, $"Below the letters, the darkest pixel is {darkest}. It is {darkestOfTheEmptyWindow} without the Snackbar.");
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
+		});
+	}
+
+	[Fact]
 	public async Task SnackbarDisappearsWithAFadeOnly()
 	{
 		SetupBuilder();
@@ -778,13 +815,14 @@ public partial class SnackbarTests
 		});
 	}
 
-	// Android's shadow at a bottom edge of 430 and of 579: the top of the anchor is 8 below
+	// Android's shadow at a bottom edge of 430 and of 579: the top of the anchor is 8 below.
+	// The darkness values are single arguments, because NativeAOT can't pass an array to a test method
 	[Theory]
-	[InlineData(438.0, 1.0, new[] { 0.13, 0.08, 0.03, 0.01 })]
-	[InlineData(438.0, 0.5, new[] { 0.13, 0.08, 0.03, 0.01 })]
-	[InlineData(587.0, 1.0, new[] { 0.17, 0.12, 0.06, 0.02 })]
-	[InlineData(587.0, 0.5, new[] { 0.17, 0.12, 0.06, 0.02 })]
-	public async Task SnackbarCastsAndroidsShadow(double anchorTop, double backgroundAlpha, double[] expectedDarkness)
+	[InlineData(438.0, 1.0, 0.13, 0.08, 0.03, 0.01)]
+	[InlineData(438.0, 0.5, 0.13, 0.08, 0.03, 0.01)]
+	[InlineData(587.0, 1.0, 0.17, 0.12, 0.06, 0.02)]
+	[InlineData(587.0, 0.5, 0.17, 0.12, 0.06, 0.02)]
+	public async Task SnackbarCastsAndroidsShadow(double anchorTop, double backgroundAlpha, double darkness1Below, double darkness4Below, double darkness8Below, double darkness12Below)
 	{
 		SetupBuilder();
 
@@ -808,7 +846,7 @@ public partial class SnackbarTests
 				// Assert
 				var box = snackbar.View.Frame;
 				AlertsApple.AssertClose(anchorTop - 8, box.Bottom);
-				foreach (var (distance, darkness) in new[] { 1, 4, 8, 12 }.Zip(expectedDarkness))
+				foreach (var (distance, darkness) in new[] { (1, darkness1Below), (4, darkness4Below), (8, darkness8Below), (12, darkness12Below) })
 				{
 					AlertsApple.AssertClose(darkness * backgroundAlpha, 1 - image.GetBrightness(box.GetMidX(), box.Bottom + distance), 0.03);
 				}
@@ -840,6 +878,34 @@ public partial class SnackbarTests
 		snackbar.OnShown = () => isShown = true;
 		snackbar.Show();
 		await AssertEventually(() => isShown, timeout: 10000, message: "OnShown was never invoked.");
+	}
+
+	// What is on the screen, shadows included
+	static UIImage Draw(UIWindow window)
+	{
+		var isDrawn = false;
+		var image = new UIGraphicsImageRenderer(window.Bounds.Size).CreateImage(_ => isDrawn = window.DrawViewHierarchy(window.Bounds, true));
+		Assert.True(isDrawn, "UIKit did not draw the window.");
+
+		return image;
+	}
+
+	// The red channel, which is enough for a gray shadow on white
+	static int GetDarkestValue(UIImage image, CGRect area)
+	{
+		var (pixels, width, _) = AlertsApple.ReadPixels(image);
+		var scale = (double)image.CurrentScale;
+		var darkest = (int)byte.MaxValue;
+
+		for (var y = (int)(area.Top * scale); y < (int)(area.Bottom * scale); y++)
+		{
+			for (var x = (int)(area.Left * scale); x < (int)(area.Right * scale); x++)
+			{
+				darkest = Math.Min(darkest, pixels[((y * width) + x) * 4]);
+			}
+		}
+
+		return darkest;
 	}
 
 	// The frames of the label and of the action in the drawn box
