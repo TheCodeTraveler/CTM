@@ -504,6 +504,81 @@ public partial class SnackbarTests
 		});
 	}
 
+	// For example an error message that appears in the same turn in which the keyboard closes
+	[Fact]
+	public async Task KeyboardChangeDoesNotAnimateAPendingLayoutOfThePage()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsApple.KeyWindow;
+			using var pageView = new UIView { TranslatesAutoresizingMaskIntoConstraints = false };
+			window.AddSubview(pageView);
+			var heightConstraint = pageView.HeightAnchor.ConstraintEqualTo(44);
+			NSLayoutConstraint.ActivateConstraints(
+			[
+				pageView.LeadingAnchor.ConstraintEqualTo(window.LeadingAnchor),
+				pageView.TopAnchor.ConstraintEqualTo(window.TopAnchor),
+				pageView.WidthAnchor.ConstraintEqualTo(100),
+				heightConstraint
+			]);
+			await Snackbar.Make("Enter a name.", duration: longDuration).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
+			try
+			{
+				heightConstraint.Constant = 88;
+
+				// Act
+				PostKeyboardFrame(UIKeyboard.WillChangeFrameNotification, window, new CGRect(0, window.Bounds.Height - 300, window.Bounds.Width, 300), animationDuration: 0.25);
+
+				// Assert
+				Assert.Empty(pageView.Layer.AnimationKeys ?? []);
+				Assert.Equal(88, (double)pageView.Bounds.Height);
+			}
+			finally
+			{
+				PostClosedKeyboard(window);
+				pageView.RemoveFromSuperview();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarThatIsNotLaidOutYetDoesNotGrowOutOfTheCornerWhenAKeyboardIsReported()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsApple.KeyWindow;
+			await Snackbar.Make("Enter a name.", duration: longDuration).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			Assert.True(alertView.Bounds.IsEmpty, $"The Snackbar is already laid out: {alertView.Bounds}.");
+			try
+			{
+				// Act
+				PostKeyboardFrame(UIKeyboard.WillChangeFrameNotification, window, new CGRect(0, window.Bounds.Height - 300, window.Bounds.Width, 300), animationDuration: 0.25);
+
+				// Assert
+				Assert.DoesNotContain(alertView.Layer.AnimationKeys ?? [], static key => key.StartsWith("bounds", StringComparison.Ordinal));
+				await AssertBottomBecomesAsync(alertView, window.Bounds.Height - 300 - spacingAroundTheSnackbar);
+			}
+			finally
+			{
+				PostClosedKeyboard(window);
+			}
+		});
+	}
+
 	[Fact]
 	public async Task FloatingKeyboardLeavesTheSnackbarAtTheBottom()
 	{
@@ -692,13 +767,13 @@ public partial class SnackbarTests
 	// A Snackbar also fades and grows while it appears, which does not move it
 	static bool IsMovement(string animationKey) => animationKey.StartsWith("position", StringComparison.Ordinal);
 
-	// UIKit's notification with a frame of the test's own, without an animation
-	static void PostKeyboardFrame(NSString notification, UIWindow window, CGRect frameInWindow)
+	// UIKit's notification with a frame of the test's own
+	static void PostKeyboardFrame(NSString notification, UIWindow window, CGRect frameInWindow, double animationDuration = 0)
 	{
 		var frame = NSValue.FromCGRect(window.ConvertRectToCoordinateSpace(frameInWindow, window.Screen.CoordinateSpace));
 
 		using var userInfo = NSDictionary.FromObjectsAndKeys(
-			new NSObject[] { frame, frame, NSNumber.FromDouble(0), NSNumber.FromInt32(0) },
+			new NSObject[] { frame, frame, NSNumber.FromDouble(animationDuration), NSNumber.FromInt32(0) },
 			new NSObject[] { UIKeyboard.FrameBeginUserInfoKey, UIKeyboard.FrameEndUserInfoKey, UIKeyboard.AnimationDurationUserInfoKey, UIKeyboard.AnimationCurveUserInfoKey });
 		NSNotificationCenter.DefaultCenter.PostNotificationName(notification, null, userInfo);
 	}
