@@ -93,10 +93,7 @@ public partial class Snackbar
 
 	bool TryGetPageActiveModalPage([NotNullWhen(true)] out View? modalPage)
 	{
-		var window = (Anchor as VisualElement)?.Window ?? Application.Current?.Windows.FirstOrDefault();
-		if (window?.Page is Page mainPage
-			&& mainPage.Navigation.ModalStack.Count > 0
-			&& mainPage.Navigation.ModalStack.Last().Handler?.PlatformView is View platformModalPage)
+		if (GetActiveModalPage()?.Handler?.PlatformView is View platformModalPage)
 		{
 			modalPage = platformModalPage;
 			return true;
@@ -145,6 +142,7 @@ public partial class Snackbar
 	/// </summary>
 	async Task ShowPlatform(CancellationToken token)
 	{
+		await WaitUntilActiveModalPageIsLoaded(token);
 		await DismissPlatform(token);
 		token.ThrowIfCancellationRequested();
 

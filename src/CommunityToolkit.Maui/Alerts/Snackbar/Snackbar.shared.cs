@@ -38,6 +38,11 @@ public static class SnackbarVisualElementExtension
 /// <inheritdoc/>
 public partial class Snackbar : ISnackbar
 {
+#if ANDROID || IOS || MACCATALYST
+	// .NET MAUI opens the modal page of a start page only when the start page is loaded, which can take seconds on a slow device
+	static readonly TimeSpan modalPageLoadedTimeout = TimeSpan.FromSeconds(5);
+#endif
+
 	static readonly WeakEventManager weakEventManager = new();
 
 	bool isDisposed;
@@ -189,6 +194,42 @@ public partial class Snackbar : ISnackbar
 	public virtual Task Dismiss(CancellationToken token = default) => DismissPlatform(token);
 
 	internal static TimeSpan GetDefaultTimeSpan() => TimeSpan.FromSeconds(3);
+
+#if ANDROID || IOS || MACCATALYST
+	Page? GetActiveModalPage()
+	{
+		var window = (Anchor as VisualElement)?.Window ?? Application.Current?.Windows.FirstOrDefault();
+
+		return window?.Page?.Navigation.ModalStack.LastOrDefault();
+	}
+
+	// .NET MAUI raises Appearing of a modal page before it opens the page, which would then cover a snackbar that is already shown
+	async Task WaitUntilActiveModalPageIsLoaded(CancellationToken token)
+	{
+		if (GetActiveModalPage() is not Page { Handler: null } modalPage)
+		{
+			return;
+		}
+
+		var loadedSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		modalPage.Loaded += OnLoaded;
+
+		try
+		{
+			await loadedSource.Task.WaitAsync(modalPageLoadedTimeout, token);
+		}
+		catch (TimeoutException)
+		{
+			// The modal page never opened, for example because the app replaced the page below it: the snackbar is shown on that page
+		}
+		finally
+		{
+			modalPage.Loaded -= OnLoaded;
+		}
+
+		void OnLoaded(object? sender, EventArgs e) => loadedSource.TrySetResult();
+	}
+#endif
 
 	void OnShown()
 	{
