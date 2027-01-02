@@ -277,6 +277,44 @@ public partial class SnackbarTests
 		});
 	}
 
+	// On an iPad, UIKit adds its shortcuts bar above the input view of a field without the Done bar of .NET MAUI
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarOfAFieldWithoutADoneBarIsAboveWhatUIKitAddsToTheInputView(bool isShownWhileTheInputViewOpens)
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			using var textField = new UITextField { Frame = new CGRect(20, 100, 200, 44) };
+			AlertsApple.KeyWindow.AddSubview(textField);
+			try
+			{
+				var keyboardTopTask = AlertsApple.DockInputViewAsync(textField, dockedInputViewHeight);
+				if (!isShownWhileTheInputViewOpens)
+				{
+					await keyboardTopTask;
+				}
+
+				// Act
+				await Snackbar.Make("Enter a name.", duration: longDuration).Show();
+
+				// Assert
+				var keyboardTop = await keyboardTopTask;
+				await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), keyboardTop - spacingAroundTheSnackbar);
+			}
+			finally
+			{
+				await AlertsApple.EndEditingInEveryWindowAsync();
+				textField.RemoveFromSuperview();
+			}
+		});
+	}
+
 	// UIKit sends a Picker no action without a target, because its text field refuses it
 	[Fact]
 	public async Task SnackbarShownWhileAPickerIsOpenIsAboveIt()
@@ -849,12 +887,12 @@ public partial class SnackbarTests
 		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
 		{
 			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea() - 100);
+			var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
 			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			try
 			{
-				var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
 				await alertView.LayOutAgainAsync();
 				AssertIsAbove(alertView, fieldView);
 				await ScrollUntilTheSnackbarStaysAsync(alertView, scrollView);
@@ -879,6 +917,48 @@ public partial class SnackbarTests
 			{
 				await Toast.Make(string.Empty).Dismiss();
 				await AlertsApple.EndEditingInEveryWindowAsync();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarStaysWhenThePageScrollsToTheNextFieldWithAnInputViewOfTheSameHeight()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
+		{
+			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea() - 100);
+			var window = AlertsApple.KeyWindow;
+			var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
+			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			var doneBarHeight = fieldView.InputAccessoryView?.Frame.Height ?? 0;
+			using var nextField = new UITextField { Frame = new CGRect(20, 100, 200, 44), InputAccessoryView = new UIView(new CGRect(0, 0, 0, doneBarHeight)) };
+			window.AddSubview(nextField);
+			try
+			{
+				await alertView.LayOutAgainAsync();
+				AssertIsAbove(alertView, fieldView);
+				await ScrollUntilTheSnackbarStaysAsync(alertView, scrollView);
+				var place = alertView.GetPlace();
+
+				// Act
+				var nextKeyboardTopTask = AlertsApple.DockInputViewAsync(nextField, dockedInputViewHeight);
+				ScrollTo(scrollView, scrollView.ContentOffset.Y + 60);
+
+				// Assert
+				AlertsApple.AssertClose(keyboardTop, await nextKeyboardTopTask);
+				await alertView.AssertKeepsItsPlaceAsync(place);
+			}
+			finally
+			{
+				await AlertsApple.EndEditingInEveryWindowAsync();
+				nextField.RemoveFromSuperview();
 			}
 		});
 	}
@@ -919,7 +999,7 @@ public partial class SnackbarTests
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			using var textField = new ReloadCountingTextField { Frame = new CGRect(20, 100, 200, 44) };
+			using var textField = new ReloadCountingTextField { Frame = new CGRect(20, 100, 200, 44), InputAccessoryView = new UIView(new CGRect(0, 0, 0, 44)) };
 			AlertsApple.KeyWindow.AddSubview(textField);
 			try
 			{
