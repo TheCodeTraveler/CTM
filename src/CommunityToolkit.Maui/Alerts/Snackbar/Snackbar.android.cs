@@ -6,7 +6,6 @@ using Android.Util;
 using Android.Views;
 using Android.Widget;
 using AndroidX.Core.View;
-using CommunityToolkit.Maui.Extensions;
 using Google.Android.Material.Shape;
 using Google.Android.Material.Snackbar;
 using Microsoft.Extensions.DependencyInjection;
@@ -136,10 +135,7 @@ public partial class Snackbar
 			return;
 		}
 
-		if (!PlatformSnackbar.IsPeerDisposed())
-		{
-			PlatformSnackbar.Dismiss();
-		}
+		PlatformSnackbar.Dismiss();
 
 		if (dismissedTCS is not null)
 		{

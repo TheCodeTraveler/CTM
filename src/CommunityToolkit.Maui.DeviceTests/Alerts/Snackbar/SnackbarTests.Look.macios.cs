@@ -465,7 +465,6 @@ public partial class SnackbarTests
 				var belowTheLetters = new CGRect(text.Left + label.LeftPadding, text.Bottom - label.BottomPadding + 4, 60, 8);
 				var darkest = GetDarkestValue(image, belowTheLetters);
 				var darkestOfTheEmptyWindow = GetDarkestValue(emptyWindow, belowTheLetters);
-				Console.WriteLine($"SHADOW below={darkest} empty={darkestOfTheEmptyWindow} area={belowTheLetters} window={window.Bounds} scale={image.CurrentScale}");
 				Assert.True(darkest >= darkestOfTheEmptyWindow - 1, $"Below the letters, the darkest pixel is {darkest}. It is {darkestOfTheEmptyWindow} without the Snackbar.");
 			}
 			finally

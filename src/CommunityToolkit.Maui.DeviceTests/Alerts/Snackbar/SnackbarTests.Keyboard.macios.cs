@@ -178,7 +178,6 @@ public partial class SnackbarTests
 
 				// Assert
 				var slide = alertView.GetAnimation("position");
-				Console.WriteLine($"SLIDE {slide.GetType().Name} duration={slide.Duration} curve={slide.TimingFunction?.GetControlPoint(1)},{slide.TimingFunction?.GetControlPoint(2)} keys={string.Join(' ', alertView.Layer.AnimationKeys ?? [])} shadow={alertView.Layer.ShadowOffset.Height} bottom={alertView.GetPlace().Bottom}");
 				Assert.Equal(0.4, slide.Duration, 3);
 				AlertsApple.AssertCurve(slide, 0, 0, 1, 1);
 				var bottom = (double)alertView.GetPlace().Bottom;

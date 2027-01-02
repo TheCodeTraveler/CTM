@@ -47,16 +47,6 @@ static class PlatformViewExtensions
 	}
 
 	/// <summary>
-	/// Returns <see langword="true"/> when the Java peer's native handle has already been released.
-	/// </summary>
-	public static bool IsPeerDisposed(this JavaObject javaObject)
-	{
-		ArgumentNullException.ThrowIfNull(javaObject);
-
-		return javaObject.Handle == IntPtr.Zero;
-	}
-
-	/// <summary>
 	/// Returns <see langword="true"/> when the Java peer is non-<see langword="null"/> and its native handle is still valid.
 	/// </summary>
 	public static bool IsPeerAlive(this JavaObject? javaObject) => javaObject is not null && javaObject.Handle != IntPtr.Zero;

@@ -1568,8 +1568,7 @@ public partial class SnackbarTests
 			}
 
 			// Assert
-			Assert.True(limits is not null, $"The keyboard had stopped before the snackbar joined the window, in each of {maximumAttempts} attempts.");
-			Assert.NotEmpty(limits);
+			Assert.True(limits is not null, $"The keyboard had stopped before the message was limited, in each of {maximumAttempts} attempts.");
 			Assert.True(limits.Distinct().Count() == 1, $"The number of lines changes while the keyboard moves: {string.Join(' ', limits)}.");
 		});
 	}
@@ -2116,6 +2115,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task DismissAfterTheShownSnackbarWasDisposedReturnsAtOnceAndItStillTimesOut()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 
@@ -2127,8 +2127,10 @@ public partial class SnackbarTests
 			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
 			snackbar.Dispose();
 
+			// Act
 			var dismissTask = snackbar.Dismiss();
 
+			// Assert
 			Assert.True(dismissTask.IsCompleted, "A disposed Snackbar has nothing left to wait for.");
 			await dismissTask;
 			await AssertEventually(() => recorder.DismissedCount == 1 && !Snackbar.IsShown, timeout: 10000, message: "Dismissed was not raised once the snackbar timed out.");
@@ -2581,8 +2583,6 @@ public partial class SnackbarTests
 		});
 	}
 
-	// iOS and Mac Catalyst keep an empty, padded action button for this input (SnackbarTests.EmptyActionButtonTextKeepsAnEmptyActionButton):
-	// the platforms differ.
 	[Fact]
 	public async Task EmptyActionButtonTextHidesTheActionButton()
 	{
@@ -2740,7 +2740,7 @@ public partial class SnackbarTests
 		Assert.Fail($"The keyboard did not open after {maximumRequests} requests: {SoftKeyboardHelpers.Describe()}.");
 	}
 
-	// Null when the keyboard stopped before the snackbar joined the window, as on a busy emulator: that says nothing about the snackbar
+	// Null when the keyboard stopped before the message was limited, as on a busy emulator: that says nothing about the snackbar
 	static async Task<IReadOnlyList<int>?> GetLineLimitsOfASnackbarShownWhileTheKeyboardMovesAsync(Entry field, View decorView, bool isOpening)
 	{
 		// Android 17 reports no end height during the first animation of a keyboard, so the watched one is not the first
@@ -2769,16 +2769,16 @@ public partial class SnackbarTests
 		var snackbar = Snackbar.Make(CreateMessage(200), duration: longDuration);
 		await snackbar.Show();
 		await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 1, timeout: 10000, interval: 10, message: "The snackbar did not join the window.");
-		var didJoinWhileTheKeyboardMoved = keyboardAnimation.EndCount is 0;
 		await AssertEventually(() => keyboardAnimation.EndCount > 0, timeout: 20000, message: "The keyboard did not stop.");
 
-		if (!didJoinWhileTheKeyboardMoved)
+		List<int> limits = [.. lineLimits.Limits.SkipWhile(static limit => limit == int.MaxValue)];
+		if (limits.Count is 0)
 		{
 			await snackbar.Dismiss();
 			return null;
 		}
 
-		return [.. lineLimits.Limits.SkipWhile(static limit => limit == int.MaxValue)];
+		return limits;
 	}
 
 	// Android pans the window frame by frame. The location of the window's root view includes the pan.

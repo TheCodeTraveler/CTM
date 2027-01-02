@@ -98,33 +98,6 @@ public class PlatformViewExtensionsTests : TestBase
 		});
 
 	[Fact]
-	public void IsPeerDisposedThrowsForANullPeer()
-	{
-		var exception = Assert.Throws<ArgumentNullException>(() => ToolkitPlatformViewExtensions.IsPeerDisposed(null!));
-
-		Assert.Equal("javaObject", exception.ParamName);
-	}
-
-	[Fact]
-	public Task IsPeerDisposedIsFalseForALivePeerAndTrueAfterDispose() =>
-		InvokeOnMainThreadAsync(() =>
-		{
-			JavaObject javaObject = new Java.Lang.String(nameof(javaObject));
-			var view = new TextView(Context);
-
-			Assert.False(ToolkitPlatformViewExtensions.IsPeerDisposed(javaObject));
-			Assert.False(ToolkitPlatformViewExtensions.IsPeerDisposed(view));
-
-			javaObject.Dispose();
-			view.Dispose();
-
-			Assert.Equal(IntPtr.Zero, javaObject.Handle);
-			Assert.Equal(IntPtr.Zero, view.Handle);
-			Assert.True(ToolkitPlatformViewExtensions.IsPeerDisposed(javaObject));
-			Assert.True(ToolkitPlatformViewExtensions.IsPeerDisposed(view));
-		});
-
-	[Fact]
 	public void IsPeerAliveIsFalseForANullPeer() =>
 		Assert.False(ToolkitPlatformViewExtensions.IsPeerAlive(null));
 
