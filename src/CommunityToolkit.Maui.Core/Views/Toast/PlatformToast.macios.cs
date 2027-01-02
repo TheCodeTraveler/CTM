@@ -74,6 +74,9 @@ public class PlatformToast : Alert, IDisposable
 		// After the attributed text of the character spacing, which replaces the line break mode: without it a cut message ends without "…"
 		messageLabel.LineBreakMode = UILineBreakMode.TailTruncation;
 
+		// A Mac would else squeeze the letters of the cut line closer together than those of the line above it
+		messageLabel.AllowsDefaultTighteningForTruncation = false;
+
 		AlertView.VisualOptions.BackgroundColor = backgroundColor;
 		AlertView.VisualOptions.CornerRadius = cornerRadius;
 		AlertView.AnnouncedText = message;
