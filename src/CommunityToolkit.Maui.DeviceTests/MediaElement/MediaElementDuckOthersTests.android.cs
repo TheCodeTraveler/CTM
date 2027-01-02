@@ -302,24 +302,23 @@ public partial class MediaElementDuckOthersTests
 	{
 		// Arrange
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
-		var (server, mediaUri, artworkUri, releaseResponses) = await ServeHeldNextMediaAsync();
-		using var heldServer = server;
+		using var server = await HeldMediaServer.StartAsync();
 		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
 
 		await RunConnectedAsync([mediaElement], async () =>
 		{
 			await WaitUntilOpenedAsync(mediaElement);
 			mediaElement.ShouldAutoPlay = true;
-			mediaElement.MetadataArtworkSource = MediaSource.FromUri(artworkUri);
+			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
 
 			// Act
-			mediaElement.Source = MediaSource.FromUri(mediaUri);
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
 
 			// Assert
 			await otherAppsAudio.AssertStaysUntouchedAsync(untouchedDuration);
 
 			// Act
-			releaseResponses();
+			server.Release();
 
 			// Assert
 			await otherAppsAudio.WaitUntilLoweredAsync();
@@ -332,8 +331,7 @@ public partial class MediaElementDuckOthersTests
 	{
 		// Arrange
 		using var otherApp = new AudioFocusHolder();
-		var (server, mediaUri, artworkUri, releaseResponses) = await ServeHeldNextMediaAsync();
-		using var heldServer = server;
+		using var server = await HeldMediaServer.StartAsync();
 		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, static element => element.ShouldAutoPlay = true);
 
 		await RunConnectedAsync([mediaElement], async () =>
@@ -341,8 +339,8 @@ public partial class MediaElementDuckOthersTests
 			await WaitUntilPlayingAsync(mediaElement);
 			await WaitUntilAsync(() => otherApp.Changes.Contains(AudioFocus.LossTransientCanDuck), () => $"The other app was not lowered: {otherApp.Describe()}.");
 			var player = GetPlayer(mediaElement);
-			mediaElement.MetadataArtworkSource = MediaSource.FromUri(artworkUri);
-			mediaElement.Source = MediaSource.FromUri(mediaUri);
+			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
 
 			// Act
 			using var phoneCall = new AudioFocusHolder(AudioFocus.GainTransient);
@@ -351,7 +349,7 @@ public partial class MediaElementDuckOthersTests
 			await WaitUntilAsync(() => !player.PlayWhenReady, () => $"The loading media was not paused ({DescribePlayback(mediaElement)}).");
 
 			// Act
-			releaseResponses();
+			server.Release();
 
 			// Assert
 			await WaitForStateAsync(mediaElement, MediaElementState.Paused);
@@ -410,29 +408,6 @@ public partial class MediaElementDuckOthersTests
 		finally
 		{
 			await SetAudioFocusAppOpAsync("allow");
-		}
-	}
-
-	// A next media and its artwork that stay loading until ReleaseResponses is called. Disposing the server releases them too
-	static async Task<(IDisposable Server, Uri MediaUri, Uri ArtworkUri, Action ReleaseResponses)> ServeHeldNextMediaAsync()
-	{
-		const string mediaPath = "/next.wav";
-		const string artworkPath = "/art.png";
-
-		var server = new LoopbackHttpServer(new Dictionary<string, (byte[], string)>
-		{
-			[mediaPath] = (await ReadAssetAsync(toneResource), "audio/wav"),
-			[artworkPath] = (await ReadAssetAsync(artworkAsset), "image/png"),
-		});
-		var heldMediaResponse = server.HoldResponses(mediaPath);
-		var heldArtworkResponse = server.HoldResponses(artworkPath);
-
-		return (server, server.GetUri(mediaPath), server.GetUri(artworkPath), ReleaseResponses);
-
-		void ReleaseResponses()
-		{
-			heldArtworkResponse.TrySetResult();
-			heldMediaResponse.TrySetResult();
 		}
 	}
 
