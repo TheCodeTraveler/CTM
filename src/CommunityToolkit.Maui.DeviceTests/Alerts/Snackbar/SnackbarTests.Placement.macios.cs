@@ -9,9 +9,12 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 public partial class SnackbarTests
 {
+	const double spacingAroundTheSnackbar = 8;
+
 	[Fact]
-	public async Task ShowAnchoredToAViewNearTheTopPlacesTheSnackbarBelowIt()
+	public async Task ShowAnchoredToAViewNearTheTopPlacesTheSnackbarAtTheBottom()
 	{
+		// Arrange
 		SetupBuilder();
 		var anchor = new Button { Text = "Anchor", WidthRequest = 120, HeightRequest = 44, HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Start };
 
@@ -19,13 +22,15 @@ public partial class SnackbarTests
 		{
 			var platformAnchor = (UIView)handler.PlatformView!;
 
-			await Snackbar.Make("Below the anchor", () => { }, "Undo", longDuration, anchor: anchor).Show();
+			// Act
+			await Snackbar.Make("Enter a name.", () => { }, "Undo", longDuration, anchor: anchor).Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
 			Assert.Same(platformAnchor, alertView.AnchorView);
-			var anchorBottom = platformAnchor.ConvertRectToView(platformAnchor.Bounds, AlertsApple.KeyWindow).Bottom;
-			AlertsApple.AssertClose(anchorBottom + 10, alertView.Frame.Top);
+			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - spacingAroundTheSnackbar, alertView.GetPlace().Bottom);
 			alertView.Dismiss();
 		});
 	}
@@ -33,6 +38,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task ShowAnchoredToAViewFurtherDownPlacesTheSnackbarAboveIt()
 	{
+		// Arrange
 		SetupBuilder();
 		var anchor = new Button { Text = "Anchor", WidthRequest = 120, HeightRequest = 44, Margin = new Thickness(0, 400, 0, 0), HorizontalOptions = LayoutOptions.Start, VerticalOptions = LayoutOptions.Start };
 		var layout = new VerticalStackLayout { Children = { anchor } };
@@ -41,13 +47,15 @@ public partial class SnackbarTests
 		{
 			var platformAnchor = (UIView)anchor.Handler!.PlatformView!;
 
-			await Snackbar.Make("Above the anchor", () => { }, "Undo", longDuration, anchor: anchor).Show();
+			// Act
+			await Snackbar.Make("Enter a name.", () => { }, "Undo", longDuration, anchor: anchor).Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
 			Assert.Same(platformAnchor, alertView.AnchorView);
-			var anchorTop = platformAnchor.ConvertRectToView(platformAnchor.Bounds, AlertsApple.KeyWindow).Top;
-			AlertsApple.AssertClose(anchorTop, alertView.Frame.Bottom);
+			AssertIsAbove(alertView, platformAnchor);
 			alertView.Dismiss();
 		});
 	}
@@ -56,30 +64,7 @@ public partial class SnackbarTests
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
-	public async Task SnackbarOfAFieldThatIsScrolledOffTheScreenIsShownWhereItGoesWithoutAnAnchor(bool isFieldAboveTheScreen)
-	{
-		// Arrange
-		SetupBuilder();
-
-		await RunWithLongFormAsync(async (field, _, scrollView) =>
-		{
-			ScrollTo(scrollView, isFieldAboveTheScreen ? GetMaximumOffset(scrollView) : 0);
-
-			// Act
-			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
-
-			// Assert
-			var alertView = AlertsApple.GetSingleAlertView();
-			await AlertsApple.WaitForLayoutAsync(alertView);
-			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - 10, alertView.Frame.Bottom);
-			AssertIsShownInFull(alertView);
-		});
-	}
-
-	[Theory]
-	[InlineData(true)]
-	[InlineData(false)]
-	public async Task SnackbarOfAFieldThatScrollsOntoTheScreenMovesNextToTheField(bool isFieldAboveTheScreen)
+	public async Task SnackbarOfAFieldThatIsScrolledOffTheScreenStaysAtTheBottomWhenTheFieldScrollsIn(bool isFieldAboveTheScreen)
 	{
 		// Arrange
 		SetupBuilder();
@@ -87,23 +72,30 @@ public partial class SnackbarTests
 		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
 		{
 			ScrollTo(scrollView, isFieldAboveTheScreen ? GetMaximumOffset(scrollView) : 0);
+
+			// Act
 			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
+
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
+			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - spacingAroundTheSnackbar, alertView.GetPlace().Bottom);
+			AssertIsShownInFull(alertView);
+			var place = alertView.GetPlace();
 
 			// Act
 			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea());
 
 			// Assert
-			AssertIsShownInFull(alertView);
-			AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
+			await alertView.AssertStaysAsync(place);
 		});
 	}
 
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
-	public async Task SnackbarFollowsItsFieldToTheEdgeOfTheSafeAreaAndBack(bool isFieldLeavingAtTheTop)
+	public async Task SnackbarDoesNotMoveWhenItsFieldScrollsOffTheScreenAndBack(bool isFieldLeavingAtTheTop)
 	{
 		// Arrange
 		SetupBuilder();
@@ -113,41 +105,34 @@ public partial class SnackbarTests
 			var middle = GetMiddleOfTheSafeArea();
 			var topOffTheScreen = isFieldLeavingAtTheTop ? -100 - (double)fieldView.Frame.Height : (double)AlertsApple.KeyWindow.Bounds.Height + 100;
 			ScrollFieldTo(scrollView, fieldView, middle);
-
-			// Act
 			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
-			void AssertFollowsItsField()
-			{
-				AssertIsShownInFull(alertView);
-				AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
-			}
-
-			// Assert
-			AssertFollowsItsField();
+			await alertView.LayOutAgainAsync();
+			AssertIsAbove(alertView, fieldView);
+			var place = alertView.GetPlace();
 
 			// Act & Assert
-			ScrollFieldInSteps(scrollView, fieldView, topOffTheScreen, AssertFollowsItsField);
+			ScrollFieldInSteps(scrollView, fieldView, topOffTheScreen, () => Assert.Equal(place, alertView.GetPlace()));
+			await alertView.AssertStaysAsync(place);
+
+			// Act
+			ScrollFieldTo(scrollView, fieldView, middle);
 
 			// Assert
-			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
-			if (isFieldLeavingAtTheTop)
-			{
-				AlertsApple.AssertClose(safeArea.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
-			}
-			else
-			{
-				AlertsApple.AssertClose(safeArea.Bottom - AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Bottom);
-			}
+			await alertView.AssertStaysAsync(place);
 
-			// Act & Assert
-			ScrollFieldInSteps(scrollView, fieldView, middle, AssertFollowsItsField);
+			// Act: in one jump
+			ScrollTo(scrollView, isFieldLeavingAtTheTop ? GetMaximumOffset(scrollView) : 0);
+
+			// Assert
+			await alertView.AssertStaysAsync(place);
+			AssertIsShownInFull(alertView);
 		});
 	}
 
 	[Fact]
-	public async Task SnackbarAboveItsFieldMovesBelowItWhenItNoLongerFitsAbove()
+	public async Task AnchoredSnackbarDoesNotMoveWhenTheLayoutOfThePageChanges()
 	{
 		// Arrange
 		SetupBuilder();
@@ -155,56 +140,20 @@ public partial class SnackbarTests
 		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
 		{
 			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea());
-
-			// Act
-			await Snackbar.Make(string.Join(' ', Enumerable.Repeat("A message that wraps onto several lines.", 8)), duration: longDuration, anchor: field).Show();
-			var alertView = AlertsApple.GetSingleAlertView();
-			await AlertsApple.WaitForLayoutAsync(alertView);
-			var messageHeight = alertView.GetLabel().Frame.Height;
-
-			// Assert
-			AlertsApple.AssertClose(fieldView.GetFrameInKeyWindow().Top, alertView.Frame.Bottom);
-
-			// Act & Assert
-			ScrollFieldInSteps(scrollView, fieldView, -100 - (double)fieldView.Frame.Height, () =>
-			{
-				AssertIsShownInFull(alertView);
-				AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
-				AlertsApple.AssertClose(messageHeight, alertView.GetLabel().Frame.Height);
-			});
-
-			// Assert
-			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
-		});
-	}
-
-	[Fact]
-	public async Task SnackbarReturnsToItsFieldAfterOneJumpOffTheScreenAndBack()
-	{
-		// Arrange
-		SetupBuilder();
-
-		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
-		{
-			var middle = GetMiddleOfTheSafeArea();
-			ScrollFieldTo(scrollView, fieldView, middle);
 			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
+			var place = alertView.GetPlace();
+			var fieldTop = fieldView.GetFrameInKeyWindow().Top;
 
-			// Act
-			ScrollTo(scrollView, GetMaximumOffset(scrollView));
-
-			// Assert
-			AssertIsShownInFull(alertView);
-			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Top + AlertsApple.SpacingAtTheEdgeTheAnchorLeftBy, alertView.Frame.Top);
-
-			// Act
-			ScrollFieldTo(scrollView, fieldView, middle);
+			// Act: an error message appears above the field
+			var form = (VerticalStackLayout)field.Parent;
+			form.Insert(form.IndexOf(field), new Label { Text = "Enter a name.", HeightRequest = 100 });
 
 			// Assert
-			AssertIsShownInFull(alertView);
-			AssertIsNextToItsFieldOrAtTheEdge(alertView, fieldView);
+			await AssertEventually(() => fieldView.GetFrameInKeyWindow().Top > fieldTop + 50, timeout: 10000, message: "The field never moved down.");
+			await alertView.AssertStaysAsync(place);
 		});
 	}
 
@@ -238,10 +187,12 @@ public partial class SnackbarTests
 				var alertView = Assert.Single(otherWindow.Subviews.OfType<AlertView>());
 				Assert.Same(otherWindow, alertView.ParentView);
 				await AlertsApple.WaitForLayoutAsync(alertView);
+				await alertView.LayOutAgainAsync();
+				var buttonView = (UIView)button.Handler!.PlatformView!;
 				var expectedBottom = isAnchoredToThePage
-					? (double)otherWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - 10
-					: ((UIView)button.Handler!.PlatformView!).ConvertRectToView(((UIView)button.Handler.PlatformView!).Bounds, otherWindow).Top;
-				AlertsApple.AssertClose(expectedBottom, alertView.Frame.Bottom);
+					? (double)otherWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - spacingAroundTheSnackbar
+					: buttonView.ConvertRectToView(buttonView.Bounds, otherWindow).Top - spacingAroundTheSnackbar;
+				AlertsApple.AssertClose(expectedBottom, alertView.GetPlace().Bottom);
 			}
 			finally
 			{
@@ -285,5 +236,324 @@ public partial class SnackbarTests
 				otherWindow.Hidden = true;
 			}
 		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarIsPlacedAgainWhenTheWindowIsResized()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await RunInAWindowWithAFooterAsync(async (window, layout, footer) =>
+		{
+			var footerView = (UIView)footer.Handler!.PlatformView!;
+			var alertView = await ShowAnchoredSnackbarAsync(window, footer);
+			AssertIsAbove(alertView, footerView);
+			var fullFrame = window.Frame;
+
+			foreach (var frame in new[] { new CGRect(0, 0, fullFrame.Width, fullFrame.Height - 200), new CGRect(0, 0, fullFrame.Width - 60, fullFrame.Height - 300), fullFrame })
+			{
+				var footerTop = footerView.ConvertRectToView(footerView.Bounds, window).Top;
+
+				// Act
+				window.Frame = frame;
+
+				// Assert
+				await window.LayOutAsync();
+				Assert.NotEqual(footerTop, footerView.ConvertRectToView(footerView.Bounds, window).Top);
+				AssertIsAbove(alertView, footerView);
+			}
+
+			var place = alertView.GetPlace();
+
+			// Act: the anchor moves, and the window stays as it is
+			layout.Padding = new Thickness(0, 0, 0, 100);
+
+			// Assert
+			await alertView.AssertStaysAsync(place);
+		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarAtItsWidthLimitIsPlacedAgainWhenOnlyTheHeightChanges()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await RunInAWindowWithAFooterAsync(async (window, _, footer) =>
+		{
+			var footerView = (UIView)footer.Handler!.PlatformView!;
+			var alertView = await ShowAnchoredSnackbarAsync(window, footer);
+			var size = alertView.Bounds.Size;
+
+			// Act
+			window.Frame = new CGRect(0, 0, window.Frame.Width, window.Frame.Height - 200);
+
+			// Assert
+			await window.LayOutAsync();
+			Assert.Equal(size, alertView.Bounds.Size);
+			AssertIsAbove(alertView, footerView);
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarGoesToTheBottomWhenTheWindowIsResizedAfterItsAnchorWasRemoved()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await RunInAWindowWithAFooterAsync(async (window, layout, footer) =>
+		{
+			var alertView = await ShowAnchoredSnackbarAsync(window, footer);
+			layout.Remove(footer);
+			await window.LayOutAsync();
+
+			// Act
+			window.Frame = new CGRect(0, 0, window.Frame.Width, window.Frame.Height - 200);
+
+			// Assert
+			await window.LayOutAsync();
+			AlertsApple.AssertClose(window.SafeAreaLayoutGuide.LayoutFrame.Bottom - spacingAroundTheSnackbar, alertView.GetPlace().Bottom);
+		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarIsPlacedAgainWhenThePhoneIsRotated()
+	{
+		Skip.If(OperatingSystem.IsMacCatalyst(), "A Mac window is resized, not rotated.");
+		Skip.If(UIDevice.CurrentDevice.UserInterfaceIdiom is UIUserInterfaceIdiom.Pad, "UIKit doesn't rotate an app that supports several windows on an iPad.");
+
+		// Arrange
+		SetupBuilder();
+
+		await RunInAWindowWithAFooterAsync(async (window, _, footer) =>
+		{
+			var runnerWindow = AlertsApple.KeyWindow;
+			var scene = window.WindowScene ?? throw new InvalidOperationException("The window has no scene.");
+			var footerView = (UIView)footer.Handler!.PlatformView!;
+			window.MakeKeyAndVisible();
+			try
+			{
+				var alertView = await ShowAnchoredSnackbarAsync(window, footer, "Enter a name. The name field cannot stay empty, so type your first and last name.");
+				AssertIsAbove(alertView, footerView);
+
+				// Act
+				WindowSceneRotation.Request(scene, UIInterfaceOrientationMask.LandscapeRight);
+
+				// Assert
+				await AssertEventually(() => window.Bounds.Width > window.Bounds.Height, timeout: 10000, message: "The window never turned to landscape.");
+				await AssertBecomesAboveAsync(alertView, footerView);
+				AssertTextIsComplete(alertView);
+
+				// Act
+				WindowSceneRotation.Request(scene, UIInterfaceOrientationMask.Portrait);
+
+				// Assert
+				await AssertEventually(() => window.Bounds.Height > window.Bounds.Width, timeout: 10000, message: "The window never turned back to portrait.");
+				await AssertBecomesAboveAsync(alertView, footerView);
+				AssertTextIsComplete(alertView);
+			}
+			finally
+			{
+				WindowSceneRotation.Request(scene, UIInterfaceOrientationMask.Portrait);
+				runnerWindow.MakeKeyAndVisible();
+				await AssertEventually(() => runnerWindow.Bounds.Height > runnerWindow.Bounds.Width, timeout: 10000, message: "The runner's window stayed in landscape.");
+			}
+		});
+	}
+
+	static void AssertIsAbove(AlertView alertView, UIView anchorView) =>
+		AlertsApple.AssertClose(anchorView.ConvertRectToView(anchorView.Bounds, alertView.Superview).Top - spacingAroundTheSnackbar, alertView.GetPlace().Bottom);
+
+	static async Task AssertBecomesAboveAsync(AlertView alertView, UIView anchorView)
+	{
+		try
+		{
+			await AssertEventually(() => Math.Abs(anchorView.ConvertRectToView(anchorView.Bounds, alertView.Superview).Top - spacingAroundTheSnackbar - alertView.GetPlace().Bottom) <= 0.6, timeout: 10000);
+		}
+		catch (Xunit.Sdk.XunitException)
+		{
+			// The assertion below says where the view is instead
+		}
+
+		AssertIsAbove(alertView, anchorView);
+	}
+
+	static void AssertTextIsComplete(AlertView alertView)
+	{
+		var label = alertView.GetLabel();
+		Assert.True(label.Frame.Height >= label.IntrinsicContentSize.Height - 0.6, $"The message is {label.Frame.Height} high instead of {label.IntrinsicContentSize.Height}.");
+	}
+
+	static async Task<AlertView> ShowAnchoredSnackbarAsync(UIWindow window, VisualElement anchor, string message = "Enter a name.")
+	{
+		await Snackbar.Make(message, duration: longDuration, anchor: anchor).Show();
+
+		var alertView = Assert.Single(window.Subviews.OfType<AlertView>());
+		await AlertsApple.WaitForLayoutAsync(alertView);
+		await window.LayOutAsync();
+
+		return alertView;
+	}
+
+	// A window of its own, which a test can resize
+	Task RunInAWindowWithAFooterAsync(Func<UIWindow, Grid, Button, Task> runTest) => InvokeOnMainThreadAsync(async () =>
+	{
+		var footer = new Button { Text = "Save", HeightRequest = 44 };
+		var layout = new Grid { RowDefinitions = [new RowDefinition(GridLength.Star), new RowDefinition(GridLength.Auto)] };
+		layout.Add(footer, 0, 1);
+		var page = new ContentPage { Content = layout };
+		var window = AlertsApple.ShowWindowThatIsNotKey();
+		window.RootViewController = page.ToUIViewController(MauiContext);
+		try
+		{
+			await AssertEventually(() => footer.Handler?.PlatformView is UIView { Window: not null } footerView && footerView.Bounds.Height > 0, timeout: 10000, message: "The footer was never laid out.");
+
+			await runTest(window, layout, footer);
+		}
+		finally
+		{
+			await Snackbar.Make(string.Empty).Dismiss();
+			window.Hidden = true;
+			window.RootViewController = null;
+			page.Handler?.DisconnectHandler();
+		}
+	});
+}
+
+// Real .NET MAUI navigation needs a .NET MAUI window, which the runner doesn't have
+[Category(TestCategory.Snackbar)]
+[Collection(TestCollections.DisableParallelization)]
+public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
+{
+	const double spacingAroundTheSnackbar = 8;
+
+	static readonly TimeSpan longDuration = TimeSpan.FromSeconds(30);
+	static readonly TimeSpan showTimeout = TimeSpan.FromSeconds(10);
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task AnchoredSnackbarShownWhileItsPageAppearsIsAboveItsAnchor(bool isPageModal)
+	{
+		// Arrange
+		SetupBuilder();
+		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
+		var page = new ContentPage { Content = new Grid { Children = { button } } };
+		var rootPage = new ContentPage();
+		var navigationPage = new NavigationPage(rootPage);
+		var showTaskSource = new TaskCompletionSource<Task>();
+		page.Appearing += (_, _) => showTaskSource.TrySetResult(Snackbar.Make("Enter a name.", duration: longDuration, anchor: button).Show());
+
+		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, rootPage, async host =>
+		{
+			try
+			{
+				// Act
+				if (isPageModal)
+				{
+					await host.Window.Navigation.PushModalAsync(page, true);
+				}
+				else
+				{
+					await navigationPage.PushAsync(page, true);
+				}
+
+				await (await showTaskSource.Task.WaitAsync(showTimeout));
+
+				// Assert
+				await AssertIsAboveAsync(GetSingleAlertView(host.PlatformWindow), button);
+			}
+			finally
+			{
+				await Snackbar.Make(string.Empty).Dismiss();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarDoesNotMoveWhenAnotherPageIsShown()
+	{
+		// Arrange
+		SetupBuilder();
+		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
+		var page = new ContentPage { Content = new Grid { Children = { button } } };
+		var navigationPage = new NavigationPage(page);
+
+		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, page, async host =>
+		{
+			try
+			{
+				await Snackbar.Make("Enter a name.", duration: longDuration, anchor: button).Show();
+				var alertView = GetSingleAlertView(host.PlatformWindow);
+				await AssertIsAboveAsync(alertView, button);
+				var place = alertView.GetPlace();
+
+				// Act
+				await navigationPage.PushAsync(new ContentPage { Content = new Label { Text = "Another page" } }, true);
+
+				// Assert
+				await alertView.AssertStaysAsync(place);
+
+				// Act
+				await navigationPage.PopAsync(true);
+
+				// Assert
+				await alertView.AssertStaysAsync(place);
+			}
+			finally
+			{
+				await Snackbar.Make(string.Empty).Dismiss();
+			}
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarOfAPoppedPageDoesNotKeepThePageAlive()
+	{
+		// Arrange
+		SetupBuilder();
+		var rootPage = new ContentPage();
+		var navigationPage = new NavigationPage(rootPage);
+
+		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, rootPage, async host =>
+		{
+			try
+			{
+				// Act
+				var pageReference = await ShowOnAPushedPageAndPopItAsync(navigationPage);
+
+				// Assert
+				await AssertionExtensions.WaitForGC(pageReference);
+				Assert.Single(host.PlatformWindow.Subviews.OfType<AlertView>());
+			}
+			finally
+			{
+				await Snackbar.Make(string.Empty).Dismiss();
+			}
+		});
+	}
+
+	static async Task<WeakReference> ShowOnAPushedPageAndPopItAsync(NavigationPage navigationPage)
+	{
+		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
+		var page = new ContentPage { Content = new Grid { Children = { button } } };
+		await navigationPage.PushAsync(page, false);
+		await page.OnLoadedAsync(showTimeout);
+		await Snackbar.Make("Enter a name.", duration: longDuration, anchor: button).Show();
+		await navigationPage.PopAsync(false);
+
+		return new WeakReference(page);
+	}
+
+	static AlertView GetSingleAlertView(UIWindow window) => Assert.Single(window.Subviews.OfType<AlertView>());
+
+	static async Task AssertIsAboveAsync(AlertView alertView, VisualElement anchor)
+	{
+		await AlertsApple.WaitForLayoutAsync(alertView);
+		await alertView.LayOutAgainAsync();
+
+		var anchorView = (UIView)anchor.Handler!.PlatformView!;
+		AlertsApple.AssertClose(anchorView.ConvertRectToView(anchorView.Bounds, alertView.Superview).Top - spacingAroundTheSnackbar, alertView.GetPlace().Bottom);
 	}
 }

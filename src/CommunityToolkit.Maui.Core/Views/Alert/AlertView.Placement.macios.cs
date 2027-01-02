@@ -1,30 +1,35 @@
 using CommunityToolkit.Maui.Core.Extensions;
+using CoreAnimation;
+using CoreFoundation;
 using ObjCRuntime;
 
 namespace CommunityToolkit.Maui.Core.Views;
 
 public partial class AlertView
 {
-	const int defaultSpacing = 10;
+	const int spacing = 8;
 
-	// The part of the safe area that a view too tall for both sides of its anchor needs on one of them to stay next to the anchor
-	const double minimumRoomNextToAnchor = 1.0 / 3;
+	// Below the message's own height (750): a place from before a rotation never cuts the message
+	const float anchorPlacePriority = (float)UILayoutPriority.DefaultHigh - 1;
+	const float bottomPlacePriority = (float)UILayoutPriority.DefaultHigh - 2;
 
-	// Below required, so that the safe area and keyboard limits win. Above the compression resistance of the message (750), so that the view shrinks
-	// when out of room: UIKit does not lay out a view again that only moves, and LayoutSubviews is what moves it to the other side of its anchor
-	const float priorityBelowLimits = (float)UILayoutPriority.Required - 1;
+	// Below required: during a rotation, the keyboard height of the old orientation can leave no room under the top limit
+	const float keyboardLimitPriority = (float)UILayoutPriority.Required - 1;
 
-	NSLayoutConstraint[] verticalConstraints = [];
-	UIView? placedAnchorView;
-	bool isPlacedBelowAnchorView;
+	// .NET MAUI scrolls to the focused field 30 to 60 ms after UIKit announces the keyboard, and moves the page back only after UIKit announces that it closes
+	const double anchorReadingDurationInSeconds = 0.5;
 
-	NSObject[] keyboardObservers = [];
+	// .NET MAUI's own value when UIKit reports a duration of 0
+	const double defaultPageAnimationDurationInSeconds = 0.25;
+
+	NSLayoutConstraint? anchorConstraint;
 	NSLayoutConstraint? keyboardLimitConstraint;
+	CGRect placedSafeArea;
 	nfloat heightCoveredByKeyboard;
 
-	UIView? followedAnchorView;
-	UIView? anchorFollowingView;
-	NSLayoutConstraint? anchorFollowingConstraint;
+	NSObject? keyboardChangeObserver;
+	NSObject? openingKeyboardObserver;
+	CADisplayLink? anchorReader;
 
 	/// <summary>
 	/// Initializes <see cref="AlertView"/>
@@ -34,7 +39,18 @@ public partial class AlertView
 		Initialize();
 		SetHorizontalConstraints();
 		SetContainerConstraints();
-		FollowKeyboard();
+		SetVerticalConstraints();
+
+		if (AnchorView is not null)
+		{
+			AddViewWithTheSizeOfTheSafeArea();
+		}
+
+		// Mac Catalyst reports no keyboard, and the reload would only disturb the focused field
+		if (!OperatingSystem.IsMacCatalyst())
+		{
+			FollowKeyboard();
+		}
 	}
 
 	/// <inheritdoc />
@@ -42,7 +58,7 @@ public partial class AlertView
 	{
 		base.WillMoveToWindow(window);
 
-		// Not only in Dismiss: NSNotificationCenter keeps this view alive through its observers, and a caller can remove the view itself
+		// Here and not in Dismiss: NSNotificationCenter and the run loop keep this view alive, and a caller can remove the view itself
 		if (window is null)
 		{
 			StopFollowingKeyboard();
@@ -63,137 +79,157 @@ public partial class AlertView
 		window.AddSubview(this);
 	}
 
-	static NSLayoutConstraint CreateConstraintThatYieldsToLimits(NSLayoutYAxisAnchor edge, NSLayoutYAxisAnchor anchorEdge, nfloat spacing)
+	// The two places are equalities that yield to the limits: together that is the higher of "above the anchor" and "at the bottom of the free area"
+	void SetVerticalConstraints()
 	{
-		var constraint = edge.ConstraintEqualTo(anchorEdge, spacing);
-		constraint.Priority = priorityBelowLimits;
+		keyboardLimitConstraint = BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.BottomAnchor, -spacing);
+		keyboardLimitConstraint.Priority = keyboardLimitPriority;
 
-		return constraint;
-	}
+		var bottomPlaceConstraint = BottomAnchor.ConstraintEqualTo(ParentView.BottomAnchor);
+		bottomPlaceConstraint.Priority = bottomPlacePriority;
 
-	void PlaceAgainIfTheSafeAreaChanged() => UpdateVerticalConstraints();
-
-	// Runs on every layout pass, so the constraints are only replaced when the placement changes (or UIKit removed them together with a view
-	// they referred to): constraints added on every pass pile up and contradict each other.
-	void UpdateVerticalConstraints()
-	{
-		// UIKit throws (NSGenericException) when it activates a constraint between views that have no common ancestor, which is also why an
-		// anchor that is not in the parent view is ignored
-		if (!IsDescendantOfView(ParentView))
+		if (AnchorView is not null)
 		{
-			return;
+			// Tied to the window and not to the anchor: a view that scrolls or moves must not move the alert
+			anchorConstraint = BottomAnchor.ConstraintEqualTo(ParentView.TopAnchor);
+			anchorConstraint.Priority = anchorPlacePriority;
 		}
 
-		// Only a new anchor has to be on the screen. The one in use can leave it while the user scrolls, or for one layout pass during a rotation, and
-		// without its constraint nothing brings the view back
-		var anchorView = AnchorView?.IsDescendantOfView(ParentView) is true
-			&& (AnchorView == placedAnchorView || IsOnScreen(AnchorView))
-			&& HasRoomNextTo(AnchorView) ? AnchorView : null;
-		var isBelowAnchorView = anchorView is not null && ShouldPlaceBelow(anchorView);
-
-		var offScreenAnchorView = anchorView is null && AnchorView?.IsDescendantOfView(ParentView) is true && !IsOnScreen(AnchorView) ? AnchorView : null;
-		FollowOffScreenAnchor(offScreenAnchorView);
-
-		if (verticalConstraints.Length > 0
-			&& anchorView == placedAnchorView
-			&& isBelowAnchorView == isPlacedBelowAnchorView
-			&& Array.TrueForAll(verticalConstraints, static constraint => constraint.Active))
-		{
-			return;
-		}
-
-		NSLayoutConstraint.DeactivateConstraints(verticalConstraints);
-
-		// A view whose anchor left the screen rests at that edge, spaced like a view without an anchor. The other limit of each anchored set is only
-		// reached on the way to the other side of the anchor
-		verticalConstraints = anchorView switch
-		{
-			null =>
-			[
-				CreateConstraintThatYieldsToLimits(this.SafeBottomAnchor(), ParentView.SafeBottomAnchor(), -defaultSpacing),
-				this.SafeTopAnchor().ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor(), defaultSpacing)
-			],
-			UIView anchor when isBelowAnchorView =>
-			[
-				CreateConstraintThatYieldsToLimits(this.SafeTopAnchor(), anchor.SafeBottomAnchor(), defaultSpacing),
-				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor(), defaultSpacing),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
-				CreateBottomFallbackConstraint()
-			],
-			UIView anchor =>
-			[
-				CreateConstraintThatYieldsToLimits(this.SafeBottomAnchor(), anchor.SafeTopAnchor(), 0),
-				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
-				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing),
-				CreateBottomFallbackConstraint()
-			]
-		};
-
-		NSLayoutConstraint.ActivateConstraints(verticalConstraints);
-		placedAnchorView = anchorView;
-		isPlacedBelowAnchorView = isBelowAnchorView;
-	}
-
-	// UIKit removes the anchor constraint together with the anchor, and might not lay out this view again: the view then still goes to the bottom
-	NSLayoutConstraint CreateBottomFallbackConstraint()
-	{
-		var constraint = this.SafeBottomAnchor().ConstraintEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing);
-		constraint.Priority = 1;
-
-		return constraint;
-	}
-
-	// Scrolling moves an anchor without laying out this view. A subview tied to the anchor moves with it, so that UIKit does, and the view can go
-	// next to an anchor that comes onto the screen
-	void FollowOffScreenAnchor(UIView? offScreenAnchorView)
-	{
-		if (offScreenAnchorView == followedAnchorView && anchorFollowingConstraint?.Active is true)
-		{
-			return;
-		}
-
-		StopFollowingAnchor();
-
-		if (offScreenAnchorView is null)
-		{
-			return;
-		}
-
-		followedAnchorView = offScreenAnchorView;
-		anchorFollowingView = new UIView { Hidden = true, UserInteractionEnabled = false, TranslatesAutoresizingMaskIntoConstraints = false };
-		AddSubview(anchorFollowingView);
-
-		anchorFollowingConstraint = anchorFollowingView.TopAnchor.ConstraintEqualTo(offScreenAnchorView.TopAnchor);
 		NSLayoutConstraint.ActivateConstraints(
 		[
-			anchorFollowingConstraint,
-			anchorFollowingView.LeadingAnchor.ConstraintEqualTo(LeadingAnchor),
-			anchorFollowingView.WidthAnchor.ConstraintEqualTo(0),
-			anchorFollowingView.HeightAnchor.ConstraintEqualTo(0)
+			TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor(), spacing),
+			BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor(), -Style.SpacingAboveSafeArea),
+			keyboardLimitConstraint,
+			bottomPlaceConstraint
 		]);
 	}
 
-	void StopFollowingAnchor()
+	// Called by LayoutSubviews, after base.LayoutSubviews
+	void PlaceAgainIfTheSafeAreaChanged()
 	{
-		anchorFollowingView?.RemoveFromSuperview();
-		anchorFollowingView = null;
-		anchorFollowingConstraint = null;
-		followedAnchorView = null;
+		var safeArea = ParentView.SafeAreaLayoutGuide.LayoutFrame;
+		if (anchorConstraint is null || AnchorView is null || Window is null || safeArea == placedSafeArea)
+		{
+			return;
+		}
+
+		var animationDuration = placedSafeArea.IsEmpty ? 0 : UIView.InheritedAnimationDuration;
+		placedSafeArea = safeArea;
+		UpdateAnchorConstraint();
+
+		// UIKit can lay out this view before the page: the anchor then still has the frame it had before the rotation
+		DispatchQueue.MainQueue.DispatchAsync(() => PlaceAboveAnchorOrAtBottom(animationDuration));
+	}
+
+	// UIKit lays out a view again only when its size or a subview changes, and a resized window can leave the size of this view as it is
+	void AddViewWithTheSizeOfTheSafeArea()
+	{
+		var safeArea = ParentView.SafeAreaLayoutGuide;
+		var sizeView = new UIView { Hidden = true, UserInteractionEnabled = false, TranslatesAutoresizingMaskIntoConstraints = false };
+		AddSubview(sizeView);
+
+		NSLayoutConstraint.ActivateConstraints(
+		[
+			sizeView.LeadingAnchor.ConstraintEqualTo(LeadingAnchor),
+			sizeView.TopAnchor.ConstraintEqualTo(TopAnchor),
+			sizeView.WidthAnchor.ConstraintEqualTo(safeArea.WidthAnchor),
+			sizeView.HeightAnchor.ConstraintEqualTo(safeArea.HeightAnchor)
+		]);
+	}
+
+	void PlaceAboveAnchorOrAtBottom(double animationDuration, UIViewAnimationOptions curve = UIViewAnimationOptions.CurveEaseInOut)
+	{
+		// The alert can be dismissed before its turn on the main queue comes
+		if (Window is null || keyboardLimitConstraint is null)
+		{
+			return;
+		}
+
+		// Before the constraints change: the animation must not move the page's pending layout, and a first layout would grow out of the corner
+		UIView.PerformWithoutAnimation(ParentView.LayoutIfNeeded);
+
+		keyboardLimitConstraint.Constant = -(heightCoveredByKeyboard + spacing);
+		UpdateAnchorConstraint();
+
+		// The keyboard's curve runs for half a second even with a duration of 0
+		if (animationDuration is 0)
+		{
+			UIView.PerformWithoutAnimation(ParentView.LayoutIfNeeded);
+			return;
+		}
+
+		// UIKit ignores taps on a view that it animates, and the action must work while the alert slides
+		UIView.Animate(animationDuration, 0, curve | UIViewAnimationOptions.AllowUserInteraction, ParentView.LayoutIfNeeded, static () => { });
+	}
+
+	void UpdateAnchorConstraint()
+	{
+		if (anchorConstraint is null)
+		{
+			return;
+		}
+
+		var isAboveAnchor = TryGetBottomAboveAnchor(out var bottom);
+		anchorConstraint.Constant = bottom;
+		anchorConstraint.Active = isAboveAnchor;
+	}
+
+	// An anchor below the free area also counts: the limits then hold the view at the bottom, which is the same place
+	bool TryGetBottomAboveAnchor(out nfloat bottom)
+	{
+		bottom = 0;
+
+		// UIKit throws when it activates a constraint for a position in another window
+		if (AnchorView?.IsDescendantOfView(ParentView) is not true)
+		{
+			return false;
+		}
+
+		var anchorTop = AnchorView.ConvertRectToView(AnchorView.Bounds, ParentView).Top;
+		bottom = anchorTop - spacing;
+
+		return anchorTop - ParentView.SafeAreaLayoutGuide.LayoutFrame.Top >= GetNeededHeight() + (2 * spacing);
+	}
+
+	// Not the height of a frame: a view that shrank to the room above its anchor would always fit there. Container already has its width,
+	// because base.LayoutSubviews runs first: without it, long text measures as one line.
+	nfloat GetNeededHeight()
+	{
+		var fittingSize = new CGSize(Container.Frame.Width, UILayoutFittingCompressedSize.Height);
+
+		return Container.SystemLayoutSizeFittingSize(fittingSize, (float)UILayoutPriority.Required, (float)UILayoutPriority.FittingSizeLevel).Height;
+	}
+
+	void PlaceAgainIfAnchorMoved(double animationDuration)
+	{
+		if (anchorConstraint is null)
+		{
+			return;
+		}
+
+		var isAboveAnchor = TryGetBottomAboveAnchor(out var bottom);
+		if (isAboveAnchor == anchorConstraint.Active && (!isAboveAnchor || bottom == anchorConstraint.Constant))
+		{
+			return;
+		}
+
+		// .NET MAUI moves the page with this curve
+		PlaceAboveAnchorOrAtBottom(animationDuration, UIViewAnimationOptions.CurveEaseOut);
 	}
 
 	// The safe area of a window does not exclude the keyboard, which is in another window. Not its keyboard layout guide: on an iPad with iOS 18 it leaves out
 	// the input accessory view, and .NET MAUI adds one with a Done button to its text fields
 	void FollowKeyboard()
 	{
-		keyboardLimitConstraint = BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.BottomAnchor);
-		keyboardLimitConstraint.Active = true;
-		keyboardObservers =
-		[
-			UIKeyboard.Notifications.ObserveWillChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, keyboard.AnimationDuration)),
+		keyboardChangeObserver = UIKeyboard.Notifications.ObserveWillChangeFrame((_, keyboard) =>
+		{
+			StopObservingOpeningKeyboard();
+			StayAboveKeyboard(keyboard, keyboard.AnimationDuration);
+		});
 
-			// For a view that is shown while the keyboard is opening: UIKit already announced that change, and announces nothing for the reload below
-			UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, animationDuration: 0))
-		];
+		// For a view shown while the keyboard is opening: UIKit already announced that change. Not for longer: on iOS 27, every reload below first
+		// reports a frame without the input accessory view here, and each new alert would move the ones on the screen
+		openingKeyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, animationDuration: 0));
 
 		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
 		// one that is already open, and keeps the focus, text and selection
@@ -202,17 +238,22 @@ public partial class AlertView
 
 	void StopFollowingKeyboard()
 	{
-		foreach (var keyboardObserver in keyboardObservers)
-		{
-			keyboardObserver.Dispose();
-		}
+		StopReadingAnchor();
+		StopObservingOpeningKeyboard();
 
-		keyboardObservers = [];
+		keyboardChangeObserver?.Dispose();
+		keyboardChangeObserver = null;
+	}
+
+	void StopObservingOpeningKeyboard()
+	{
+		openingKeyboardObserver?.Dispose();
+		openingKeyboardObserver = null;
 	}
 
 	void StayAboveKeyboard(UIKeyboardEventArgs keyboard, double animationDuration)
 	{
-		if (keyboardLimitConstraint is null || Window?.Screen is not UIScreen screen)
+		if (Window?.Screen is not UIScreen screen)
 		{
 			return;
 		}
@@ -221,62 +262,52 @@ public partial class AlertView
 
 		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
 		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
-		heightCoveredByKeyboard = isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
-		keyboardLimitConstraint.Constant = isDocked ? -(heightCoveredByKeyboard + defaultSpacing) : 0;
-		SetNeedsLayout();
-
-		// The keyboard's animation curve runs for half a second even with a duration of 0, and a view shown over an open keyboard would slide up
-		if (animationDuration is 0)
+		var coveredHeight = isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
+		if (coveredHeight == heightCoveredByKeyboard)
 		{
-			UIView.PerformWithoutAnimation(ParentView.LayoutIfNeeded);
 			return;
 		}
 
+		heightCoveredByKeyboard = coveredHeight;
+
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
-		UIView.Animate(animationDuration, 0, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16), ParentView.LayoutIfNeeded, static () => { });
+		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
+		PlaceAgainWhileThePageMoves(animationDuration > 0 ? animationDuration : defaultPageAnimationDurationInSeconds);
 	}
 
-	// An anchor in a list or a form can be scrolled off the screen. Compared with the window and not with the safe area, because an anchor in
-	// the title bar or behind the status bar can still be seen
-	bool IsOnScreen(UIView anchorView)
+	// .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where the anchor ends up
+	void PlaceAgainWhileThePageMoves(double animationDuration)
 	{
-		var anchorFrame = anchorView.ConvertRectToView(anchorView.Bounds, ParentView);
+		StopReadingAnchor();
 
-		return anchorFrame.Bottom > ParentView.Bounds.Top && anchorFrame.Top < ParentView.Bounds.Bottom;
+		if (AnchorView is null)
+		{
+			return;
+		}
+
+		double? firstFrameTime = null;
+		anchorReader = CADisplayLink.Create(() =>
+		{
+			if (anchorReader is not CADisplayLink reader)
+			{
+				return;
+			}
+
+			// Counted from the first frame: opening the keyboard can block the main thread for longer than this
+			firstFrameTime ??= reader.Timestamp;
+			PlaceAgainIfAnchorMoved(animationDuration);
+
+			if (reader.Timestamp - firstFrameTime >= anchorReadingDurationInSeconds)
+			{
+				StopReadingAnchor();
+			}
+		});
+		anchorReader.AddToRunLoop(NSRunLoop.Main, NSRunLoopMode.Common);
 	}
 
-	// An anchor that fills the page leaves room for a line at most, or for nothing: the view is then placed as if it had no anchor
-	bool HasRoomNextTo(UIView anchorView)
+	void StopReadingAnchor()
 	{
-		var (heightAbove, heightBelow) = GetHeightsNextTo(anchorView);
-		var height = Math.Max(heightAbove, heightBelow);
-
-		return height >= GetNeededHeight() || height >= minimumRoomNextToAnchor * ParentView.SafeAreaLayoutGuide.LayoutFrame.Height;
-	}
-
-	// The view goes above its anchor unless it only fits below it, or fits on neither side and has more room below it.
-	bool ShouldPlaceBelow(UIView anchorView)
-	{
-		var (heightAbove, heightBelow) = GetHeightsNextTo(anchorView);
-
-		return GetNeededHeight() > heightAbove && heightBelow > heightAbove;
-	}
-
-	// Not the height of a frame: a view that shrank to the room above its anchor would always fit there, and shrink to nothing while the anchor
-	// is scrolled to the top. Container already has its width, because base.LayoutSubviews runs first: without it, long text measures as one line.
-	double GetNeededHeight()
-	{
-		var fittingSize = new CGSize(Container.Frame.Width, UILayoutFittingCompressedSize.Height);
-
-		return Container.SystemLayoutSizeFittingSize(fittingSize, (float)UILayoutPriority.Required, (float)UILayoutPriority.FittingSizeLevel).Height + (2 * defaultSpacing);
-	}
-
-	(double Above, double Below) GetHeightsNextTo(UIView anchorView)
-	{
-		var safeArea = ParentView.SafeAreaLayoutGuide.LayoutFrame;
-		var usableBottom = Math.Min(safeArea.Bottom, ParentView.Bounds.Bottom - heightCoveredByKeyboard);
-		var anchorFrame = anchorView.ConvertRectToView(anchorView.Bounds, ParentView);
-
-		return (anchorFrame.Top - safeArea.Top, usableBottom - anchorFrame.Bottom - defaultSpacing);
+		anchorReader?.Invalidate();
+		anchorReader = null;
 	}
 }

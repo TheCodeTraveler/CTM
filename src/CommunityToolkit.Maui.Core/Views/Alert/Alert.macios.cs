@@ -27,10 +27,16 @@ public class Alert
 	public TimeSpan Duration { get; set; }
 
 	/// <summary>
-	/// <see cref="UIView"/> on which Alert will appear, in the window of that view. When null, off the screen when the alert is shown, or without
-	/// enough room next to it, <see cref="Alert"/> will appear at the bottom of the screen. An anchor that was off the screen is used once it comes
-	/// onto the screen. The alert stays above a docked software keyboard, but not above a floating or split keyboard on an iPad.
+	/// <see cref="UIView"/> above which <see cref="Alert"/> appears, in the window of that view. When null, <see cref="Alert"/> appears at the
+	/// bottom of the screen.
 	/// </summary>
+	/// <remarks>
+	/// The alert appears 8 points above the top edge of its anchor when the anchor is on the screen and the whole alert fits above it. Otherwise it
+	/// appears where it goes without an anchor: at the bottom of the screen, or above a docked software keyboard. It stays there when the page scrolls
+	/// or changes its layout, when the anchor moves or is removed, and when another page is shown. It is placed again, by the same rule, only when the
+	/// window is rotated or resized, or when the software keyboard opens, changes its height or closes. A message that is too long for the room above
+	/// the anchor is shown at the bottom of the screen. The alert does not stay above a floating or split keyboard on an iPad.
+	/// </remarks>
 	public UIView? Anchor { get; set; }
 
 	/// <summary>

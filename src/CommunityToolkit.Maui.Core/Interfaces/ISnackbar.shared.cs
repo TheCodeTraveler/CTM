@@ -16,7 +16,7 @@ public interface ISnackbar : IAlert
 	string ActionButtonText { get; }
 
 	/// <summary>
-	/// Snackbar anchor. Snackbar appears near this view
+	/// Snackbar anchor. Snackbar appears above this view
 	/// </summary>
 	IView? Anchor { get; }
 

@@ -11,8 +11,6 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 static class AlertsApple
 {
-	public const double SpacingAtTheEdgeTheAnchorLeftBy = 10;
-
 	public static UIWindow KeyWindow => TryGetKeyWindow() ?? throw new InvalidOperationException("The test app has no key window.");
 
 	public static UIWindow? TryGetKeyWindow() => UIApplicationExtensions.GetKeyWindow(UIApplication.SharedApplication);
@@ -92,7 +90,8 @@ static class AlertsApple
 
 		try
 		{
-			await AssertEventually(() => textField.InputView?.Window is not null && keyboardFrame.Height >= dockedHeight - 0.5 && keyboardFrame.Bottom >= window.Bounds.Bottom, timeout: 10000);
+			// The top: UIKit also reports the end of the closing of an earlier keyboard, with a frame just below the window
+			await AssertEventually(() => textField.InputView?.Window is not null && keyboardFrame.Height >= dockedHeight - 0.5 && keyboardFrame.Top < window.Bounds.Bottom && keyboardFrame.Bottom >= window.Bounds.Bottom, timeout: 10000);
 		}
 		catch (XunitException)
 		{
@@ -103,7 +102,7 @@ static class AlertsApple
 	}
 
 	// An alert view only hears of an open keyboard from the focused view, so without one a keyboard of an earlier test cannot move it
-	public static Task HideTheSoftwareKeyboardAsync() => AssertEventually(() =>
+	public static Task EndEditingInEveryWindowAsync() => AssertEventually(() =>
 	{
 		var windows = KeyWindow.WindowScene?.Windows ?? [KeyWindow];
 		foreach (var window in windows)
