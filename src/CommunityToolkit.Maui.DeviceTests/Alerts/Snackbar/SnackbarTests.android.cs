@@ -1044,9 +1044,8 @@ public partial class SnackbarTests
 		}, spaceAboveTheFieldAtTheTop: 160);
 	}
 
-	// https://github.com/CommunityToolkit/Maui/issues/3673: the message that a note is saved. When the user presses Done on the keyboard,
-	// the Completed event of the field shows it right before the keyboard closes. When the user presses Back, it can already be on the screen.
-	// .NET MAUI pans the window for the field at the bottom, and Android moves it back while the keyboard closes.
+	// https://github.com/CommunityToolkit/Maui/issues/3673: the "note is saved" message is shown by the field's Completed event, right before
+	// the keyboard closes, or is already on the screen on Back. Android moves the window, panned for the field at the bottom, back meanwhile.
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]

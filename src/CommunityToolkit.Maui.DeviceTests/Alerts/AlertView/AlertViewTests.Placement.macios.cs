@@ -332,9 +332,8 @@ public partial class AlertViewTests
 		});
 	}
 
-	// A page transition while a Snackbar anchored to a view of the page is shown (https://github.com/CommunityToolkit/Maui/issues/2827): the
-	// page's view leaves the window with the anchor still in it, so the anchor keeps its superview but no longer has a common ancestor with
-	// the alert view
+	// A page transition (https://github.com/CommunityToolkit/Maui/issues/2827): the page's view leaves the window with the anchor still in it,
+	// so the anchor keeps its superview but no longer shares an ancestor with the alert view
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
