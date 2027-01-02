@@ -364,7 +364,7 @@ public partial class SnackbarTests
 			finally
 			{
 				insetsController.Show(WindowInsetsCompat.Type.StatusBars());
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 
 				// The tests after this one expect the window in the orientation it had
 				activity.RequestedOrientation = requestedOrientation;
@@ -1374,6 +1374,7 @@ public partial class SnackbarTests
 			// A slower movement leaves the request to open the keyboard again time to arrive before the keyboard is gone
 			using var slowAnimations = SetAnimatorDurationScale(5);
 			using var recorder = new DrawnFrameRecorder(snackbarView);
+			using var animationStarts = new KeyboardAnimationStartRecorder(decorView, recorder);
 
 			// Act
 			Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
@@ -1384,7 +1385,12 @@ public partial class SnackbarTests
 			await AssertEndsAtAsync(snackbarView, () => bottomAboveKeyboard, "above the keyboard");
 			await WaitForDrawnFramesAsync(snackbarView, 10);
 			Assert.InRange(GetBottomOnScreen(snackbarView), bottomAboveKeyboard - 1, bottomAboveKeyboard + 1);
-			Assert.All(recorder.Frames, frame => Assert.True(frame.Bottom < bottomAboveKeyboard + (wayDown * 9 / 10), $"The snackbar went down to its place without a keyboard, at {placeWithoutKeyboard.Bottom} px: {recorder}."));
+
+			// Android can close the keyboard all the way before the request arrives, and the snackbar follows it there. Once the keyboard is on its
+			// way up again, the snackbar must not go down anymore: Android 16 reports that keyboard from hidden, whatever height it had
+			Assert.True(animationStarts.FrameCounts.Count >= 2, "The keyboard did not open again with an animation.");
+			var bottomsSinceTheReopening = recorder.Frames.Skip(animationStarts.FrameCounts[1] - 1).Select(frame => frame.Bottom).ToList();
+			Assert.True(bottomsSinceTheReopening.Zip(bottomsSinceTheReopening.Skip(1)).All(pair => pair.Second <= pair.First + 1), $"The snackbar goes down while the keyboard opens again: {recorder}.");
 		});
 	}
 
@@ -1612,7 +1618,7 @@ public partial class SnackbarTests
 			{
 				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
 				AlertsAndroid.Content.RemoveView(content);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 			}
 		});
 	}
@@ -1655,7 +1661,7 @@ public partial class SnackbarTests
 			{
 				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
 				AlertsAndroid.Content.RemoveView(content);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 
 				// The tests after this one expect the window in the orientation it had
 				activity.RequestedOrientation = requestedOrientation;
@@ -2693,6 +2699,10 @@ public partial class SnackbarTests
 		}
 	}
 
+	// .NET MAUI's activity is edge to edge. A window that fits the system windows while its keyboard moves can stop Android's reports of the
+	// keyboard's frames for every later test: a ViewGroup that stops passing them on never starts again
+	static void RestoreTheEdgeToEdgeWindow(Android.Views.Window window) => WindowCompat.SetDecorFitsSystemWindows(window, false);
+
 	// The default swipe direction of a snackbar is from the start of the layout to its end
 	static void SwipeAway(View snackbarView)
 	{
@@ -2753,7 +2763,7 @@ public partial class SnackbarTests
 				AlertsAndroid.Content.RemoveView(pageView);
 				page.Handler?.DisconnectHandler();
 				window.SetSoftInputMode(previousSoftInputMode);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 			}
 		});
 	}
@@ -2787,7 +2797,7 @@ public partial class SnackbarTests
 				AlertsAndroid.Content.RemoveView(coordinator);
 				modalPage.Handler?.DisconnectHandler();
 				window.SetSoftInputMode(previousSoftInputMode);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 			}
 		});
 	}
@@ -2821,7 +2831,7 @@ public partial class SnackbarTests
 				AlertsAndroid.Content.RemoveView(pageView);
 				page.Handler?.DisconnectHandler();
 				window.SetSoftInputMode(previousSoftInputMode);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 			}
 		});
 	}
@@ -2863,6 +2873,46 @@ public partial class SnackbarTests
 				{
 					viewTreeObserver.RemoveOnDrawListener(this);
 				}
+			}
+
+			base.Dispose(disposing);
+		}
+	}
+
+	// The number of frames that were drawn when each animation of the keyboard started. A callback of the decor view, above the snackbar, which
+	// leaves the snackbar its own
+	sealed class KeyboardAnimationStartRecorder : WindowInsetsAnimationCompat.Callback
+	{
+		readonly View decorView;
+		readonly DrawnFrameRecorder frameRecorder;
+		readonly List<int> frameCounts = [];
+
+		public KeyboardAnimationStartRecorder(View decorView, DrawnFrameRecorder frameRecorder) : base(DispatchModeContinueOnSubtree)
+		{
+			this.decorView = decorView;
+			this.frameRecorder = frameRecorder;
+			ViewCompat.SetWindowInsetsAnimationCallback(decorView, this);
+		}
+
+		public IReadOnlyList<int> FrameCounts => frameCounts;
+
+		public override WindowInsetsAnimationCompat.BoundsCompat? OnStart(WindowInsetsAnimationCompat? animation, WindowInsetsAnimationCompat.BoundsCompat? bounds)
+		{
+			if (animation is not null && (animation.TypeMask & WindowInsetsCompat.Type.Ime()) is not 0)
+			{
+				frameCounts.Add(frameRecorder.Frames.Count);
+			}
+
+			return base.OnStart(animation, bounds);
+		}
+
+		public override WindowInsetsCompat? OnProgress(WindowInsetsCompat? insets, IList<WindowInsetsAnimationCompat>? runningAnimations) => insets;
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				ViewCompat.SetWindowInsetsAnimationCallback(decorView, null);
 			}
 
 			base.Dispose(disposing);
