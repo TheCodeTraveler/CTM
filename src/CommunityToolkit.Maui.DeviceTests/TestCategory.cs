@@ -6,6 +6,7 @@ namespace CommunityToolkit.Maui.DeviceTests;
 public static partial class TestCategory
 {
 	public const string DeviceTestsInfrastructure = nameof(DeviceTestsInfrastructure);
+	public const string KeyboardProbe = nameof(KeyboardProbe);
 
 	// Headless runs never execute these tests, which need a person (pickers, permission prompts, hardware): MauiProgram adds this category to
 	// every skip list. Run them from the visual runner by launching the app without arguments.
