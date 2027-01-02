@@ -31,7 +31,7 @@ public partial class MediaManager : IDisposable
 	bool hasMediaOpened;
 	bool hasMediaFailed;
 
-	// A play that waits for the audio session to be deactivated
+	// A play that waits for the audio session to be deactivated, or for the next turn of the main loop
 	bool isPlayPostponed;
 
 	// Opened media without a video track shows its artwork as the poster, so a change of the artwork replaces the poster
@@ -1245,7 +1245,7 @@ public partial class MediaManager : IDisposable
 
 	void TimeControlStatusChanged(NSObservedChange obj)
 	{
-		if (TryPostponeNativeStart())
+		if (TryPostponeNativeStart() || TryPlayAgainAfterOutdatedPause())
 		{
 			return;
 		}
@@ -1481,6 +1481,23 @@ public partial class MediaManager : IDisposable
 		}
 
 		Player.Pause();
+		return true;
+	}
+
+	// On iOS 17 and 18, a player that is paused and told to play again at once, before its media has loaded, reports the pause once more afterwards. It starts
+	// once the media has loaded, but would count as paused until then, and other apps' audio would come back up: only a second play changes that
+	bool TryPlayAgainAfterOutdatedPause()
+	{
+		if (Player is null
+			|| Player.TimeControlStatus is not AVPlayerTimeControlStatus.Paused
+			|| Player.Rate is 0
+			|| Player.CurrentItem?.Status is not AVPlayerItemStatus.Unknown)
+		{
+			return false;
+		}
+
+		isPlayPostponed = true;
+		DispatchQueue.MainQueue.DispatchAsync(PlayPostponedMedia);
 		return true;
 	}
 

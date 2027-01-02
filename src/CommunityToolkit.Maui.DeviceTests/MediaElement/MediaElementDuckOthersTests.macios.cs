@@ -285,6 +285,42 @@ public partial class MediaElementDuckOthersTests
 	}
 
 	// A failed item can leave its player waiting for good, with no further change of the time control status
+	// iOS 17 and 18 report such a player as Paused by themselves, so the product tells it to play twice, and one pause must end both
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task PausingTheNextSourceThatPlayStartedEndsTheDuckingBeforeItHasLoaded(bool isStop)
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+			mediaElement.Play();
+
+			// Longer than the delay before the ducking ends
+			await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
+
+			// Act
+			if (isStop)
+			{
+				mediaElement.Stop();
+			}
+			else
+			{
+				mediaElement.Pause();
+			}
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
 	[Fact]
 	public async Task MediaThatFailsWhileThePlayerWaitsEndsTheDucking()
 	{

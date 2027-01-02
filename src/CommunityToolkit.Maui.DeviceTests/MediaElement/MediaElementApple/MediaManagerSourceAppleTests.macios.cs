@@ -365,6 +365,40 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	// On iOS 17 and 18 the manager plays again by itself when such a player reports an outdated pause, which must not undo a pause of the app
+	[Fact]
+	public async Task NextSourceThatIsPlayedAndPausedBeforeItHasLoadedStaysPaused()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+			mediaElement.Play();
+			mediaElement.Pause();
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The player did not request the next media.");
+			heldResponseSource.TrySetResult();
+			await WaitAsync(opened, "MediaOpened was not raised.");
+			await Task.Delay(500);
+
+			// Assert
+			Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
+			Assert.Equal(0, player.CurrentTime.Seconds);
+		});
+	}
+
 	[Fact]
 	public async Task LoadingASourceDoesNotStartPlaybackWithoutAutoPlay()
 	{
