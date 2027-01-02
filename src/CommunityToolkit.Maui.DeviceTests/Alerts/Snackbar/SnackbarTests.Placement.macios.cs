@@ -462,7 +462,49 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 	static readonly TimeSpan longDuration = TimeSpan.FromSeconds(30);
 	static readonly TimeSpan showTimeout = TimeSpan.FromSeconds(10);
 
-	// On the first appearance of a page its views have no native views yet, so the Snackbar has no anchor: it appears again here
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task AnchoredSnackbarShownWhileItsPageAppearsIsAboveItsAnchor(bool isPageModal)
+	{
+		// Arrange
+		SetupBuilder();
+		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
+		var page = new ContentPage { Content = new Grid { Children = { button } } };
+		var rootPage = new ContentPage();
+		var navigationPage = new NavigationPage(rootPage);
+		var showTaskSource = new TaskCompletionSource<Task>();
+		page.Appearing += (_, _) => showTaskSource.TrySetResult(Snackbar.Make("Saved.", duration: longDuration, anchor: button).Show());
+
+		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, rootPage, async host =>
+		{
+			try
+			{
+				// Act
+				if (isPageModal)
+				{
+					await host.Window.Navigation.PushModalAsync(page, true);
+				}
+				else
+				{
+					await navigationPage.PushAsync(page, true);
+				}
+
+				await (await showTaskSource.Task.WaitAsync(showTimeout));
+				var alertView = GetSingleAlertView(host.PlatformWindow);
+
+				// Assert: the page enters the window after it appears
+				await AssertEventually(() => button.Handler?.PlatformView is UIView { Window: not null } buttonView
+					&& Math.Abs(alertView.GetPlace().Bottom - (buttonView.ConvertRectToView(buttonView.Bounds, alertView.Superview).Top - spacingAroundTheSnackbar)) <= 0.6,
+					timeout: 5000, message: "The Snackbar never got above its anchor.");
+			}
+			finally
+			{
+				await Snackbar.Make(string.Empty).Dismiss();
+			}
+		});
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
