@@ -445,6 +445,7 @@ public partial class SnackbarTests : AlertsTestBase
 	[InlineData(-2)]
 	public async Task ZeroOrNegativeDurationSnackbarDismissesItselfAtOnce(int durationMilliseconds)
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 
@@ -453,8 +454,10 @@ public partial class SnackbarTests : AlertsTestBase
 			using var recorder = new SnackbarEventRecorder();
 			var stopwatch = Stopwatch.StartNew();
 
+			// Act
 			await Snackbar.Make("Zero duration", duration: TimeSpan.FromMilliseconds(durationMilliseconds)).Show();
 
+			// Assert
 			await AssertEventually(() => recorder.ShownCount == 1 && recorder.DismissedCount == 1 && !Snackbar.IsShown, timeout: 10000, message: $"The snackbar whose duration is {durationMilliseconds} ms never dismissed itself.");
 			stopwatch.Stop();
 
