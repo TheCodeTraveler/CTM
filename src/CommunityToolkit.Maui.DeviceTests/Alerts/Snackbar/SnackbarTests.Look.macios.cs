@@ -275,19 +275,20 @@ public partial class SnackbarTests
 		});
 	}
 
+	// Messages of two lines in the width of a phone, beside a short action and above a long one
 	[Theory]
-	[InlineData("OK")]
-	[InlineData(longActionText)]
-	public async Task SnackbarWrapsItsMessageAgainWhenTheWindowChangesItsWidth(string actionText)
+	[InlineData("Enter a name. The name field cannot stay empty.", "OK")]
+	[InlineData("Enter a name. The name field cannot stay empty, so type it first.", longActionText)]
+	public async Task SnackbarWrapsItsMessageAgainWhenTheWindowChangesItsWidth(string message, string actionText)
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			// Arrange: a message of two lines in the width of a phone
+			// Arrange
 			using var window = AlertsApple.ShowWindowOfPhoneWidth();
 			var phoneFrame = window.Frame;
-			var snackbar = CreateLookSnackbar("Enter a name. The name field cannot stay empty.", actionText, parentWindow: window);
+			var snackbar = CreateLookSnackbar(message, actionText, parentWindow: window);
 			try
 			{
 				await ShowAndLayOutAsync(snackbar);
