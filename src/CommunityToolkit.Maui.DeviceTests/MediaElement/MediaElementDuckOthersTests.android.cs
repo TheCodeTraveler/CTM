@@ -486,7 +486,6 @@ public partial class MediaElementDuckOthersTests
 	}
 
 	// The app op makes Android refuse the app's audio focus requests, as it does for an app in the background without a foreground service.
-	// Runs the test once the media has opened, and allows the focus again afterwards
 	async Task RunWithRefusedAudioFocusAsync(MediaElement mediaElement, Func<Task> runTest)
 	{
 		try
