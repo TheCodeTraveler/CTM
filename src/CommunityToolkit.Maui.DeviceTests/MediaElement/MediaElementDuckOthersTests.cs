@@ -322,15 +322,17 @@ public partial class MediaElementDuckOthersTests :
 	}
 
 	// A playlist that sets the next clip in MediaEnded: the ended player is paused until that clip has loaded
-	[Fact]
-	public async Task NextSourceSetInMediaEndedKeepsOtherAppsLoweredWhileItLoads()
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task NextSourceSetInMediaEndedKeepsOtherAppsLoweredWhileItLoads(bool shouldAutoPlay)
 	{
 		// Arrange
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
 		using var server = await HeldMediaServer.StartAsync();
-		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource, static element =>
+		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource, element =>
 		{
-			element.ShouldAutoPlay = true;
+			element.ShouldAutoPlay = shouldAutoPlay;
 			element.ShouldLoopPlayback = false;
 		});
 		var nextMediaSetTask = SetNextMediaWhenEndedAsync(mediaElement, () =>
@@ -338,10 +340,20 @@ public partial class MediaElementDuckOthersTests :
 			mediaElement.ShouldLoopPlayback = true;
 			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
 			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+			if (!shouldAutoPlay)
+			{
+				mediaElement.Play();
+			}
 		});
 
 		await RunConnectedAsync([mediaElement], async () =>
 		{
+			// Not PlayAsync: it waits until the media plays, and this clip can be over by then
+			if (!shouldAutoPlay)
+			{
+				mediaElement.Play();
+			}
+
 			await otherAppsAudio.WaitUntilLoweredAsync();
 
 			// Act
@@ -478,7 +490,7 @@ public partial class MediaElementDuckOthersTests :
 		// Arrange
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
 		using var server = await HeldMediaServer.StartAsync();
-		var mediaElement = await CreateDuckingMediaElementAsync(shortToneResource, static element =>
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, static element =>
 		{
 			element.ShouldAutoPlay = true;
 			element.ShouldLoopPlayback = false;
