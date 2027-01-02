@@ -743,13 +743,24 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			var player = GetNativePlayer(handler);
 			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
 			mediaElement.Source = MediaSource.FromUri(server.GetUri("/slow.mp4"));
-			var seekTask = mediaElement.SeekTo(TimeSpan.FromSeconds(1));
+			using var seekCancellationSource = new CancellationTokenSource();
+			var seekTask = mediaElement.SeekTo(TimeSpan.FromSeconds(1), seekCancellationSource.Token);
 
 			// Act
 			await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
 
 			// Assert
-			await WaitAsync(seekTask, "SeekTo did not complete although its media was replaced.");
+			if (OperatingSystem.IsIOSVersionAtLeast(26))
+			{
+				// AVPlayer itself never completes the seek of an item that was replaced before it had loaded
+				await seekCancellationSource.CancelAsync();
+				await Assert.ThrowsAnyAsync<OperationCanceledException>(() => seekTask);
+			}
+			else
+			{
+				await WaitAsync(seekTask, "SeekTo did not complete although its media was replaced.");
+			}
+
 			Assert.Equal(0, player.CurrentTime.Seconds, tolerance: 0.1);
 		});
 	}
