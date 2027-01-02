@@ -413,8 +413,9 @@ public partial class SnackbarTests
 		}
 		finally
 		{
-			textField.RemoveFromSuperview();
+			// Removing the field first would close its input view with nothing waiting for the end of the closing
 			await AlertsApple.EndEditingInEveryWindowAsync();
+			textField.RemoveFromSuperview();
 		}
 	}
 
