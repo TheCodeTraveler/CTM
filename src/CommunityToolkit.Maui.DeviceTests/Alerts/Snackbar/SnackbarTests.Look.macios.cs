@@ -275,6 +275,73 @@ public partial class SnackbarTests
 		});
 	}
 
+	[Theory]
+	[InlineData("OK")]
+	[InlineData(longActionText)]
+	public async Task SnackbarWrapsItsMessageAgainWhenTheWindowChangesItsWidth(string actionText)
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange: a message of two lines in the width of a phone
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var phoneFrame = window.Frame;
+			var snackbar = CreateLookSnackbar("Enter a name. The name field cannot stay empty.", actionText, parentWindow: window);
+			try
+			{
+				await ShowAndLayOutAsync(snackbar);
+				var height = snackbar.View.Frame.Height;
+
+				// Act
+				window.Frame = new CGRect(0, 0, 590, phoneFrame.Height);
+
+				// Assert: one line
+				await AssertEventually(() => snackbar.View.Frame.Width > phoneFrame.Width && snackbar.View.Frame.Height < height - 10, timeout: 10000, message: $"The snackbar stayed {snackbar.View.Frame.Height} high.");
+
+				// Act
+				window.Frame = phoneFrame;
+
+				// Assert: two lines again
+				await AssertEventually(() => snackbar.View.Frame.Width < phoneFrame.Width && Math.Abs(snackbar.View.Frame.Height - height) < 0.6, timeout: 10000, message: $"The snackbar is {snackbar.View.Frame.Height} high instead of {height}.");
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
+		});
+	}
+
+	// Without the end of the fade no later alert would appear
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarInAHiddenWindowIsDismissed(bool isHiddenWhileItLeaves)
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowThatIsNotKey();
+			var snackbar = CreateLookSnackbar("Hidden", "OK", parentWindow: window);
+			await ShowAndWaitUntilShownAsync(snackbar);
+			if (!isHiddenWhileItLeaves)
+			{
+				window.Hidden = true;
+			}
+
+			// Act
+			snackbar.Dismiss();
+			window.Hidden = true;
+
+			// Assert
+			await snackbar.DismissedTask.WaitAsync(dismissTimeout);
+			Assert.Null(snackbar.View.Superview);
+		});
+	}
+
 	[Fact]
 	public async Task CornerRadiusDoesNotChangeThePaddings()
 	{
