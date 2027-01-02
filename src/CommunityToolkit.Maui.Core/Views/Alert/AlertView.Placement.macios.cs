@@ -283,7 +283,8 @@ public partial class AlertView
 	{
 		var keyWindow = Microsoft.Maui.Platform.UIApplicationExtensions.GetKeyWindow(UIApplication.SharedApplication);
 
-		// Reloading a view of the app's own, such as the wheel of a Picker, while it opens makes iOS 26 report that it closed, although it stays on the screen
+		// A reload while an input view of the app's own opens, such as the wheel of a Picker, makes iOS 26.5 report that it closed, although it stays on the
+		// screen. An open Picker never gets the reload, because its text field refuses every action
 		if (keyWindow is not null && FindFocusedView(keyWindow) is UIView { InputView: UIView inputView } focusedView)
 		{
 			StayAboveInputView(inputView, focusedView.InputAccessoryView);
@@ -294,7 +295,7 @@ public partial class AlertView
 		UIApplication.SharedApplication.SendAction(new Selector("reloadInputViews"), null, this, null);
 	}
 
-	// UIKit gives an input view its final frame before it slides in. It is in no window, or below the screen, while UIKit has yet to report it
+	// UIKit gives an input view its final frame before it slides in. Until then it is in no window or below the screen, and UIKit has yet to report it
 	void StayAboveInputView(UIView inputView, UIView? accessoryView)
 	{
 		if (inputView.Window is not UIWindow inputViewWindow || Window?.Screen is not UIScreen screen || keyboardLimitConstraint is null)
