@@ -115,6 +115,7 @@ public class AlertTests : AlertsTestBase
 	[InlineData(3500)]
 	public async Task ShowSchedulesTheTimerToFireOnceTheDurationHasPassed(int durationMilliseconds)
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
@@ -122,19 +123,23 @@ public class AlertTests : AlertsTestBase
 			var alert = new TestAlert { Duration = TimeSpan.FromMilliseconds(durationMilliseconds) };
 			Assert.Null(AlertsApple.GetTimer(alert));
 
+			// Act
 			var before = NSDate.Now.SecondsSinceReferenceDate;
 			alert.Show();
 			var after = NSDate.Now.SecondsSinceReferenceDate;
 
 			try
 			{
+				// Assert
 				AlertsApple.AssertTimerFiresAfterTheDuration(alert, alert.Duration, before, after, AlertAnimations.SecondsASnackbarTakesToAppear);
 			}
 			finally
 			{
+				// Act
 				alert.Dismiss();
 			}
 
+			// Assert
 			Assert.Null(AlertsApple.GetTimer(alert));
 		});
 	}
@@ -174,6 +179,7 @@ public class AlertTests : AlertsTestBase
 	[Fact]
 	public async Task AlertWithAZeroDurationDismissesItselfOnceItHasAppeared()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -181,11 +187,16 @@ public class AlertTests : AlertsTestBase
 			var dismissed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 			var alert = new TestAlert { Duration = TimeSpan.Zero, OnDismissed = () => dismissed.TrySetResult() };
 
+			// Act
 			alert.Show();
+
+			// Assert
 			Assert.NotNull(alert.View.Superview);
 
+			// Act
 			await dismissed.Task.WaitAsync(TimeSpan.FromSeconds(15));
 
+			// Assert
 			Assert.Null(alert.View.Superview);
 		});
 	}

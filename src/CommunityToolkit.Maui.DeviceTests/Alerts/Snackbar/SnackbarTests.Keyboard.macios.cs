@@ -79,37 +79,49 @@ public partial class SnackbarTests
 
 		await RunWithFieldAsync(async field =>
 		{
-			if (isToast)
+			// Longer than a Toast lasts: on a slow simulator the keyboard takes several seconds
+			var toast = isToast
+				? new TestPlatformToast("Follows the keyboard", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 6) { Duration = TimeSpan.FromSeconds(30) }
+				: null;
+
+			try
 			{
-				await Toast.Make("Follows the keyboard", ToastDuration.Long).Show();
+				if (toast is null)
+				{
+					await Snackbar.Make("Follows the keyboard", duration: longDuration).Show();
+				}
+				else
+				{
+					toast.Show();
+				}
+
+				var alertView = AlertsApple.GetSingleAlertView();
+				await AlertsApple.WaitForLayoutAsync(alertView);
+				await alertView.LayOutAgainAsync();
+				var bottomWithoutKeyboard = alertView.GetPlace().Bottom;
+
+				// Act
+				var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
+
+				// Assert
+				await AssertBottomBecomesAsync(alertView, keyboardTop - spacingAroundTheSnackbar);
+
+				// Act
+				var tallerKeyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight + 80);
+
+				// Assert
+				await AssertBottomBecomesAsync(alertView, tallerKeyboardTop - spacingAroundTheSnackbar);
+
+				// Act
+				await AlertsApple.EndEditingInEveryWindowAsync();
+
+				// Assert
+				await AssertBottomBecomesAsync(alertView, bottomWithoutKeyboard);
 			}
-			else
+			finally
 			{
-				await Snackbar.Make("Follows the keyboard", duration: longDuration).Show();
+				toast?.Dismiss();
 			}
-
-			var alertView = AlertsApple.GetSingleAlertView();
-			await AlertsApple.WaitForLayoutAsync(alertView);
-			await alertView.LayOutAgainAsync();
-			var bottomWithoutKeyboard = alertView.GetPlace().Bottom;
-
-			// Act
-			var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
-
-			// Assert
-			await AssertBottomBecomesAsync(alertView, keyboardTop - spacingAroundTheSnackbar);
-
-			// Act
-			var tallerKeyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight + 80);
-
-			// Assert
-			await AssertBottomBecomesAsync(alertView, tallerKeyboardTop - spacingAroundTheSnackbar);
-
-			// Act
-			await AlertsApple.EndEditingInEveryWindowAsync();
-
-			// Assert
-			await AssertBottomBecomesAsync(alertView, bottomWithoutKeyboard);
 		});
 	}
 
@@ -142,6 +154,43 @@ public partial class SnackbarTests
 
 			// Assert
 			Assert.Contains(await animationKeysSource.Task.WaitAsync(keyboardTimeout), IsMovement);
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarSlidesWithTheDurationAndCurveOfTheKeyboard()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			await Snackbar.Make("Slides with the keyboard", duration: longDuration).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The Snackbar never appeared.");
+			var window = AlertsApple.KeyWindow;
+			try
+			{
+				// Act
+				PostKeyboardFrame(UIKeyboard.WillChangeFrameNotification, window, new CGRect(0, window.Bounds.Height - 300, window.Bounds.Width, 300), animationDuration: 0.4, animationCurve: UIViewAnimationCurve.Linear);
+
+				// Assert
+				var slide = alertView.GetAnimation("position");
+				Console.WriteLine($"SLIDE {slide.GetType().Name} duration={slide.Duration} curve={slide.TimingFunction?.GetControlPoint(1)},{slide.TimingFunction?.GetControlPoint(2)} keys={string.Join(' ', alertView.Layer.AnimationKeys ?? [])} shadow={alertView.Layer.ShadowOffset.Height} bottom={alertView.GetPlace().Bottom}");
+				Assert.Equal(0.4, slide.Duration, 3);
+				AlertsApple.AssertCurve(slide, 0, 0, 1, 1);
+				var bottom = (double)alertView.GetPlace().Bottom;
+				AlertsApple.AssertClose(window.Bounds.Height - 300 - spacingAroundTheSnackbar, bottom);
+
+				// The shadow is set, not animated, at the place where the slide ends
+				AlertsApple.AssertClose(Math.Min(8.4, (0.0123 * bottom) - 2.6), alertView.Layer.ShadowOffset.Height, 0.01);
+			}
+			finally
+			{
+				PostClosedKeyboard(window);
+			}
 		});
 	}
 
@@ -398,7 +447,6 @@ public partial class SnackbarTests
 		});
 	}
 
-	// On iOS 27, the reload that a new alert sends first reports a frame without the input accessory view
 	// A page that is popped after Save leaves the window while the Snackbar still reads its anchor
 	[Fact]
 	public async Task SnackbarStaysWhenItsAnchorIsRemovedRightAfterTheKeyboardClosed()
@@ -485,6 +533,7 @@ public partial class SnackbarTests
 		});
 	}
 
+	// On iOS 27, the reload that a new alert sends first reports a frame without the input accessory view
 	[Fact]
 	public async Task SnackbarIgnoresAKeyboardFrameWithoutItsDoneBar()
 	{
@@ -818,12 +867,12 @@ public partial class SnackbarTests
 	static bool IsMovement(string animationKey) => animationKey.StartsWith("position", StringComparison.Ordinal);
 
 	// UIKit's notification with a frame of the test's own
-	static void PostKeyboardFrame(NSString notification, UIWindow window, CGRect frameInWindow, double animationDuration = 0)
+	static void PostKeyboardFrame(NSString notification, UIWindow window, CGRect frameInWindow, double animationDuration = 0, UIViewAnimationCurve animationCurve = UIViewAnimationCurve.EaseInOut)
 	{
 		var frame = NSValue.FromCGRect(window.ConvertRectToCoordinateSpace(frameInWindow, window.Screen.CoordinateSpace));
 
 		using var userInfo = NSDictionary.FromObjectsAndKeys(
-			new NSObject[] { frame, frame, NSNumber.FromDouble(animationDuration), NSNumber.FromInt32(0) },
+			new NSObject[] { frame, frame, NSNumber.FromDouble(animationDuration), NSNumber.FromInt64((long)animationCurve) },
 			new NSObject[] { UIKeyboard.FrameBeginUserInfoKey, UIKeyboard.FrameEndUserInfoKey, UIKeyboard.AnimationDurationUserInfoKey, UIKeyboard.AnimationCurveUserInfoKey });
 		NSNotificationCenter.DefaultCenter.PostNotificationName(notification, null, userInfo);
 	}
@@ -1063,6 +1112,7 @@ public partial class SnackbarInAMauiWindowTests
 		}
 	}
 }
+
 sealed class ReloadCountingTextField : UITextField
 {
 	public int ReloadCount { get; set; }

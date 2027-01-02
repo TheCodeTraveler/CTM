@@ -1,5 +1,6 @@
 using CommunityToolkit.Maui.Alerts;
 using CommunityToolkit.Maui.Core.Views;
+using CommunityToolkit.Maui.Extensions;
 using CoreGraphics;
 using Microsoft.Maui.Platform;
 using UIKit;
@@ -57,6 +58,30 @@ public partial class SnackbarTests
 			Assert.Same(platformAnchor, alertView.AnchorView);
 			AssertIsAbove(alertView, platformAnchor);
 			alertView.Dismiss();
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarOfAHiddenAnchorIsShownAtTheBottom(bool isHiddenRightBeforeShow)
+	{
+		// Arrange
+		SetupBuilder();
+		var anchor = new Button { Text = "Delete", HeightRequest = 44, IsVisible = isHiddenRightBeforeShow };
+		var layout = new Grid { Children = { new VerticalStackLayout { Margin = new Thickness(0, 400, 0, 0), Children = { anchor } } } };
+
+		await AttachAndRun(layout, async _ =>
+		{
+			// Act
+			anchor.IsVisible = false;
+			await Snackbar.Make("Deleted", duration: longDuration, anchor: anchor).Show();
+
+			// Assert
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
+			AlertsApple.AssertClose(AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom - spacingAroundTheSnackbar, alertView.GetPlace().Bottom);
 		});
 	}
 
@@ -464,9 +489,10 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 	static readonly TimeSpan showTimeout = TimeSpan.FromSeconds(10);
 
 	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task AnchoredSnackbarShownWhileItsPageAppearsIsAboveItsAnchor(bool isPageModal)
+	[InlineData(false, true)]
+	[InlineData(true, true)]
+	[InlineData(true, false)]
+	public async Task SnackbarShownWhileItsPageAppearsIsInFrontOfThePageAtItsPlace(bool isPageModal, bool isAnchored)
 	{
 		// Arrange
 		SetupBuilder();
@@ -475,7 +501,7 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 		var rootPage = new ContentPage();
 		var navigationPage = new NavigationPage(rootPage);
 		var showTaskSource = new TaskCompletionSource<Task>();
-		page.Appearing += (_, _) => showTaskSource.TrySetResult(Snackbar.Make("Saved.", duration: longDuration, anchor: button).Show());
+		page.Appearing += (_, _) => showTaskSource.TrySetResult(Snackbar.Make("Saved.", () => { }, "Undo", longDuration, anchor: isAnchored ? button : null).Show());
 
 		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, rootPage, async host =>
 		{
@@ -494,10 +520,53 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 				await (await showTaskSource.Task.WaitAsync(showTimeout));
 				var alertView = GetSingleAlertView(host.PlatformWindow);
 
-				// Assert: the page enters the window after it appears
+				// Assert: the page enters the window after it appears, and UIKit can still be presenting it then
 				await AssertEventually(() => button.Handler?.PlatformView is UIView { Window: not null } buttonView
-					&& Math.Abs(alertView.GetPlace().Bottom - (buttonView.ConvertRectToView(buttonView.Bounds, alertView.Superview).Top - spacingAroundTheSnackbar)) <= 0.6,
-					timeout: 5000, message: "The Snackbar never got above its anchor.");
+					&& host.PlatformWindow.RootViewController?.PresentedViewController?.IsBeingPresented is not true
+					&& Math.Abs(alertView.GetPlace().Bottom - (isAnchored
+						? buttonView.ConvertRectToView(buttonView.Bounds, alertView.Superview).Top
+						: host.PlatformWindow.SafeAreaLayoutGuide.LayoutFrame.Bottom) + spacingAroundTheSnackbar) <= 0.6,
+					timeout: 5000, message: "The Snackbar never got to its place.");
+				AssertIsInFrontAndItsActionTakesTaps(alertView, host.PlatformWindow);
+			}
+			finally
+			{
+				await Snackbar.Make(string.Empty).Dismiss();
+			}
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarShownRightAfterShowPopupIsInFrontOfThePopup(bool isAnchored)
+	{
+		// Arrange
+		SetupBuilder();
+		var rootPage = new ContentPage();
+		var button = new Button { Text = "Save", HeightRequest = 44 };
+		var popupContent = new VerticalStackLayout { Spacing = 200, Children = { new Label { Text = "Popup" }, button } };
+
+		await RunInMauiWindowAsync(new NavigationPage(rootPage), isPagePresentedModally: false, rootPage, async host =>
+		{
+			try
+			{
+				// Act
+				rootPage.ShowPopup(popupContent);
+				await Snackbar.Make("Saved.", () => { }, "Undo", longDuration, anchor: isAnchored ? button : null).Show();
+				var alertView = GetSingleAlertView(host.PlatformWindow);
+
+				// Assert
+				await AssertEventually(() => button.Handler?.PlatformView is UIView { Window: not null }
+					&& host.PlatformWindow.RootViewController?.PresentedViewController?.IsBeingPresented is false,
+					timeout: 5000, message: "The popup was never presented.");
+				await AlertsApple.WaitForLayoutAsync(alertView);
+				await alertView.LayOutAgainAsync();
+				AssertIsInFrontAndItsActionTakesTaps(alertView, host.PlatformWindow);
+				if (isAnchored)
+				{
+					await AssertIsAboveAsync(alertView, button);
+				}
 			}
 			finally
 			{
@@ -668,6 +737,15 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 	}
 
 	static AlertView GetSingleAlertView(UIWindow window) => Assert.Single(window.Subviews.OfType<AlertView>());
+
+	// UIKit gives a tap to the front-most view at that point, so a page above the Snackbar would take it
+	static void AssertIsInFrontAndItsActionTakesTaps(AlertView alertView, UIWindow window)
+	{
+		Assert.Same(alertView, window.Subviews[^1]);
+		var actionButton = Assert.IsType<PaddedButton>(alertView.GetActionButton());
+		var hitView = window.HitTest(actionButton.ConvertPointToView(new CGPoint(actionButton.Bounds.GetMidX(), actionButton.Bounds.GetMidY()), window), null);
+		Assert.True(hitView?.IsDescendantOfView(actionButton), $"A tap on the action reaches {hitView?.GetType().Name ?? "nothing"}.");
+	}
 
 	static async Task AssertIsAboveAsync(AlertView alertView, VisualElement anchor)
 	{

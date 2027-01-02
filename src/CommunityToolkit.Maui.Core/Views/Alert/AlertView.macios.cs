@@ -57,7 +57,6 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// Below this width, the action goes under the message. 0: it is always beside it
 	internal nfloat MinimumWidthForActionBesideMessage { get; set; }
 
-	// What VoiceOver says when the alert appears
 	internal string? AnnouncedText { get; set; }
 
 	internal Func<bool> IsScreenReaderRunning { get; set; } = static () => UIAccessibility.IsVoiceOverRunning;
@@ -108,14 +107,14 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// Android's light is above the screen: the lower a snackbar is, the further its shadow falls. Measured on Android 16
 	internal void UpdateShadowOffset()
 	{
-		if (Style.ShadowByHeight is not AlertShadowByHeight shadow)
+		if (Style.ShadowByBottomEdge is not AlertShadowByBottomEdge shadow)
 		{
 			return;
 		}
 
 		// Not Frame, which is the drawn box while the view grows
 		var bottom = Center.Y + (Bounds.Height / 2);
-		Layer.ShadowOffset = new CGSize(0, Math.Min(shadow.Largest, (shadow.PerPointFromTheTop * bottom) + shadow.AtTheTop));
+		Layer.ShadowOffset = new CGSize(0, Math.Min(shadow.MaximumOffset, (shadow.PerPointFromTheTop * bottom) + shadow.AtTheTop));
 	}
 
 	// Changes only alpha and transform, so it needs no layout: Show can run while UIKit lays out the page
@@ -202,8 +201,9 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// Only changes Container: Snackbar.Dispose disposes the message label, also while the snackbar is shown
 	void PlaceAction()
 	{
-		// An alert that waits for another one is in the window without its content, and Setup would undo part of this
-		if (Container.Superview is null)
+		// An alert that waits for another one is in the window without its content, and Setup would undo part of this.
+		// Without a long action, a derived class keeps the axis that it gave the Container
+		if (Container.Superview is null || MinimumWidthForActionBesideMessage <= 0)
 		{
 			return;
 		}
@@ -252,7 +252,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			WidthAnchor.ConstraintLessThanOrEqualTo(maximum).Active = true;
 
 			// As on Android, text that wraps takes the whole width. A UILabel would shrink to its longest line
-			if (children.Sum(static child => child.IntrinsicContentSize.Width) + (2 * Style.ContentInset) > maximum)
+			if (children.Sum(static child => child.IntrinsicContentSize.Width) + Style.LeadingContentInset + Style.ContentInset > maximum)
 			{
 				var widthConstraint = WidthAnchor.ConstraintEqualTo(maximum);
 				widthConstraint.Priority = priorityOfWidthOfTextThatWraps;
@@ -273,7 +273,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// The height is on Container, because Container is what the placement measures
 	void SetContainerConstraints()
 	{
-		Container.LeadingAnchor.ConstraintEqualTo(LeadingAnchor, Style.ContentInset).Active = true;
+		Container.LeadingAnchor.ConstraintEqualTo(LeadingAnchor, Style.LeadingContentInset).Active = true;
 		Container.TrailingAnchor.ConstraintEqualTo(TrailingAnchor, -Style.ContentInset).Active = true;
 		Container.TopAnchor.ConstraintEqualTo(TopAnchor).Active = true;
 		Container.BottomAnchor.ConstraintEqualTo(BottomAnchor).Active = true;
@@ -294,7 +294,9 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 		// No shadow path: Core Animation takes the shape from the drawn box, so it fits every corner radius and follows a rotation
 		Layer.ShadowColor = UIColor.Black.CGColor;
-		Layer.ShadowOpacity = Style.Shadow.Opacity;
+
+		// Without a box, the shadow would take the shape of the letters
+		Layer.ShadowOpacity = VisualOptions.BackgroundColor.CGColor.Alpha > 0 ? Style.Shadow.Opacity : 0;
 		Layer.ShadowOffset = Style.Shadow.Offset;
 		Layer.ShadowRadius = Style.Shadow.Radius;
 

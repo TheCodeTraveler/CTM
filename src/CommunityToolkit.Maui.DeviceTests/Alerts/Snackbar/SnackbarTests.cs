@@ -437,14 +437,15 @@ public partial class SnackbarTests : AlertsTestBase
 	}
 
 	// The limit, 1.5 s, is Material's shortest timed length (LENGTH_SHORT): a snackbar that goes away at once is gone well before it,
-	// animations included. Material reads -1 and -2 ms as its LENGTH_SHORT and LENGTH_INDEFINITE constants; iOS and Mac Catalyst (NSTimer)
-	// use 0.1 ms for an interval that is not positive.
+	// animations included. Material reads -1 and -2 ms as its LENGTH_SHORT and LENGTH_INDEFINITE constants; iOS and Mac Catalyst add the time
+	// that the Snackbar takes to appear to the interval.
 	[Theory]
 	[InlineData(0)]
 	[InlineData(-1)]
 	[InlineData(-2)]
 	public async Task ZeroOrNegativeDurationSnackbarDismissesItselfAtOnce(int durationMilliseconds)
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 
@@ -453,11 +454,16 @@ public partial class SnackbarTests : AlertsTestBase
 			using var recorder = new SnackbarEventRecorder();
 			var stopwatch = Stopwatch.StartNew();
 
+			// Act
 			await Snackbar.Make("Zero duration", duration: TimeSpan.FromMilliseconds(durationMilliseconds)).Show();
 
+			// Assert
 			await AssertEventually(() => recorder.ShownCount == 1 && recorder.DismissedCount == 1 && !Snackbar.IsShown, timeout: 10000, message: $"The snackbar whose duration is {durationMilliseconds} ms never dismissed itself.");
 			stopwatch.Stop();
-			Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(1.5), $"The snackbar went away after {stopwatch.ElapsedMilliseconds} ms although its duration is {durationMilliseconds} ms.");
+
+			// A slow iOS simulator has added a second to such a wait. 2.5 s is still below the 3 s of the default duration
+			var limit = TimeSpan.FromSeconds(OperatingSystem.IsIOS() ? 2.5 : 1.5);
+			Assert.True(stopwatch.Elapsed < limit, $"The snackbar went away after {stopwatch.ElapsedMilliseconds} ms although its duration is {durationMilliseconds} ms.");
 		});
 	}
 

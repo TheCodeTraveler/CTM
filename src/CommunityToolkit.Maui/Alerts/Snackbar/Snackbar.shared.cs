@@ -89,8 +89,9 @@ public partial class Snackbar : ISnackbar
 	/// Returns <see langword="true"/> if the <see cref="Snackbar"/> is currently visible.
 	/// </summary>
 	/// <remarks>
-	/// On Android, iOS and Mac Catalyst, it is still <see langword="false"/> when <c>Show</c> returns, becomes <see langword="true"/> when the
-	/// Snackbar has fully appeared, and stays <see langword="true"/> until the Snackbar is gone.
+	/// On Android, iOS and Mac Catalyst, it becomes <see langword="true"/> when the Snackbar has fully appeared, usually after <c>Show</c> returns, and
+	/// stays <see langword="true"/> until the Snackbar is gone. On iOS and Mac Catalyst with VoiceOver on, the Snackbar appears at once, so it can already be
+	/// <see langword="true"/> when <c>Show</c> returns. To know when it appears, subscribe to <see cref="Shown"/> before calling <c>Show</c>.
 	/// </remarks>
 	public static bool IsShown { get; private set; }
 
