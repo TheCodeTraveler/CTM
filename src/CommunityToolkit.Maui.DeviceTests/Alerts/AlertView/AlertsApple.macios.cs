@@ -122,26 +122,48 @@ static class AlertsApple
 
 	// UIKit reports a docked custom input view like the software keyboard, also with a hardware keyboard connected, and without the slow first
 	// bring-up of the system keyboard on CI simulators. Returns the top of what is docked, in the window of the field
-	public static async Task<double> DockInputViewAsync(Entry field, double inputViewHeight)
+	public static Task<double> DockInputViewAsync(Entry field, double inputViewHeight) =>
+		DockInputViewAsync(field.Handler?.PlatformView as UITextField ?? throw new InvalidOperationException("The Entry has no native text field."), inputViewHeight);
+
+	public static Task<double> DockInputViewAsync(UITextField textField, double inputViewHeight)
 	{
-		var textField = field.Handler?.PlatformView as UITextField ?? throw new InvalidOperationException("The Entry has no native text field.");
+		textField.InputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
+
+		return FocusAndWaitForInputViewAsync(textField);
+	}
+
+	public static async Task<double> FocusAndWaitForInputViewAsync(UITextField textField)
+	{
+		var inputView = textField.InputView ?? throw new InvalidOperationException("The text field has no input view of its own.");
 		var window = textField.Window ?? throw new InvalidOperationException("The text field is in no window.");
 
 		// .NET MAUI gives its text fields an accessory view, which is docked on top of the input view
-		var dockedHeight = inputViewHeight + (textField.InputAccessoryView?.Frame.Height ?? 0);
+		var dockedHeight = inputView.Frame.Height + (textField.InputAccessoryView?.Frame.Height ?? 0);
 
 		var keyboardFrame = await ChangeKeyboardAsync(window,
 			changeKeyboard: () =>
 			{
-				textField.InputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
 				textField.ReloadInputViews();
 				textField.BecomeFirstResponder();
 			},
 			// The top: UIKit also reports the end of the closing of an earlier keyboard, with a frame just below the window
-			isExpected: frame => textField.InputView?.Window is not null && frame.Height >= dockedHeight - 0.5 && frame.Top < window.Bounds.Bottom && frame.Bottom >= window.Bounds.Bottom,
-			describeFailure: frame => $"The docked input view did not show: the text field {(textField.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(textField.InputView?.Window is null ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {frame}.");
+			isExpected: frame => inputView.Window is not null && frame.Height >= dockedHeight - 0.5 && frame.Top < window.Bounds.Bottom && frame.Bottom >= window.Bounds.Bottom,
+			describeFailure: frame => $"The docked input view did not show: the text field {(textField.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(inputView.Window is null ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {frame}.");
 
 		return keyboardFrame.Top;
+	}
+
+	// For what a test does while the keyboard closes, which takes UIKit 0.4 seconds
+	public static async Task CloseKeyboardHalfwayAsync(UIView inputView, UIWindow window)
+	{
+		var inputWindow = inputView.Window ?? throw new InvalidOperationException("The input view is in no window.");
+		window.EndEditing(true);
+
+		bool IsHalfwayOut() => inputView.Layer.PresentationLayer is CoreAnimation.CALayer inputLayer && inputWindow.Layer.PresentationLayer is CoreAnimation.CALayer windowLayer
+			&& inputLayer.ConvertRectToLayer(inputLayer.Bounds, windowLayer).Top >= windowLayer.Bounds.Height - (inputLayer.Bounds.Height / 2);
+
+		// On a slow simulator, it can be gone before the first look at it
+		await AssertEventually(() => inputView.Window is null || IsHalfwayOut(), timeout: 10000, interval: 10, message: "The input view did not slide out.");
 	}
 
 	// For a docked input view: a view can also have the focus without one, and then UIKit reports nothing

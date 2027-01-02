@@ -84,6 +84,12 @@ public partial class AlertView
 	static double GetPageAnimationDuration(UIKeyboardEventArgs keyboard) =>
 		keyboard.AnimationDuration > 0 ? keyboard.AnimationDuration : defaultPageAnimationDurationInSeconds;
 
+	// On iOS 27, the windows of the keyboard have a UIScreen of their own each, and UIKit converts no frame from one to the other
+	static CGRect GetFrameOnScreen(UIView view, UIWindow window) => view.ConvertRectToCoordinateSpace(view.Bounds, window.Screen.CoordinateSpace);
+
+	static UIView? FindFocusedView(UIView view) =>
+		view.IsFirstResponder ? view : view.Subviews.Select(FindFocusedView).FirstOrDefault(static focusedView => focusedView is not null);
+
 	// The two places are equalities that yield to the limits: together that is the higher of "above the anchor" and "at the bottom of the free area"
 	void SetVerticalConstraints()
 	{
@@ -220,6 +226,12 @@ public partial class AlertView
 
 	void PlaceAgainIfAnchorMoved(double animationDuration)
 	{
+		// The first layout places the alert, and an animation before it would show the alert on its way there
+		if (placedSafeArea.IsEmpty)
+		{
+			return;
+		}
+
 		// A removed anchor leaves the alert where it is, until the free area changes again
 		if (anchorConstraint is null || AnchorView?.IsDescendantOfView(ParentView) is not true)
 		{
@@ -263,9 +275,54 @@ public partial class AlertView
 			ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
 		});
 
-		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
-		// one that is already open, and keeps the focus, text and selection
+		StayAboveOpenKeyboard();
+	}
+
+	// UIKit only reports a keyboard that changes
+	void StayAboveOpenKeyboard()
+	{
+		var keyWindow = Microsoft.Maui.Platform.UIApplicationExtensions.GetKeyWindow(UIApplication.SharedApplication);
+
+		// A reload while an input view of the app's own opens, such as the wheel of a Picker, makes iOS 26.5 report that it closed, although it stays on the
+		// screen. An open Picker never gets the reload, because its text field refuses every action
+		if (keyWindow is not null && FindFocusedView(keyWindow) is UIView { InputView: UIView inputView } focusedView)
+		{
+			StayAboveInputView(inputView, focusedView.InputAccessoryView);
+			return;
+		}
+
+		// Makes UIKit report the keyboard, and keeps the focus, text and selection. An action without a target goes to the focused view
 		UIApplication.SharedApplication.SendAction(new Selector("reloadInputViews"), null, this, null);
+	}
+
+	// UIKit gives an input view its final frame before it slides in. Until then it is in no window or below the screen, and UIKit has yet to report it
+	void StayAboveInputView(UIView inputView, UIView? accessoryView)
+	{
+		if (inputView.Window is not UIWindow inputViewWindow || Window?.Screen is not UIScreen screen || keyboardLimitConstraint is null)
+		{
+			return;
+		}
+
+		var frameOnScreen = GetFrameOnScreen(inputView, inputViewWindow);
+		if (accessoryView?.Window is UIWindow accessoryViewWindow)
+		{
+			frameOnScreen = CGRect.Union(frameOnScreen, GetFrameOnScreen(accessoryView, accessoryViewWindow));
+		}
+
+		heightCoveredByKeyboard = GetHeightCoveredBy(frameOnScreen, screen);
+
+		// The place is known, and on iOS 27 UIKit can report the end of this change without the input accessory view
+		if (heightCoveredByKeyboard > 0)
+		{
+			StopObservingOpeningKeyboard();
+		}
+
+		// No layout here: this view has yet to get its first one, and Show can run while UIKit lays out the page
+		keyboardLimitConstraint.Constant = -(heightCoveredByKeyboard + spacing);
+
+		// The input view may still be sliding in, and .NET MAUI then still moves the page
+		isKeyboardHeightChanging = true;
+		ReadAnchorForAWhile(defaultPageAnimationDurationInSeconds);
 	}
 
 	void StopFollowingKeyboard()
@@ -292,11 +349,7 @@ public partial class AlertView
 			return;
 		}
 
-		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, screen.CoordinateSpace);
-
-		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
-		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
-		var coveredHeight = isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
+		var coveredHeight = GetHeightCoveredBy(keyboard.FrameEnd, screen);
 		if (coveredHeight == heightCoveredByKeyboard)
 		{
 			return;
@@ -308,6 +361,16 @@ public partial class AlertView
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
 		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
 		ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
+	}
+
+	nfloat GetHeightCoveredBy(CGRect frameOnScreen, UIScreen screen)
+	{
+		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(frameOnScreen, screen.CoordinateSpace);
+
+		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
+		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
+
+		return isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
 	}
 
 	// For an anchor that gets its place later: .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where it ends up
