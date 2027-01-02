@@ -23,22 +23,31 @@ public partial class SnackbarTests
 		await InvokeOnMainThreadAsync(async () =>
 		{
 			// Arrange
-			var snackbar = CreateLookSnackbar("Enter a name.", "OK");
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var snackbar = CreateLookSnackbar("Enter a name.", "OK", parentWindow: window);
 
-			// Act
-			await ShowAndLayOutAsync(snackbar);
+			try
+			{
+				// Act
+				await ShowAndLayOutAsync(snackbar);
 
-			// Assert
-			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
-			var (alert, label, button) = GetLookFrames(snackbar.View);
-			AlertsApple.AssertClose(48, alert.Height);
-			AlertsApple.AssertClose(safeArea.Left + 8, alert.Left);
-			AlertsApple.AssertClose(safeArea.Right - 8, alert.Right);
-			AlertsApple.AssertClose(16, label.Left + snackbar.View.GetLabel().LeftPadding);
-			AlertsApple.AssertClose(alert.Width - 8, button.Right);
-			AlertsApple.AssertClose(label.GetMidY(), button.GetMidY());
-			AlertsApple.AssertClose(8, snackbar.View.GetLabel().RightPadding);
-			Assert.True(button.Width >= 48 && button.Height >= 48, $"The action is {button.Width} by {button.Height}.");
+				// Assert
+				var safeArea = window.SafeAreaLayoutGuide.LayoutFrame;
+				var (alert, label, button) = GetLookFrames(snackbar.View);
+				AlertsApple.AssertClose(48, alert.Height);
+				AlertsApple.AssertClose(safeArea.Left + 8, alert.Left);
+				AlertsApple.AssertClose(safeArea.Right - 8, alert.Right);
+				AlertsApple.AssertClose(16, label.Left + snackbar.View.GetLabel().LeftPadding);
+				AlertsApple.AssertClose(alert.Width - 8, button.Right);
+				AlertsApple.AssertClose(label.GetMidY(), button.GetMidY());
+				AlertsApple.AssertClose(8, snackbar.View.GetLabel().RightPadding);
+				Assert.True(button.Width >= 48 && button.Height >= 48, $"The action is {button.Width} by {button.Height}.");
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
 		});
 	}
 
@@ -68,13 +77,22 @@ public partial class SnackbarTests
 		await InvokeOnMainThreadAsync(async () =>
 		{
 			// Arrange
-			var snackbar = CreateLookSnackbar("Enter a name. The name field cannot stay empty.", "OK");
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var snackbar = CreateLookSnackbar("Enter a name. The name field cannot stay empty.", "OK", parentWindow: window);
 
-			// Act
-			await ShowAndLayOutAsync(snackbar);
+			try
+			{
+				// Act
+				await ShowAndLayOutAsync(snackbar);
 
-			// Assert
-			AlertsApple.AssertClose(68, snackbar.View.Frame.Height, 1);
+				// Assert
+				AlertsApple.AssertClose(68, snackbar.View.Frame.Height, 1);
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
 		});
 	}
 
@@ -89,22 +107,31 @@ public partial class SnackbarTests
 		await InvokeOnMainThreadAsync(async () =>
 		{
 			// Arrange
-			var snackbar = CreateLookSnackbar(message, longActionText);
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var snackbar = CreateLookSnackbar(message, longActionText, parentWindow: window);
 			if (isRightToLeft)
 			{
 				((UIView)snackbar.View.GetActionButton()!.Superview!).SemanticContentAttribute = UISemanticContentAttribute.ForceRightToLeft;
 			}
 
-			// Act
-			await ShowAndLayOutAsync(snackbar);
+			try
+			{
+				// Act
+				await ShowAndLayOutAsync(snackbar);
 
-			// Assert
-			var (alert, label, button) = GetLookFrames(snackbar.View);
-			var textBottom = label.Bottom - 17;
-			AlertsApple.AssertClose(textBottom + 2, button.Top);
-			AlertsApple.AssertClose(alert.Height, button.Bottom);
-			AlertsApple.AssertClose(isRightToLeft ? 8 : alert.Width - 8, isRightToLeft ? button.Left : button.Right);
-			AlertsApple.AssertClose(8, label.Left);
+				// Assert
+				var (alert, label, button) = GetLookFrames(snackbar.View);
+				var textBottom = label.Bottom - 17;
+				AlertsApple.AssertClose(textBottom + 2, button.Top);
+				AlertsApple.AssertClose(alert.Height, button.Bottom);
+				AlertsApple.AssertClose(isRightToLeft ? 8 : alert.Width - 8, isRightToLeft ? button.Left : button.Right);
+				AlertsApple.AssertClose(8, label.Left);
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
 		});
 	}
 
@@ -424,7 +451,7 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
-	public async Task SecondTapOnTheActionDoesNotReachThePage()
+	public async Task SecondTapOnTheActionReachesNeitherTheActionNorThePage()
 	{
 		SetupBuilder();
 
@@ -443,6 +470,7 @@ public partial class SnackbarTests
 			var hitView = AlertsApple.KeyWindow.HitTest(center, null);
 			Assert.NotNull(hitView);
 			Assert.True(hitView.IsDescendantOfView(snackbar.View), $"A tap would reach {hitView.GetType().Name}.");
+			Assert.False(hitView.IsDescendantOfView(button), "A second tap would run the action again.");
 		});
 	}
 
@@ -561,7 +589,11 @@ public partial class SnackbarTests
 			window.AddSubview(page);
 			try
 			{
+				// Above a view, so that the shadow is inside the window where the window has no safe area below the snackbar
+				using var anchor = new UIView(new CGRect(0, window.Bounds.GetMidY(), window.Bounds.Width, 20));
+				page.AddSubview(anchor);
 				var snackbar = CreateLookSnackbar("Shadow", "OK", backgroundColor: UIColor.White.ColorWithAlpha((nfloat)backgroundAlpha));
+				snackbar.Anchor = anchor;
 				await ShowAndWaitUntilShownAsync(snackbar);
 
 				// Act

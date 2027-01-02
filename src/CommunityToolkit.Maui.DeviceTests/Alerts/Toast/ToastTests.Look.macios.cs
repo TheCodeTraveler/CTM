@@ -105,8 +105,7 @@ public partial class ToastTests
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var label = alertView.GetLabel();
-			var isWideWindow = AlertsApple.KeyWindow.Bounds.Width >= 600 && AlertsApple.KeyWindow.TraitCollection.VerticalSizeClass is not UIUserInterfaceSizeClass.Compact;
-			Assert.True(alertView.Frame.Width <= (isWideWindow ? 580.5 : 320.5), $"The toast is {alertView.Frame.Width} wide.");
+			Assert.True(alertView.Frame.Width <= (AlertsApple.IsKeyWindowWide ? 580.5 : 320.5), $"The toast is {alertView.Frame.Width} wide.");
 			Assert.InRange((double)alertView.Frame.Height, 59, 61);
 			Assert.Equal(longToastText, label.Text);
 			Assert.Equal(UILineBreakMode.TailTruncation, label.LineBreakMode);
@@ -129,16 +128,24 @@ public partial class ToastTests
 			var textWidth = measureLabel.SizeThatFits(new CGSize(nfloat.MaxValue, nfloat.MaxValue)).Width;
 			// The icon takes 40 and stands 10 before the text, so the padding after the text takes up the rest
 			var trailingPadding = (nfloat)(320 + pointsOverTheLimit - 40 - 10 - textWidth);
-			var toast = new LimitToast(text, font, new UIEdgeInsets(13, 16, 13, trailingPadding)) { Duration = TimeSpan.FromSeconds(30) };
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var toast = new LimitToast(text, font, new UIEdgeInsets(13, 16, 13, trailingPadding), window) { Duration = TimeSpan.FromSeconds(30) };
+			try
+			{
+				// Act
+				toast.Show();
 
-			// Act
-			toast.Show();
-
-			// Assert
-			await AlertsApple.WaitForLayoutAsync(toast.View);
-			var label = toast.View.GetLabel();
-			var lines = (int)Math.Round((toast.View.Frame.Height - 26) / font.LineHeight);
-			Assert.True(expectedLines == lines, $"{lines} lines: view {toast.View.Frame}, label {label.Frame}, intrinsic {label.IntrinsicContentSize}, text {textWidth}, padding {label.LeftPadding}+{label.RightPadding}.");
+				// Assert
+				await AlertsApple.WaitForLayoutAsync(toast.View);
+				var label = toast.View.GetLabel();
+				var lines = (int)Math.Round((toast.View.Frame.Height - 26) / font.LineHeight);
+				Assert.True(expectedLines == lines, $"{lines} lines: view {toast.View.Frame}, label {label.Frame}, intrinsic {label.IntrinsicContentSize}, text {textWidth}, padding {label.LeftPadding}+{label.RightPadding}.");
+			}
+			finally
+			{
+				toast.Dismiss();
+				window.Hidden = true;
+			}
 		});
 	}
 
@@ -370,9 +377,14 @@ public partial class ToastTests
 		});
 	}
 
-	sealed class LimitToast(string message, UIFont font, UIEdgeInsets messagePadding)
-		: PlatformToast(message, UIColor.White, CGRect.Empty, UIColor.Black, font, 0, messagePadding)
+	sealed class LimitToast : PlatformToast
 	{
+		public LimitToast(string message, UIFont font, UIEdgeInsets messagePadding, UIWindow parentWindow)
+			: base(message, UIColor.White, CGRect.Empty, UIColor.Black, font, 0, messagePadding)
+		{
+			ParentWindow = parentWindow;
+		}
+
 		public AlertView View => AlertView;
 	}
 }

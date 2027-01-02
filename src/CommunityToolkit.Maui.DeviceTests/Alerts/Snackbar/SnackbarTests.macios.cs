@@ -175,6 +175,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task SnackbarFillsTheSafeAreaWidth()
 	{
+		Skip.If(AlertsApple.IsKeyWindowWide, "In a wide window, a snackbar fits its text.");
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>

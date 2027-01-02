@@ -71,6 +71,17 @@ static class AlertsApple
 		};
 	}
 
+	// A wide window, as on a Mac, has Android's tablet layout
+	public static bool IsKeyWindowWide => KeyWindow.Bounds.Width >= 600 && KeyWindow.TraitCollection.VerticalSizeClass is not UIUserInterfaceSizeClass.Compact;
+
+	public static UIWindow ShowWindowOfPhoneWidth()
+	{
+		var window = ShowWindowThatIsNotKey();
+		window.Frame = new CGRect(0, 0, Math.Min(402, window.Frame.Width), window.Frame.Height);
+
+		return window;
+	}
+
 	public static async Task WaitForLayoutAsync(AlertView alertView)
 	{
 		var window = alertView.Window ?? KeyWindow;
