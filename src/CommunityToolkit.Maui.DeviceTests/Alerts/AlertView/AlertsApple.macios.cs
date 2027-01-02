@@ -30,7 +30,7 @@ static class AlertsApple
 
 	// The scale that a "transform" animation starts at, relative to the scale that it ends at
 	public static double GetStartScale(this UIView view) =>
-		Assert.IsType<NSValue>(Assert.IsType<CoreAnimation.CABasicAnimation>(view.GetAnimation("transform"), exactMatch: false).From, exactMatch: false).CATransform3DValue.m11;
+		Assert.IsType<NSValue>(Assert.IsType<CoreAnimation.CABasicAnimation>(view.GetAnimation("transform"), exactMatch: false).From, exactMatch: false).CATransform3DValue.M11;
 
 	// The control points of the cubic timing curve of an animation
 	public static void AssertCurve(CoreAnimation.CAAnimation animation, double firstX, double firstY, double secondX, double secondY)
