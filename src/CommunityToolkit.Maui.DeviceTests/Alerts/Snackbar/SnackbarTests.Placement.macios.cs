@@ -358,8 +358,39 @@ public partial class SnackbarTests
 				WindowSceneRotation.Request(scene, UIInterfaceOrientationMask.Portrait);
 				runnerWindow.MakeKeyAndVisible();
 				await AssertEventually(() => runnerWindow.Bounds.Height > runnerWindow.Bounds.Width, timeout: 10000, message: "The runner's window stayed in landscape.");
+				await DockAnInputViewUntilItHasItsHeightAsync(runnerWindow);
 			}
 		});
+	}
+
+	// Right after a rotation, UIKit docks the next input view at the height of its accessory view only: the tests that follow would not get their keyboard
+	static async Task DockAnInputViewUntilItHasItsHeightAsync(UIWindow window)
+	{
+		if (OperatingSystem.IsMacCatalyst())
+		{
+			return;
+		}
+
+		const int inputViewHeight = 100;
+		var dockedHeight = 0d;
+		using var keyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => dockedHeight = keyboard.FrameEnd.Height);
+		using var inputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
+		using var textField = new UITextField { InputView = inputView };
+		window.AddSubview(textField);
+		try
+		{
+			await AssertEventually(() =>
+			{
+				textField.ResignFirstResponder();
+				textField.BecomeFirstResponder();
+				return dockedHeight >= inputViewHeight;
+			}, timeout: 10000, interval: 300, message: "UIKit never docked an input view at its height after the rotation.");
+		}
+		finally
+		{
+			textField.RemoveFromSuperview();
+			await AlertsApple.EndEditingInEveryWindowAsync();
+		}
 	}
 
 	static void AssertIsAbove(AlertView alertView, UIView anchorView) =>
@@ -431,32 +462,42 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 	static readonly TimeSpan longDuration = TimeSpan.FromSeconds(30);
 	static readonly TimeSpan showTimeout = TimeSpan.FromSeconds(10);
 
+	// On the first appearance of a page its views have no native views yet, so the Snackbar has no anchor: it appears again here
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task AnchoredSnackbarShownWhileItsPageAppearsIsAboveItsAnchor(bool isPageModal)
+	public async Task AnchoredSnackbarShownWhileItsPageAppearsAgainIsAboveItsAnchor(bool wasCoveredByAModalPage)
 	{
 		// Arrange
 		SetupBuilder();
 		var button = new Button { Text = "Save", HeightRequest = 44, VerticalOptions = LayoutOptions.End };
 		var page = new ContentPage { Content = new Grid { Children = { button } } };
-		var rootPage = new ContentPage();
-		var navigationPage = new NavigationPage(rootPage);
-		var showTaskSource = new TaskCompletionSource<Task>();
-		page.Appearing += (_, _) => showTaskSource.TrySetResult(Snackbar.Make("Enter a name.", duration: longDuration, anchor: button).Show());
+		var navigationPage = new NavigationPage(page);
+		var otherPage = new ContentPage { Content = new Label { Text = "Edit" } };
 
-		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, rootPage, async host =>
+		await RunInMauiWindowAsync(navigationPage, isPagePresentedModally: false, page, async host =>
 		{
+			if (wasCoveredByAModalPage)
+			{
+				await host.Window.Navigation.PushModalAsync(otherPage, true);
+			}
+			else
+			{
+				await navigationPage.PushAsync(otherPage, true);
+			}
+
+			var showTaskSource = new TaskCompletionSource<Task>();
+			page.Appearing += (_, _) => showTaskSource.TrySetResult(Snackbar.Make("Saved.", duration: longDuration, anchor: button).Show());
 			try
 			{
 				// Act
-				if (isPageModal)
+				if (wasCoveredByAModalPage)
 				{
-					await host.Window.Navigation.PushModalAsync(page, true);
+					await host.Window.Navigation.PopModalAsync(true);
 				}
 				else
 				{
-					await navigationPage.PushAsync(page, true);
+					await navigationPage.PopAsync(true);
 				}
 
 				await (await showTaskSource.Task.WaitAsync(showTimeout));

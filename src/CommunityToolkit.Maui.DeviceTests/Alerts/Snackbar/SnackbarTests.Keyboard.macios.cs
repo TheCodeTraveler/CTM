@@ -606,7 +606,8 @@ public partial class SnackbarTests
 	static void PostClosedKeyboard(UIWindow window) =>
 		PostKeyboardFrame(UIKeyboard.WillChangeFrameNotification, window, new CGRect(0, window.Bounds.Height, window.Bounds.Width, 300));
 
-	async Task RunWithFieldAndButtonAsync(double? buttonTopMargin, Func<Entry, Button, Grid, Task> runTest)
+	// A page as high as the window: AttachAndRun only gives a layout the height of its content
+	Task RunWithFieldAndButtonAsync(double? buttonTopMargin, Func<Entry, Button, Grid, Task> runTest) => InvokeOnMainThreadAsync(async () =>
 	{
 		var field = new Entry { Text = "Name", VerticalOptions = LayoutOptions.Start };
 		var button = new Button
@@ -617,22 +618,25 @@ public partial class SnackbarTests
 			VerticalOptions = buttonTopMargin is null ? LayoutOptions.End : LayoutOptions.Start
 		};
 		var layout = new Grid { Children = { field, button } };
-
-		await AttachAndRun(layout, async _ =>
+		var page = new ContentPage { Content = layout };
+		page.ToHandler(MauiContext);
+		var pageView = (UIView)page.Handler!.PlatformView!;
+		pageView.Frame = AlertsApple.KeyWindow.Bounds;
+		AlertsApple.KeyWindow.AddSubview(pageView);
+		try
 		{
-			try
-			{
-				await AssertEventually(() => button.Handler?.PlatformView is UIView { Window: not null } buttonView && buttonView.Bounds.Height > 0, timeout: 10000, message: "The button was never laid out.");
+			await AssertEventually(() => button.Handler?.PlatformView is UIView { Window: not null } buttonView && buttonView.Bounds.Height > 0, timeout: 10000, message: "The button was never laid out.");
 
-				await runTest(field, button, layout);
-			}
-			finally
-			{
-				await Snackbar.Make(string.Empty).Dismiss();
-				await AlertsApple.EndEditingInEveryWindowAsync();
-			}
-		});
-	}
+			await runTest(field, button, layout);
+		}
+		finally
+		{
+			await Snackbar.Make(string.Empty).Dismiss();
+			await AlertsApple.EndEditingInEveryWindowAsync();
+			pageView.RemoveFromSuperview();
+			page.Handler?.DisconnectHandler();
+		}
+	});
 
 	static async Task AssertBottomBecomesAsync(AlertView alertView, double expectedBottom)
 	{
@@ -769,6 +773,9 @@ public partial class SnackbarInAMauiWindowTests
 
 		var page = new ContentPage { Content = content };
 
+		// What an app does at startup, which the test app's runner does not
+		KeyboardAutoManagerScroll.Connect();
+
 		await RunInMauiWindowAsync(page, isPagePresentedModally: false, page, async host =>
 		{
 			var window = host.PlatformWindow;
@@ -782,34 +789,34 @@ public partial class SnackbarInAMauiWindowTests
 				await AlertsApple.WaitForLayoutAsync(alertView);
 				await alertView.LayOutAgainAsync();
 
-				// What the rule says for where the field is now
-				double GetExpectedBottom() => Math.Min(fieldView.ConvertRectToView(fieldView.Bounds, window).Top - spacingAroundTheSnackbar,
-					window.SafeAreaLayoutGuide.LayoutFrame.Bottom - spacingAroundTheSnackbar);
+				var keyboardTop = (double)window.Bounds.Bottom;
 
-				var placeAtDidChangeSource = new TaskCompletionSource<(double Bottom, double ExpectedBottom, double KeyboardTop)>();
-				using var keyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) =>
+				// What the rule says for where the field is now
+				double GetExpectedBottom()
 				{
-					var keyboardTop = window.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, window.Screen.CoordinateSpace).Top;
-					if (keyboardTop < window.Bounds.Bottom - 100)
-					{
-						placeAtDidChangeSource.TrySetResult((alertView.GetPlace().Bottom, GetExpectedBottom(), keyboardTop));
-					}
-				});
+					var safeArea = window.SafeAreaLayoutGuide.LayoutFrame;
+					var bottomOfTheFreeArea = Math.Min((double)safeArea.Bottom, keyboardTop) - spacingAroundTheSnackbar;
+					var fieldTop = (double)fieldView.ConvertRectToView(fieldView.Bounds, window).Top;
+					var doesFitAboveTheField = fieldTop - safeArea.Top >= alertView.Bounds.Height + (2 * spacingAroundTheSnackbar);
+
+					return doesFitAboveTheField ? Math.Min(fieldTop - spacingAroundTheSnackbar, bottomOfTheFreeArea) : bottomOfTheFreeArea;
+				}
+
+				bool IsWhereTheRulePutsIt() => Math.Abs(alertView.GetPlace().Bottom - GetExpectedBottom()) <= 0.6;
 
 				// Act
-				await AlertsApple.DockInputViewAsync(field, 260);
+				keyboardTop = await AlertsApple.DockInputViewAsync(field, 260);
 
 				// Assert
-				var (bottom, expectedBottom, keyboardTop) = await placeAtDidChangeSource.Task.WaitAsync(showTimeout);
-				Assert.True(expectedBottom < keyboardTop, $"The field is still behind the keyboard: expected bottom {expectedBottom}, keyboard top {keyboardTop}.");
-				AlertsApple.AssertClose(expectedBottom, bottom);
+				await AssertEventually(() => fieldView.ConvertRectToView(fieldView.Bounds, window).Bottom <= keyboardTop && IsWhereTheRulePutsIt(), timeout: 10000,
+					message: $"With the keyboard at {keyboardTop}, the field is at {fieldView.ConvertRectToView(fieldView.Bounds, window)} and the Snackbar at {alertView.GetPlace()}.");
 
 				// Act
 				await AlertsApple.EndEditingInEveryWindowAsync();
+				keyboardTop = window.Bounds.Bottom;
 
 				// Assert
-				await AssertEventually(() => Math.Abs(alertView.GetPlace().Bottom - GetExpectedBottom()) <= 0.6, timeout: 10000,
-					message: "The Snackbar did not end up where the rule puts it after the keyboard closed.");
+				await AssertEventually(IsWhereTheRulePutsIt, timeout: 10000, message: "The Snackbar did not end up where the rule puts it after the keyboard closed.");
 			}
 			finally
 			{
