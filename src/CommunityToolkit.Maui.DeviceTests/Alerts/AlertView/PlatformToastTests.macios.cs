@@ -29,7 +29,7 @@ public class PlatformToastTests : AlertsTestBase
 			Assert.Equal(2, (int)label.Lines);
 			AlertsApple.AssertColor(1, 0, 0, 1, toast.View.VisualOptions.BackgroundColor);
 			Assert.Equal(new CGRect(1, 2, 3, 4), toast.View.VisualOptions.CornerRadius);
-			Assert.Same(label, Assert.Single(toast.View.Children));
+			Assert.Same(label, Assert.Single(toast.View.Children.OfType<PaddedLabel>()));
 		});
 	}
 
@@ -43,7 +43,8 @@ public class PlatformToastTests : AlertsTestBase
 			var toast = new TestPlatformToast("padding", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 6);
 
 			var label = toast.View.GetLabel();
-			Assert.Equal(16, (double)label.LeftPadding);
+			// The icon of the app stands 10 before the text
+			Assert.Equal(10, (double)label.LeftPadding);
 			Assert.Equal(16, (double)label.TopPadding);
 			Assert.Equal(16, (double)label.RightPadding);
 			Assert.Equal(16, (double)label.BottomPadding);
@@ -174,7 +175,7 @@ public class PlatformToastTests : AlertsTestBase
 
 			Assert.True(AlertsApple.IsManagedPeerDisposed(label));
 			Assert.True(AlertsApple.IsDisposed(toast));
-			Assert.Same(label, Assert.Single(toast.View.Children));
+			Assert.Same(label, Assert.Single(toast.View.Children.OfType<PaddedLabel>()));
 			Assert.IsType<UIStackView>(label.Superview);
 		});
 	}
@@ -220,7 +221,7 @@ public class PlatformToastTests : AlertsTestBase
 
 			Assert.Null(exception);
 			Assert.False(AlertsApple.IsManagedPeerDisposed(label));
-			Assert.Same(label, Assert.Single(toast.View.Children));
+			Assert.Same(label, Assert.Single(toast.View.Children.OfType<PaddedLabel>()));
 		});
 	}
 

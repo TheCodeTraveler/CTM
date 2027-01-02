@@ -23,7 +23,7 @@ public partial class ToastTests
 
 			var alertView = AlertsApple.GetSingleAlertView();
 			Assert.Same(AlertsApple.KeyWindow, alertView.Superview);
-			Assert.IsType<PaddedLabel>(Assert.Single(alertView.Children));
+			Assert.Single(alertView.Children.OfType<PaddedLabel>());
 			Assert.Equal("Structure", alertView.GetLabel().Text);
 			Assert.Null(alertView.GetActionButton());
 		});
@@ -45,7 +45,7 @@ public partial class ToastTests
 			Assert.Equal(14, (double)label.Font.PointSize);
 			Assert.Equal(new CGRect(28, 28, 28, 28), alertView.VisualOptions.CornerRadius);
 			Assert.Equal(28, (double)alertView.GetBackground().LeftPadding);
-			Assert.Equal(16, (double)label.LeftPadding);
+			Assert.Equal(10, (double)label.LeftPadding);
 			Assert.Equal(13, (double)label.BottomPadding);
 			Assert.Equal(2, (int)label.Lines);
 			var attributes = label.AttributedText!.GetCoreTextAttributes(0, out _);

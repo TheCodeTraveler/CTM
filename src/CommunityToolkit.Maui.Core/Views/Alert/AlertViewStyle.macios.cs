@@ -18,6 +18,9 @@ sealed record AlertViewStyle
 	// Android's snackbar skips its animations while a screen reader is on. Its system toast does not
 	public bool SkipsAnimationWithScreenReader { get; init; }
 
+	// A snackbar's action stays at the trailing edge, and a toast's text right beside its icon
+	public UIStackViewDistribution Distribution { get; init; } = UIStackViewDistribution.EqualSpacing;
+
 	public static AlertViewStyle CreateSnackbar() => new()
 	{
 		SpacingAboveSafeArea = 8,
@@ -45,6 +48,7 @@ sealed record AlertViewStyle
 		MinimumHeight = 44,
 		MaximumWidth = 320,
 		MaximumWidthInWideWindow = 580,
+		Distribution = UIStackViewDistribution.Fill,
 		Shadow = new AlertShadow(0.22f, new CGSize(0, 2.5), 1.75f),
 		Appearing = new AlertAnimation(
 			new AlertFade(0, 0.066),

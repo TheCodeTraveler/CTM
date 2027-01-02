@@ -50,7 +50,7 @@ public partial class AlertViewTests : AlertsTestBase
 	}
 
 	[Fact]
-	public async Task ContainerIsAHorizontalStackViewThatFillsWithEqualSpacing()
+	public async Task ContainerIsAHorizontalStackViewThatCentersWithEqualSpacing()
 	{
 		SetupBuilder();
 
@@ -59,7 +59,7 @@ public partial class AlertViewTests : AlertsTestBase
 			var alertView = new TestAlertView(false);
 
 			Assert.Equal(UILayoutConstraintAxis.Horizontal, alertView.ContainerView.Axis);
-			Assert.Equal(UIStackViewAlignment.Fill, alertView.ContainerView.Alignment);
+			Assert.Equal(UIStackViewAlignment.Center, alertView.ContainerView.Alignment);
 			Assert.Equal(UIStackViewDistribution.EqualSpacing, alertView.ContainerView.Distribution);
 			Assert.False(alertView.ContainerView.TranslatesAutoresizingMaskIntoConstraints);
 		});

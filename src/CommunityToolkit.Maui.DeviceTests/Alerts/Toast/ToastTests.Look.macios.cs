@@ -58,8 +58,36 @@ public partial class ToastTests
 			var label = alertView.GetLabel();
 			var textWidth = label.SizeThatFits(new CGSize(nfloat.MaxValue, nfloat.MaxValue)).Width;
 			AlertsApple.AssertClose(44, alertView.Frame.Height);
-			AlertsApple.AssertClose(textWidth + 32, alertView.Frame.Width, 1);
+			// 16 before the icon, the icon, 10 beside it, and 16 after the text
+			AlertsApple.AssertClose(16 + 24 + textWidth + 16 + 10, alertView.Frame.Width, 1);
 			await AssertEventually(() => Math.Abs(alertView.GetBackground().Layer.CornerRadius - 22) < 0.6, timeout: 10000, message: "The pill was not rounded to half its height.");
+		});
+	}
+
+	[Fact]
+	public async Task ToastShowsTheIconOfTheAppInACircleBeforeItsText()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Act
+			await Toast.Make(longToastText, ToastDuration.Long).Show();
+
+			// Assert
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			var imageView = Assert.Single(alertView.GetContainer().ArrangedSubviews[0].Subviews.OfType<UIImageView>());
+			Assert.NotNull(imageView.Image);
+			var icon = imageView.ConvertRectToView(imageView.Bounds, alertView);
+			var label = alertView.GetLabel();
+			var text = label.ConvertRectToView(label.Bounds, alertView);
+			AlertsApple.AssertClose(16, icon.Left);
+			AlertsApple.AssertClose(24, icon.Width);
+			AlertsApple.AssertClose(24, icon.Height);
+			AlertsApple.AssertClose(alertView.Bounds.GetMidY(), icon.GetMidY());
+			AlertsApple.AssertClose(10, text.Left + label.LeftPadding - icon.Right);
+			Assert.Equal(12, (double)imageView.Layer.CornerRadius);
 		});
 	}
 
@@ -99,15 +127,18 @@ public partial class ToastTests
 			var font = UIFont.SystemFontOfSize(14)!;
 			using var measureLabel = new UILabel { Text = text, Font = font };
 			var textWidth = measureLabel.SizeThatFits(new CGSize(nfloat.MaxValue, nfloat.MaxValue)).Width;
-			var sidePadding = (nfloat)((320 + pointsOverTheLimit - textWidth) / 2);
-			var toast = new LimitToast(text, font, new UIEdgeInsets(13, sidePadding, 13, sidePadding)) { Duration = TimeSpan.FromSeconds(30) };
+			// The icon takes 40 and stands 10 before the text, so the padding after the text takes up the rest
+			var trailingPadding = (nfloat)(320 + pointsOverTheLimit - 40 - 10 - textWidth);
+			var toast = new LimitToast(text, font, new UIEdgeInsets(13, 16, 13, trailingPadding)) { Duration = TimeSpan.FromSeconds(30) };
 
 			// Act
 			toast.Show();
 
 			// Assert
 			await AlertsApple.WaitForLayoutAsync(toast.View);
-			Assert.Equal(expectedLines, (int)Math.Round((toast.View.Frame.Height - 26) / font.LineHeight));
+			var label = toast.View.GetLabel();
+			var lines = (int)Math.Round((toast.View.Frame.Height - 26) / font.LineHeight);
+			Assert.True(expectedLines == lines, $"{lines} lines: view {toast.View.Frame}, label {label.Frame}, intrinsic {label.IntrinsicContentSize}, text {textWidth}, padding {label.LeftPadding}+{label.RightPadding}.");
 		});
 	}
 

@@ -243,6 +243,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	void Initialize()
 	{
 		TranslatesAutoresizingMaskIntoConstraints = false;
+		Container.Distribution = Style.Distribution;
 		AddSubview(Container);
 
 		// A message with short lines would otherwise sit at the trailing side above its action

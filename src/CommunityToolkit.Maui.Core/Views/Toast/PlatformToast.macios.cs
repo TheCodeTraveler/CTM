@@ -10,6 +10,8 @@ public class PlatformToast : Alert, IDisposable
 {
 	internal const float DefaultPadding = 10;
 
+	const float spacingBesideTheIcon = 10;
+
 	readonly PaddedLabel messageLabel;
 
 	bool isDisposed;
@@ -49,6 +51,13 @@ public class PlatformToast : Alert, IDisposable
 		bool shouldFillAndExpandHorizontally = false,
 		double extraVerticalPaddingForSeveralLines = 0) : base(shouldFillAndExpandHorizontally)
 	{
+		// As on Android, only the toast shows the icon of the app
+		var appIconView = shouldFillAndExpandHorizontally ? null : AppIconView.Create();
+		if (appIconView is not null)
+		{
+			messagePadding = GetPaddingNextToTheIcon(messagePadding);
+		}
+
 		messageLabel = new PaddedLabel(messagePadding.Left, messagePadding.Top, messagePadding.Right, messagePadding.Bottom)
 		{
 			Lines = new IntPtr(0),
@@ -66,6 +75,11 @@ public class PlatformToast : Alert, IDisposable
 		AlertView.VisualOptions.BackgroundColor = backgroundColor;
 		AlertView.VisualOptions.CornerRadius = cornerRadius;
 		AlertView.AnnouncedText = message;
+		if (appIconView is not null)
+		{
+			AlertView.AddChild(appIconView);
+		}
+
 		AlertView.AddChild(messageLabel);
 
 		if (shouldFillAndExpandHorizontally)
@@ -151,6 +165,11 @@ public class PlatformToast : Alert, IDisposable
 			isDisposed = true;
 		}
 	}
+
+	static UIEdgeInsets GetPaddingNextToTheIcon(UIEdgeInsets padding) =>
+		UIApplication.SharedApplication.UserInterfaceLayoutDirection is UIUserInterfaceLayoutDirection.RightToLeft
+			? new(padding.Top, padding.Left, padding.Bottom, spacingBesideTheIcon)
+			: new(padding.Top, spacingBesideTheIcon, padding.Bottom, padding.Right);
 
 	static UIEdgeInsets GetEqualInsets(nfloat inset) => new(inset, inset, inset, inset);
 
