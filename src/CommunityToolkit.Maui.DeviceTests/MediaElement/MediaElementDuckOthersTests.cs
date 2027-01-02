@@ -200,6 +200,28 @@ public partial class MediaElementDuckOthersTests :
 		});
 	}
 
+	[Fact]
+	public async Task SeekingKeepsOtherAppsLowered()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+			var staysLoweredTask = otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(2));
+
+			// Act
+			await mediaElement.SeekTo(TimeSpan.FromSeconds(1)).WaitAsync(TimeSpan.FromMilliseconds(playerTimeout));
+
+			// Assert
+			await staysLoweredTask;
+			await WaitUntilPlayingAsync(mediaElement);
+		});
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
@@ -378,10 +400,12 @@ public partial class MediaElementDuckOthersTests :
 		});
 	}
 
+	// Android's player buffers only without artwork: the next media is handed to it once its artwork has loaded
 	[Theory]
-	[InlineData(true)]
-	[InlineData(false)]
-	public async Task ReplacingThePlayingSourceKeepsOtherAppsLoweredWhileTheNewMediaLoads(bool shouldAutoPlay)
+	[InlineData(true, true)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	public async Task ReplacingThePlayingSourceKeepsOtherAppsLoweredWhileTheNewMediaLoads(bool shouldAutoPlay, bool hasArtwork)
 	{
 		// Arrange
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
@@ -394,7 +418,11 @@ public partial class MediaElementDuckOthersTests :
 			await otherAppsAudio.WaitUntilLoweredAsync();
 
 			// Act
-			mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
+			if (hasArtwork)
+			{
+				mediaElement.MetadataArtworkSource = MediaSource.FromUri(server.ArtworkUri);
+			}
+
 			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
 			if (!shouldAutoPlay)
 			{
@@ -404,6 +432,12 @@ public partial class MediaElementDuckOthersTests :
 			// Assert
 			var staysLoweredTask = otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(4));
 			await Task.Delay(TimeSpan.FromSeconds(2));
+#if ANDROID
+			if (!hasArtwork)
+			{
+				AotSafeAssert.Equal(MediaElementState.Buffering, mediaElement.CurrentState);
+			}
+#endif
 
 			// Act
 			server.Release();

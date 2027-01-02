@@ -18,10 +18,10 @@ namespace CommunityToolkit.Maui.Core;
 /// <item><description>
 /// iOS: <see cref="DoNotMix"/> and an audible <see cref="InterruptWhenAudible"/> stop other apps' audio when their media starts to play, not when the
 /// <c>MediaElement</c> is created. An audible <see cref="DuckOthers"/> lowers it from the same moment. While media plays, a change of the mode,
-/// <see cref="IMediaElement.ShouldMute"/> or <see cref="IMediaElement.Volume"/> applies at once. While it is paused, such a change doesn't stop or lower other
-/// apps' audio until the media plays. iOS shows media controls on the lock screen and in Control Center (Now Playing) only for media that stops other apps'
-/// audio. Media that lowers it or lets it play can also hide the controls of media that was paused before, as soon as its <c>MediaElement</c> is created. This
-/// lasts until media that stops other apps' audio plays.
+/// <see cref="IMediaElement.ShouldMute"/> or <see cref="IMediaElement.Volume"/> applies at once, but other apps' audio that <see cref="DuckOthers"/> lowered
+/// can stay lower until the media pauses. While it is paused, such a change doesn't stop or lower other apps' audio until the media plays. iOS shows media
+/// controls on the lock screen and in Control Center (Now Playing) only for media that stops other apps' audio. Media that lowers it or lets it play can also
+/// hide the controls of media that was paused before, as soon as its <c>MediaElement</c> is created. This lasts until media that stops other apps' audio plays.
 /// </description></item>
 /// <item><description>
 /// Android: <see cref="DoNotMix"/> takes Android's audio focus when its media starts to play, <see cref="InterruptWhenAudible"/> once its media plays and is
@@ -115,16 +115,16 @@ public enum AudioInterruptionMode
 	/// </summary>
 	/// <remarks>
 	/// <para>Use it for a short clip over the user's music. For longer media, use <see cref="DoNotMix"/> or <see cref="MixWithOthers"/>.</para>
-	/// <para>On iOS and Android, other apps' audio stays lower while the media buffers, seeks or starts its next loop. It also stays lower while the next
-	/// <see cref="IMediaElement.Source"/> loads, if you set it while the media plays or directly in <c>MediaElement.MediaEnded</c>, and it plays by itself
-	/// (<see cref="IMediaElement.ShouldAutoPlay"/>) or you call <c>Play()</c> right away. If that media never loads, other apps' audio comes back once
-	/// <c>MediaElement.MediaFailed</c> is raised. With a server that never answers, that can take minutes. If you set the <c>Source</c> later, other apps'
-	/// audio can come back up in between. Media at volume 0 counts as muted. Media without a sound track counts as audible, so mute it.</para>
-	/// <para>On Android, an app that plays speech, such as a podcast app, may pause until the media is done, and an app that can't be lowered keeps
-	/// playing at full volume.</para>
+	/// <para>On iOS and Android, other apps' audio stays lower while the media buffers, seeks with <c>MediaElement.SeekTo</c> or starts its next loop. It also
+	/// stays lower while the next <see cref="IMediaElement.Source"/> loads, if you set it while the media plays or directly in <c>MediaElement.MediaEnded</c>,
+	/// and it plays by itself (<see cref="IMediaElement.ShouldAutoPlay"/>) or you call <c>Play()</c> right away. If that media never loads, other apps' audio
+	/// comes back once <c>MediaElement.MediaFailed</c> is raised. With a server that never answers, that can take minutes. If you set the <c>Source</c> later,
+	/// other apps' audio can come back up in between. Media at volume 0 counts as muted. Media without a sound track counts as audible, so mute it.</para>
+	/// <para>On Android, an app that plays speech, such as a podcast app, may pause until the media is done, and an app that Android doesn't lower, for
+	/// example because it plays without the audio focus, keeps playing at full volume.</para>
 	/// <para>On iOS, other apps' audio can stay lower until no <see cref="IMediaElement"/> of the app plays, for example when the
-	/// media is muted but plays on. It can also come back up while the user holds the slider of the playback controls.</para>
-	/// <para>On iOS and Mac Catalyst, sound that the app plays without a <c>MediaElement</c> can stop shortly after the media pauses or ends.</para>
+	/// media is muted but plays on.</para>
+	/// <para>On iOS, sound that the app plays without a <c>MediaElement</c> can stop shortly after the media pauses, ends or is closed.</para>
 	/// </remarks>
 	DuckOthers = 3,
 }
