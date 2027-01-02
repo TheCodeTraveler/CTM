@@ -117,8 +117,9 @@ public enum AudioInterruptionMode
 	/// <para>Use it for a short clip over the user's music. For longer media, use <see cref="DoNotMix"/> or <see cref="MixWithOthers"/>.</para>
 	/// <para>On iOS and Android, other apps' audio stays lower while the media buffers, seeks or starts its next loop. It also stays lower while the next
 	/// <see cref="IMediaElement.Source"/> loads, if you set it while the media plays or directly in <c>MediaElement.MediaEnded</c>, and it plays by itself
-	/// (<see cref="IMediaElement.ShouldAutoPlay"/>) or you call <c>Play()</c> right away. If you set it later, other apps' audio can come back up in between.
-	/// Media at volume 0 counts as muted. Media without a sound track counts as audible, so mute it.</para>
+	/// (<see cref="IMediaElement.ShouldAutoPlay"/>) or you call <c>Play()</c> right away. If that media never loads, other apps' audio comes back once
+	/// <c>MediaElement.MediaFailed</c> is raised. With a server that never answers, that can take minutes. If you set the <c>Source</c> later, other apps'
+	/// audio can come back up in between. Media at volume 0 counts as muted. Media without a sound track counts as audible, so mute it.</para>
 	/// <para>On Android, an app that plays speech, such as a podcast app, may pause until the media is done, and an app that can't be lowered keeps
 	/// playing at full volume.</para>
 	/// <para>On iOS, other apps' audio can stay lower until no <see cref="IMediaElement"/> of the app plays, for example when the

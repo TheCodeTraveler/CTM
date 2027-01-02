@@ -343,7 +343,8 @@ partial class MediaManager : IDisposable
 		}
 	}
 
-	// MediaPlayer plays together with other apps' audio and has no setting to stop or lower it, so there is nothing to apply
+	// MediaPlayer plays together with other apps' audio. Windows lowers that audio only for calls (MediaPlayerAudioCategory.Communications), which
+	// media isn't, so there is nothing to apply
 	protected virtual partial void PlatformUpdateAudioInterruptionMode()
 	{
 	}
