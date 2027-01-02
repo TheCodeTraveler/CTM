@@ -1023,6 +1023,7 @@ public partial class MediaElementDuckOthersTests
 		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers);
 		StartTheDeactivation(ducking, delayedActions);
 		var player = manager.NativePlayer;
+		Assert.NotNull(player);
 		var playingPlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
 		manager.NativePlayer = playingPlayer;
 
@@ -1031,7 +1032,7 @@ public partial class MediaElementDuckOthersTests
 			manager.Play();
 
 			// The manager observes the real player
-			Poke(manager, player!, new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused }, "timeControlStatus");
+			Poke(manager, player, new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused }, "timeControlStatus");
 			manager.NativePlayer = playingPlayer;
 
 			// Act
@@ -1066,7 +1067,8 @@ public partial class MediaElementDuckOthersTests
 
 		// Assert
 		AotSafeAssert.SequenceEqual([activation], recorder.Calls);
-		Assert.True(manager.NativePlayer!.TimeControlStatus is not AVPlayerTimeControlStatus.Paused, "The player was not told to play.");
+		Assert.NotNull(manager.NativePlayer);
+		Assert.True(manager.NativePlayer.TimeControlStatus is not AVPlayerTimeControlStatus.Paused, "The player was not told to play.");
 
 		// Act
 		manager.Pause();
@@ -1093,7 +1095,8 @@ public partial class MediaElementDuckOthersTests
 		await manager.UpdateSource();
 
 		// Assert
-		Assert.Equal(0f, manager.NativePlayer!.Rate);
+		Assert.NotNull(manager.NativePlayer);
+		Assert.Equal(0f, manager.NativePlayer.Rate);
 		AotSafeAssert.SequenceEqual([activation], recorder.Calls.Where(static call => call.Active));
 	});
 
@@ -1158,7 +1161,8 @@ public partial class MediaElementDuckOthersTests
 		await manager.UpdateSource();
 
 		// Assert
-		Assert.Equal(0f, manager.NativePlayer!.Rate);
+		Assert.NotNull(manager.NativePlayer);
+		Assert.Equal(0f, manager.NativePlayer.Rate);
 
 		// Act
 		delayedActions.LetTheDelayPass();
