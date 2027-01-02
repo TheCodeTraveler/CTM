@@ -1,4 +1,5 @@
 using CommunityToolkit.Maui.Core.Extensions;
+using ObjCRuntime;
 
 namespace CommunityToolkit.Maui.Core.Views;
 
@@ -13,9 +14,9 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// The part of the safe area that a view too tall for both sides of its anchor needs on one of them to stay next to the anchor
 	const double minimumRoomNextToAnchor = 1.0 / 3;
 
-	// Below required, so that the safe area limits win. Above the compression resistance of the message (750), so that the view shrinks when it runs
-	// out of room: UIKit does not lay out a view again that only moves, and LayoutSubviews is what moves it to the other side of its anchor
-	const float anchorConstraintPriority = (float)UILayoutPriority.Required - 1;
+	// Below required, so that the safe area and keyboard limits win. Above the compression resistance of the message (750), so that the view shrinks
+	// when out of room: UIKit does not lay out a view again that only moves, and LayoutSubviews is what moves it to the other side of its anchor
+	const float priorityBelowLimits = (float)UILayoutPriority.Required - 1;
 
 	readonly List<UIView> children = [];
 	readonly bool shouldFillAndExpandHorizontally = shouldFillAndExpandHorizontally;
@@ -23,6 +24,10 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	NSLayoutConstraint[] verticalConstraints = [];
 	UIView? placedAnchorView;
 	bool isPlacedBelowAnchorView;
+
+	NSObject[] keyboardObservers = [];
+	NSLayoutConstraint? keyboardLimitConstraint;
+	nfloat heightCoveredByKeyboard;
 
 	UIView? followedAnchorView;
 	UIView? anchorFollowingView;
@@ -45,7 +50,8 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 	/// <summary>
 	/// <see cref="UIView"/> on which Alert will appear. When null, off the screen when the alert is shown, or without enough room next to it,
-	/// <see cref="AlertView"/> will appear at bottom of screen. An anchor that was off the screen is used once it comes onto the screen.
+	/// <see cref="AlertView"/> will appear at the bottom of the screen. An anchor that was off the screen is used once it comes onto the screen.
+	/// The view stays above a docked software keyboard, but not above a floating or split keyboard on an iPad.
 	/// </summary>
 	public UIView? AnchorView { get; set; }
 
@@ -89,6 +95,19 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	{
 		Initialize();
 		SetParentConstraints();
+		FollowKeyboard();
+	}
+
+	/// <inheritdoc />
+	public override void WillMoveToWindow(UIWindow? window)
+	{
+		base.WillMoveToWindow(window);
+
+		// Not only in Dismiss: NSNotificationCenter keeps this view alive through its observers, and a caller can remove the view itself
+		if (window is null)
+		{
+			StopFollowingKeyboard();
+		}
 	}
 
 	/// <inheritdoc />
@@ -112,10 +131,10 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		window.AddSubview(this);
 	}
 
-	static NSLayoutConstraint CreateAnchorConstraint(NSLayoutYAxisAnchor edge, NSLayoutYAxisAnchor anchorEdge, nfloat spacing)
+	static NSLayoutConstraint CreateConstraintThatYieldsToLimits(NSLayoutYAxisAnchor edge, NSLayoutYAxisAnchor anchorEdge, nfloat spacing)
 	{
 		var constraint = edge.ConstraintEqualTo(anchorEdge, spacing);
-		constraint.Priority = anchorConstraintPriority;
+		constraint.Priority = priorityBelowLimits;
 
 		return constraint;
 	}
@@ -157,19 +176,19 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		{
 			null =>
 			[
-				this.SafeBottomAnchor().ConstraintEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing),
+				CreateConstraintThatYieldsToLimits(this.SafeBottomAnchor(), ParentView.SafeBottomAnchor(), -defaultSpacing),
 				this.SafeTopAnchor().ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor(), defaultSpacing)
 			],
 			UIView anchor when isBelowAnchorView =>
 			[
-				CreateAnchorConstraint(this.SafeTopAnchor(), anchor.SafeBottomAnchor(), defaultSpacing),
+				CreateConstraintThatYieldsToLimits(this.SafeTopAnchor(), anchor.SafeBottomAnchor(), defaultSpacing),
 				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor(), defaultSpacing),
 				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor()),
 				CreateBottomFallbackConstraint()
 			],
 			UIView anchor =>
 			[
-				CreateAnchorConstraint(this.SafeBottomAnchor(), anchor.SafeTopAnchor(), 0),
+				CreateConstraintThatYieldsToLimits(this.SafeBottomAnchor(), anchor.SafeTopAnchor(), 0),
 				TopAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeTopAnchor()),
 				BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeBottomAnchor(), -defaultSpacing),
 				CreateBottomFallbackConstraint()
@@ -228,6 +247,61 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		followedAnchorView = null;
 	}
 
+	// The safe area of a window does not exclude the keyboard, which is in another window. Not its keyboard layout guide: on an iPad with iOS 18 it leaves out
+	// the input accessory view, and .NET MAUI adds one with a Done button to its text fields
+	void FollowKeyboard()
+	{
+		keyboardLimitConstraint = BottomAnchor.ConstraintLessThanOrEqualTo(ParentView.BottomAnchor);
+		keyboardLimitConstraint.Active = true;
+		keyboardObservers =
+		[
+			UIKeyboard.Notifications.ObserveWillChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, keyboard.AnimationDuration)),
+
+			// For a view that is shown while the keyboard is opening: UIKit already announced that change, and announces nothing for the reload below
+			UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, animationDuration: 0))
+		];
+
+		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
+		// one that is already open, and keeps the focus, text and selection
+		UIApplication.SharedApplication.SendAction(new Selector("reloadInputViews"), null, this, null);
+	}
+
+	void StopFollowingKeyboard()
+	{
+		foreach (var keyboardObserver in keyboardObservers)
+		{
+			keyboardObserver.Dispose();
+		}
+
+		keyboardObservers = [];
+	}
+
+	void StayAboveKeyboard(UIKeyboardEventArgs keyboard, double animationDuration)
+	{
+		if (keyboardLimitConstraint is null || Window?.Screen is not UIScreen screen)
+		{
+			return;
+		}
+
+		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, screen.CoordinateSpace);
+
+		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
+		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
+		heightCoveredByKeyboard = isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
+		keyboardLimitConstraint.Constant = isDocked ? -(heightCoveredByKeyboard + defaultSpacing) : 0;
+		SetNeedsLayout();
+
+		// The keyboard's animation curve runs for half a second even with a duration of 0, and a view shown over an open keyboard would slide up
+		if (animationDuration is 0)
+		{
+			UIView.PerformWithoutAnimation(ParentView.LayoutIfNeeded);
+			return;
+		}
+
+		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
+		UIView.Animate(animationDuration, 0, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16), ParentView.LayoutIfNeeded, static () => { });
+	}
+
 	// An anchor in a list or a form can be scrolled off the screen. Compared with the window and not with the safe area, because an anchor in
 	// the title bar or behind the status bar can still be seen
 	bool IsOnScreen(UIView anchorView)
@@ -266,9 +340,10 @@ public class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	(double Above, double Below) GetHeightsNextTo(UIView anchorView)
 	{
 		var safeArea = ParentView.SafeAreaLayoutGuide.LayoutFrame;
+		var usableBottom = Math.Min(safeArea.Bottom, ParentView.Bounds.Bottom - heightCoveredByKeyboard);
 		var anchorFrame = anchorView.ConvertRectToView(anchorView.Bounds, ParentView);
 
-		return (anchorFrame.Top - safeArea.Top, safeArea.Bottom - anchorFrame.Bottom - defaultSpacing);
+		return (anchorFrame.Top - safeArea.Top, usableBottom - anchorFrame.Bottom - defaultSpacing);
 	}
 
 	void SetParentConstraints()

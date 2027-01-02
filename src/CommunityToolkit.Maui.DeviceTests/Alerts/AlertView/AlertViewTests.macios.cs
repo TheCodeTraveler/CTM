@@ -801,6 +801,27 @@ public class AlertViewTests : AlertsTestBase
 		});
 	}
 
+	[Fact]
+	public async Task AlertViewRemovedWithoutDismissStopsListeningToTheKeyboard()
+	{
+		// Arrange
+		SetupBuilder();
+		WeakReference alertViewReference = null!;
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var alertView = CreateAlertView(false);
+			await AddToKeyWindowAndLayOutAsync(alertView);
+			alertViewReference = new WeakReference(alertView);
+
+			// Act
+			alertView.RemoveFromSuperview();
+		});
+
+		// Assert
+		await AssertionExtensions.WaitForGC(alertViewReference);
+	}
+
 	static NSLayoutConstraint[] GetVerticalConstraints(AlertView alertView) =>
 		(NSLayoutConstraint[])(typeof(AlertView).GetField("verticalConstraints", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(alertView)
 			?? throw new InvalidOperationException("AlertView has no verticalConstraints field."));

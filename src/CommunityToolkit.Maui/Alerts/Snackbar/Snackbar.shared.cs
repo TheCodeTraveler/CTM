@@ -111,9 +111,11 @@ public partial class Snackbar : ISnackbar
 	/// <inheritdoc/>
 	/// <remarks>
 	/// While the snackbar is shown next to its anchor, it is placed there again whenever the layout changes, for example when the device is
-	/// rotated. When there is too little room next to the anchor, the snackbar appears at the bottom of the screen, as without an anchor.
+	/// rotated. When there is too little room above the anchor on Android, or above and below it on iOS and Mac Catalyst, the snackbar appears at
+	/// the bottom of the screen, as without an anchor.
 	/// On iOS and Mac Catalyst, it also appears there if the anchor is off the screen when the snackbar is shown, and moves next to its anchor
 	/// when the anchor comes onto the screen. If the anchor is scrolled off later, the snackbar stays on the screen.
+	/// On Android and iOS, a snackbar without an anchor stays above a docked software keyboard. On iOS, an anchored snackbar does too.
 	/// Windows does not use the anchor.
 	/// </remarks>
 	public IView? Anchor

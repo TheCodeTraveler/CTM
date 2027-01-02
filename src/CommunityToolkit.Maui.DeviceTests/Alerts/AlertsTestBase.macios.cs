@@ -8,8 +8,15 @@ public abstract partial class AlertsTestBase
 	Application? applicationWithTestHandler;
 	IElementHandler? previousApplicationHandler;
 
-	// Apple platforms need no setup: the headless runner's key window hosts the alert views (see AlertsApple).
+	// Apple platforms need no setup here: the headless runner's key window hosts the alert views (see AlertsApple).
 	protected static Task PreparePlatformAsync() => Task.CompletedTask;
+
+	// Not in PreparePlatformAsync: the Apple-only tests, which assert where an alert view is, don't call it
+	protected override async ValueTask InitializeAsyncCore()
+	{
+		await base.InitializeAsyncCore();
+		await InvokeOnMainThreadAsync(AlertsApple.HideTheSoftwareKeyboardAsync);
+	}
 
 	// The headless Apple runner's application has no handler, unlike a real app's: the toolkit resolves IFontManager through the handler's
 	// MauiContext, which here has this test's services. CleanUpAlertsAsync puts the previous handler back.

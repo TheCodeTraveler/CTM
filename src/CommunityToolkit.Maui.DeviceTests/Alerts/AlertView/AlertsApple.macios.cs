@@ -4,6 +4,8 @@ using CoreGraphics;
 using Foundation;
 using Microsoft.Maui.Platform;
 using UIKit;
+using Xunit.Sdk;
+using static CommunityToolkit.Maui.DeviceTests.AssertHelpers;
 
 namespace CommunityToolkit.Maui.DeviceTests;
 
@@ -65,12 +67,52 @@ static class AlertsApple
 	public static async Task WaitForLayoutAsync(AlertView alertView)
 	{
 		var window = alertView.Window ?? KeyWindow;
-		await AssertHelpers.AssertEventually(() =>
+		await AssertEventually(() =>
 		{
 			window.LayoutIfNeeded();
 			return alertView.Frame.Width > 0 && alertView.Frame.Height > 0;
 		}, timeout: 10000, message: "The alert view was never laid out.");
 	}
+
+	// UIKit reports a docked custom input view like the software keyboard, also with a hardware keyboard connected, and without the slow first
+	// bring-up of the system keyboard on CI simulators. Returns the top of what is docked, in the window of the field
+	public static async Task<double> DockInputViewAsync(Entry field, double inputViewHeight)
+	{
+		var textField = field.Handler?.PlatformView as UITextField ?? throw new InvalidOperationException("The Entry has no native text field.");
+		var window = textField.Window ?? throw new InvalidOperationException("The text field is in no window.");
+
+		// .NET MAUI gives its text fields an accessory view, which is docked on top of the input view
+		var dockedHeight = inputViewHeight + (textField.InputAccessoryView?.Frame.Height ?? 0);
+		var keyboardFrame = CGRect.Empty;
+		using var keyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => keyboardFrame = window.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, window.Screen.CoordinateSpace));
+
+		textField.InputView = new UIView(new CGRect(0, 0, 0, inputViewHeight));
+		textField.ReloadInputViews();
+		textField.BecomeFirstResponder();
+
+		try
+		{
+			await AssertEventually(() => textField.InputView?.Window is not null && keyboardFrame.Height >= dockedHeight - 0.5 && keyboardFrame.Bottom >= window.Bounds.Bottom, timeout: 10000);
+		}
+		catch (XunitException)
+		{
+			throw new XunitException($"The docked input view did not show: the text field {(textField.IsFirstResponder ? "is" : "is not")} the first responder, the input view {(textField.InputView?.Window is null ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {keyboardFrame}.");
+		}
+
+		return keyboardFrame.Top;
+	}
+
+	// An alert view only hears of an open keyboard from the focused view, so without one a keyboard of an earlier test cannot move it
+	public static Task HideTheSoftwareKeyboardAsync() => AssertEventually(() =>
+	{
+		var windows = KeyWindow.WindowScene?.Windows ?? [KeyWindow];
+		foreach (var window in windows)
+		{
+			window.EndEditing(true);
+		}
+
+		return Array.TrueForAll(windows, static window => !HasFirstResponder(window));
+	}, timeout: 10000, message: "Ending editing in every window of the scene left a view with the focus.");
 
 	public static (byte[] Pixels, int Width, int Height) ReadPixels(UIImage image)
 	{
@@ -85,6 +127,8 @@ static class AlertsApple
 
 		return (pixels, width, height);
 	}
+
+	static bool HasFirstResponder(UIView view) => view.IsFirstResponder || view.Subviews.Any(HasFirstResponder);
 
 	public static bool IsInsideMask(UIView view, CGPoint point)
 	{

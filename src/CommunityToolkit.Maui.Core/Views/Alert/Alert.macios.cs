@@ -28,8 +28,8 @@ public class Alert
 
 	/// <summary>
 	/// <see cref="UIView"/> on which Alert will appear, in the window of that view. When null, off the screen when the alert is shown, or without
-	/// enough room next to it, <see cref="Alert"/> will appear at bottom of screen. An anchor that was off the screen is used once it comes onto the
-	/// screen.
+	/// enough room next to it, <see cref="Alert"/> will appear at the bottom of the screen. An anchor that was off the screen is used once it comes
+	/// onto the screen. The alert stays above a docked software keyboard, but not above a floating or split keyboard on an iPad.
 	/// </summary>
 	public UIView? Anchor { get; set; }
 
