@@ -72,6 +72,8 @@ public partial class Toast : IToast
 	/// Show Toast
 	/// </summary>
 	/// <remarks>
+	/// Android 12 and later, iOS and Mac Catalyst show at most two lines. Use a Snackbar for longer messages.
+	/// On iOS, the toast stays above a docked software keyboard.
 	/// On Windows, enable notification registration by calling <see cref="AppBuilderExtensions.UseMauiCommunityToolkit"/>
 	/// with <see cref="Options.SetShouldEnableSnackbarOnWindows"/> set to <see langword="true"/>.
 	/// Packaged Windows apps also require the manifest setup described in the

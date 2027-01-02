@@ -526,7 +526,7 @@ public partial class SnackbarTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public async Task SnackbarSkipsItsAnimationsOnlyWithoutAScreenReader(bool isScreenReaderRunning)
+	public async Task SnackbarSkipsItsAnimationsOnlyWithAScreenReader(bool isScreenReaderRunning)
 	{
 		SetupBuilder();
 
