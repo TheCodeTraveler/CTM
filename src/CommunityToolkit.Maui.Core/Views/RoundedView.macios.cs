@@ -35,7 +35,23 @@ public class RoundedView(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 	{
 		ClipsToBounds = true;
 
-		var path = GetRoundedPath(rect, LeftPadding, TopPadding, RightPadding, BottomPadding);
+		if (rect.Width <= 0 || rect.Height <= 0)
+		{
+			return;
+		}
+
+		// Radii that are too large for the box all shrink by one factor, as on Android
+		var scale = GetRadiusScale(rect);
+		if (LeftPadding == TopPadding && TopPadding == RightPadding && RightPadding == BottomPadding)
+		{
+			// Unlike a mask, the corner radius of the layer animates with the bounds
+			Layer.Mask = null;
+			Layer.CornerRadius = scale * LeftPadding;
+			return;
+		}
+
+		var path = GetRoundedPath(rect, scale * LeftPadding, scale * TopPadding, scale * RightPadding, scale * BottomPadding);
+		Layer.CornerRadius = 0;
 		var maskLayer = new CAShapeLayer
 		{
 			Frame = rect,
@@ -53,6 +69,29 @@ public class RoundedView(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 
 		// The mask is in the coordinate space of the view's own layer: Frame would offset it by the view's position in its superview
 		Draw(Bounds);
+	}
+
+	// LeftPadding, TopPadding, RightPadding and BottomPadding are the radii of the bottom left, top left, top right and bottom right corner
+	nfloat GetRadiusScale(CGRect rect)
+	{
+		var scale = (nfloat)1;
+		ReadOnlySpan<(nfloat Length, nfloat Radii)> sides =
+		[
+			(rect.Width, TopPadding + RightPadding),
+			(rect.Width, LeftPadding + BottomPadding),
+			(rect.Height, TopPadding + LeftPadding),
+			(rect.Height, RightPadding + BottomPadding)
+		];
+
+		foreach (var (length, radii) in sides)
+		{
+			if (radii > length)
+			{
+				scale = (nfloat)Math.Min(scale, length / radii);
+			}
+		}
+
+		return scale;
 	}
 
 	static CGPath? GetRoundedPath(CGRect rect, nfloat left, nfloat top, nfloat right, nfloat bottom)

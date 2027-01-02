@@ -28,10 +28,20 @@ public class PaddedLabel(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 	/// </summary>
 	public nfloat BottomPadding { get; } = bottomPadding;
 
+	// Android's snackbar pads a message of several lines more than one of a single line
+	internal nfloat ExtraVerticalPaddingForSeveralLines { get; init; }
+
 	/// <inheritdoc/>
-	public override CGSize IntrinsicContentSize => new(
-		base.IntrinsicContentSize.Width + LeftPadding + RightPadding,
-		base.IntrinsicContentSize.Height + TopPadding + BottomPadding);
+	public override CGSize IntrinsicContentSize
+	{
+		get
+		{
+			var textSize = base.IntrinsicContentSize;
+			var extraVerticalPadding = textSize.Height > 1.5 * Font.LineHeight ? 2 * ExtraVerticalPaddingForSeveralLines : 0;
+
+			return new CGSize(textSize.Width + LeftPadding + RightPadding, textSize.Height + TopPadding + BottomPadding + extraVerticalPadding);
+		}
+	}
 
 	/// <inheritdoc/>
 	public override void DrawText(CGRect rect)

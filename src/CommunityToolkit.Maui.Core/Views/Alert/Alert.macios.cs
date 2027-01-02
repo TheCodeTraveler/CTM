@@ -7,7 +7,11 @@ namespace CommunityToolkit.Maui.Core.Views;
 /// </summary>
 public class Alert
 {
+	readonly TaskCompletionSource dismissedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
 	NSTimer? timer;
+	bool isDismissing;
+	bool isShownRaised;
 
 	/// <summary>
 	/// Initialize Alert
@@ -53,24 +57,48 @@ public class Alert
 	/// </summary>
 	protected AlertView AlertView { get; }
 
+	internal Task DismissedTask => dismissedSource.Task;
+
+	internal Action<string> PostAnnouncement { get; set; } = static text => UIAccessibility.PostNotification(
+		UIAccessibilityPostNotification.Announcement,
+		// Queued and not interrupting, as Android's screen reader announces an alert
+		new NSAttributedString(text, new NSDictionary(UIView.SpeechAttributeQueueAnnouncement, NSNumber.FromBoolean(true))));
+
 	/// <summary>
-	/// Dismiss the <see cref="Alert"/> from the screen
+	/// Dismiss the <see cref="Alert"/> from the screen. A shown alert disappears with an animation, and <see cref="OnDismissed"/> is invoked when it ends.
 	/// </summary>
 	public void Dismiss()
 	{
-		if (timer is not null)
+		if (isDismissing)
 		{
-			timer.Invalidate();
-			timer.Dispose();
-			timer = null;
+			return;
 		}
 
-		AlertView.Dismiss();
-		OnDismissed?.Invoke();
+		// Before anything changes: a call from another thread then leaves the alert shown, and it can still be dismissed
+		UIApplication.EnsureUIThread();
+		isDismissing = true;
+
+		if (timer is null)
+		{
+			AlertView.Dismiss();
+			CompleteDismissal();
+			return;
+		}
+
+		timer.Invalidate();
+		timer.Dispose();
+		timer = null;
+
+		AlertView.Disappear(() =>
+		{
+			// An alert that is dismissed while it appears has been shown too, as on Android
+			RaiseShownOnce();
+			CompleteDismissal();
+		});
 	}
 
 	/// <summary>
-	/// Show the <see cref="Alert"/> on the screen
+	/// Show the <see cref="Alert"/> on the screen. <see cref="OnShown"/> is invoked when it has fully appeared.
 	/// </summary>
 	[MemberNotNull(nameof(timer))]
 	public void Show()
@@ -84,11 +112,38 @@ public class Alert
 
 		AlertView.Setup();
 
-		timer = NSTimer.CreateScheduledTimer(Duration, t =>
-		{
-			Dismiss();
-		});
+		// The alert was added to the window when it was created, and may have waited for another alert since
+		AlertView.ParentView.BringSubviewToFront(AlertView);
 
+		// As on Android, the duration counts from the moment the alert is fully visible
+		var secondsBeforeDurationStarts = AlertView.IsShownWithoutAnimation ? 0 : AlertView.Style.SecondsBeforeDurationStarts;
+		timer = NSTimer.CreateTimer(Duration + TimeSpan.FromSeconds(secondsBeforeDurationStarts), t => Dismiss());
+
+		// The common modes: a timer of the default mode does not fire while a finger scrolls
+		NSRunLoop.Main.AddTimer(timer, NSRunLoopMode.Common);
+
+		if (AlertView.AnnouncedText is string announcedText)
+		{
+			PostAnnouncement(announcedText);
+		}
+
+		AlertView.Appear(RaiseShownOnce);
+	}
+
+	void RaiseShownOnce()
+	{
+		if (isShownRaised)
+		{
+			return;
+		}
+
+		isShownRaised = true;
 		OnShown?.Invoke();
+	}
+
+	void CompleteDismissal()
+	{
+		OnDismissed?.Invoke();
+		dismissedSource.TrySetResult();
 	}
 }

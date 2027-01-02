@@ -8,7 +8,10 @@ namespace CommunityToolkit.Maui.Alerts;
 
 public partial class Snackbar
 {
-	static PlatformSnackbar? PlatformSnackbar { get; set; }
+	static readonly AlertQueue<PlatformSnackbar> snackbarQueue = new();
+
+	// Completes when the snackbar that this instance showed last is gone
+	Task dismissedTask = Task.CompletedTask;
 
 	/// <summary>
 	/// Dispose Snackbar
@@ -22,23 +25,19 @@ public partial class Snackbar
 
 		if (isDisposing)
 		{
-			PlatformSnackbar?.Dispose();
+			snackbarQueue.Latest?.Dispose();
 		}
 
 		isDisposed = true;
 	}
 
-	/// <summary>
-	/// Dismiss Snackbar
-	/// </summary>
-	static Task DismissPlatform(CancellationToken token)
+	// As on Android, every Snackbar dismisses the one that is shown, and waits only for its own to be gone
+	async Task DismissPlatform(CancellationToken token)
 	{
 		token.ThrowIfCancellationRequested();
 
-		// Alert.Dismiss invokes OnDismissed, which forgets and disposes the platform snackbar (see OnPlatformSnackbarDismissed)
-		PlatformSnackbar?.Dismiss();
-
-		return Task.CompletedTask;
+		snackbarQueue.Latest?.Dismiss();
+		await dismissedTask.WaitAsync(token);
 	}
 
 	static CGRect GetCornerRadius(CornerRadius cornerRadius)
@@ -54,20 +53,17 @@ public partial class Snackbar
 		await DismissPlatform(token);
 		token.ThrowIfCancellationRequested();
 
-		var cornerRadius = GetCornerRadius(VisualOptions.CornerRadius);
-
 		var anchorView = Anchor?.Handler?.PlatformView as UIView;
-		var padding = GetMaximum(cornerRadius.X, cornerRadius.Y, cornerRadius.Width, cornerRadius.Height);
 		var platformSnackbar = new PlatformSnackbar(Text,
 											VisualOptions.BackgroundColor.ToPlatform(),
-											cornerRadius,
+											GetCornerRadius(VisualOptions.CornerRadius),
 											VisualOptions.TextColor.ToPlatform(),
 											VisualOptions.Font.ToUIFont(),
 											VisualOptions.CharacterSpacing,
 											ActionButtonText,
 											VisualOptions.ActionButtonTextColor.ToPlatform(),
 											VisualOptions.ActionButtonFont.ToUIFont(),
-											padding)
+											padding: 0)
 		{
 			Action = Action,
 			Anchor = Anchor is Page ? null : anchorView,
@@ -78,25 +74,15 @@ public partial class Snackbar
 		};
 		platformSnackbar.OnDismissed = () => OnPlatformSnackbarDismissed(platformSnackbar);
 
-		PlatformSnackbar = platformSnackbar;
-		PlatformSnackbar.Show();
-
-		static T? GetMaximum<T>(params IReadOnlyList<T> items) => items.Max();
+		dismissedTask = platformSnackbar.DismissedTask;
+		snackbarQueue.ShowWhenScreenIsFree(platformSnackbar);
 	}
 
-	// Forget the platform snackbar, so that a later Dismiss or Show does not dismiss it (and raise Dismissed) again, and dispose it, so that
-	// the subscription of its action button no longer keeps it, its AlertView and this Snackbar alive.
+	// Dispose the platform snackbar, so that the subscription of its action button no longer keeps it, its AlertView and this Snackbar alive
 	void OnPlatformSnackbarDismissed(PlatformSnackbar platformSnackbar)
 	{
-		// Alert.Dismiss invokes OnDismissed each time it runs: Dismissed is raised once per platform snackbar
-		platformSnackbar.OnDismissed = null;
-
-		if (PlatformSnackbar == platformSnackbar)
-		{
-			PlatformSnackbar = null;
-		}
-
 		platformSnackbar.Dispose();
+		snackbarQueue.Remove(platformSnackbar);
 		OnDismissed();
 	}
 }

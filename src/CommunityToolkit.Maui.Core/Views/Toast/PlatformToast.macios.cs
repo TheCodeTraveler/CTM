@@ -33,22 +33,54 @@ public class PlatformToast : Alert, IDisposable
 		UIFont font,
 		double characterSpacing,
 		nfloat padding,
-		bool shouldFillAndExpandHorizontally = false) : base(shouldFillAndExpandHorizontally)
+		bool shouldFillAndExpandHorizontally = false)
+		: this(message, backgroundColor, cornerRadius, textColor, font, characterSpacing, GetEqualInsets(padding + DefaultPadding), shouldFillAndExpandHorizontally)
 	{
-		padding += DefaultPadding;
+	}
 
-		messageLabel = new PaddedLabel(padding, padding, padding, padding)
+	internal PlatformToast(
+		string message,
+		UIColor backgroundColor,
+		CGRect cornerRadius,
+		UIColor textColor,
+		UIFont font,
+		double characterSpacing,
+		UIEdgeInsets messagePadding,
+		bool shouldFillAndExpandHorizontally = false,
+		double extraVerticalPaddingForSeveralLines = 0) : base(shouldFillAndExpandHorizontally)
+	{
+		messageLabel = new PaddedLabel(messagePadding.Left, messagePadding.Top, messagePadding.Right, messagePadding.Bottom)
 		{
-			Lines = new IntPtr(0)
+			Lines = new IntPtr(0),
+			ExtraVerticalPaddingForSeveralLines = (nfloat)extraVerticalPaddingForSeveralLines
 		};
 
 		Message = message;
 		TextColor = textColor;
 		Font = font;
 		CharacterSpacing = characterSpacing;
+
+		// After the attributed text of the character spacing, which replaces the line break mode: without it a cut message ends without "…"
+		messageLabel.LineBreakMode = UILineBreakMode.TailTruncation;
+
 		AlertView.VisualOptions.BackgroundColor = backgroundColor;
 		AlertView.VisualOptions.CornerRadius = cornerRadius;
+		AlertView.AnnouncedText = message;
 		AlertView.AddChild(messageLabel);
+
+		if (shouldFillAndExpandHorizontally)
+		{
+			AlertView.Style = AlertViewStyle.CreateSnackbar();
+			return;
+		}
+
+		// As Android's toast: two lines at most, and taps go to the page
+		AlertView.Style = AlertViewStyle.CreateToast();
+		AlertView.UserInteractionEnabled = false;
+		messageLabel.Lines = 2;
+
+		// Android's toast is a window of its own. UIKit adds a page that is presented later above this view
+		AlertView.Layer.ZPosition = 1;
 	}
 
 	/// <summary>
@@ -119,6 +151,8 @@ public class PlatformToast : Alert, IDisposable
 			isDisposed = true;
 		}
 	}
+
+	static UIEdgeInsets GetEqualInsets(nfloat inset) => new(inset, inset, inset, inset);
 
 	static nfloat GetEmFromPx(nfloat defaultFontSize, double currentValue) => 100 * (nfloat)currentValue / defaultFontSize;
 }

@@ -15,6 +15,9 @@ sealed record AlertViewStyle
 	public required AlertAnimation Disappearing { get; init; }
 	public double SecondsBeforeDurationStarts { get; init; }
 
+	// Android's snackbar skips its animations while a screen reader is on. Its system toast does not
+	public bool SkipsAnimationWithScreenReader { get; init; }
+
 	public static AlertViewStyle CreateSnackbar() => new()
 	{
 		SpacingAboveSafeArea = 8,
@@ -28,7 +31,8 @@ sealed record AlertViewStyle
 			new AlertFade(0, 0.35),
 			Scale: new AlertScale(0.8f, 0.35, new CGPoint(0, 0), new CGPoint(0.2, 1))),
 		Disappearing = new AlertAnimation(new AlertFade(0, 0.2)),
-		SecondsBeforeDurationStarts = 0.35
+		SecondsBeforeDurationStarts = 0.35,
+		SkipsAnimationWithScreenReader = true
 	};
 
 	public static AlertViewStyle CreateToast() => new()

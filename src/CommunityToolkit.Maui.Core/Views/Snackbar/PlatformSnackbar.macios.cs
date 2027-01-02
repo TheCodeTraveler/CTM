@@ -5,7 +5,23 @@ namespace CommunityToolkit.Maui.Core.Views;
 /// </summary>
 public class PlatformSnackbar : PlatformToast
 {
-	readonly PaddedButton actionButton;
+	// The paddings of Material's snackbar, in points
+	const double messageSidePadding = 8;
+	const double messageVerticalPadding = 15.5;
+	const double extraVerticalPaddingForSeveralLines = 1.5;
+	const double actionSidePadding = 8;
+	const double actionVerticalPadding = 10;
+	const double minimumActionSize = 48;
+	const double actionLetterSpacingPerPointOfFont = 0.0893;
+	const double maximumWidthOfActionBesideWrappedMessage = 128;
+
+	// Below required, so that an action wider than the screen is shortened and does not leave it
+	const float priorityOfActionWidth = (float)UILayoutPriority.Required - 1;
+
+	readonly PaddedButton? actionButton;
+	readonly string actionButtonText;
+	readonly UIColor actionTextColor;
+	readonly UIFont actionButtonFont;
 
 	/// <summary>
 	/// Initialize <see cref="PlatformSnackbar"/>
@@ -31,19 +47,43 @@ public class PlatformSnackbar : PlatformToast
 		UIColor actionTextColor,
 		UIFont actionButtonFont,
 		nfloat padding)
-		: base(message, backgroundColor, cornerRadius, textColor, textFont, characterSpacing, padding, true)
+		: base(message, backgroundColor, cornerRadius, textColor, textFont, characterSpacing, GetMessagePadding(padding), true, extraVerticalPaddingForSeveralLines)
 	{
-		padding += DefaultPadding;
+		this.actionButtonText = actionButtonText;
+		this.actionTextColor = actionTextColor;
+		this.actionButtonFont = actionButtonFont;
 
-		actionButton = new PaddedButton(padding, padding, padding, padding);
-		actionButton.SetContentCompressionResistancePriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
+		// As on Android, an empty text shows no button
+		if (string.IsNullOrEmpty(actionButtonText))
+		{
+			return;
+		}
+
+		actionButton = new PaddedButton(
+			(nfloat)actionSidePadding + padding,
+			(nfloat)actionVerticalPadding + padding,
+			(nfloat)actionSidePadding + padding,
+			(nfloat)actionVerticalPadding + padding);
+		actionButton.SetContentCompressionResistancePriority(priorityOfActionWidth, UILayoutConstraintAxis.Horizontal);
 		actionButton.SetContentHuggingPriority((float)UILayoutPriority.Required, UILayoutConstraintAxis.Horizontal);
-		ActionButtonText = actionButtonText;
-		ActionTextColor = actionTextColor;
-		ActionButtonFont = actionButtonFont;
+		actionButton.WidthAnchor.ConstraintGreaterThanOrEqualTo((nfloat)minimumActionSize).Active = true;
+		actionButton.HeightAnchor.ConstraintGreaterThanOrEqualTo((nfloat)minimumActionSize).Active = true;
+
+		// The title and its color, which the public properties return. The attributed title adds the letter spacing
+		actionButton.SetTitle(actionButtonText, UIControlState.Normal);
+		actionButton.SetTitleColor(actionTextColor, UIControlState.Normal);
+		actionButton.TitleLabel.Font = actionButtonFont;
+		actionButton.TitleLabel.LineBreakMode = UILineBreakMode.TailTruncation;
+		actionButton.SetAttributedTitle(new NSAttributedString(actionButtonText, new UIStringAttributes
+		{
+			Font = actionButtonFont,
+			ForegroundColor = actionTextColor,
+			KerningAdjustment = (float)(actionLetterSpacingPerPointOfFont * actionButtonFont.PointSize)
+		}), UIControlState.Normal);
 
 		actionButton.TouchUpInside += ActionButton_TouchUpInside;
 		AlertView.AddChild(actionButton);
+		PlaceLongActionBelowMessage(message, actionButton.IntrinsicContentSize.Width);
 	}
 
 	/// <summary>
@@ -56,8 +96,7 @@ public class PlatformSnackbar : PlatformToast
 	/// </summary>
 	public string ActionButtonText
 	{
-		get => actionButton.Title(UIControlState.Normal) ?? string.Empty;
-		private init => actionButton.SetTitle(value, UIControlState.Normal);
+		get => actionButtonText;
 	}
 
 	/// <summary>
@@ -65,8 +104,7 @@ public class PlatformSnackbar : PlatformToast
 	/// </summary>
 	public UIColor ActionTextColor
 	{
-		get => actionButton.TitleColor(UIControlState.Normal);
-		private init => actionButton.SetTitleColor(value, UIControlState.Normal);
+		get => actionTextColor;
 	}
 
 	/// <summary>
@@ -74,8 +112,7 @@ public class PlatformSnackbar : PlatformToast
 	/// </summary>
 	public UIFont ActionButtonFont
 	{
-		get => actionButton.TitleLabel.Font;
-		private init => actionButton.TitleLabel.Font = value;
+		get => actionButtonFont;
 	}
 
 	/// <summary>
@@ -84,7 +121,7 @@ public class PlatformSnackbar : PlatformToast
 	/// <param name="isDisposing"></param>
 	protected override void Dispose(bool isDisposing)
 	{
-		if (isDisposing)
+		if (isDisposing && actionButton is not null)
 		{
 			actionButton.TouchUpInside -= ActionButton_TouchUpInside;
 		}
@@ -92,15 +129,28 @@ public class PlatformSnackbar : PlatformToast
 		base.Dispose(isDisposing);
 	}
 
+	static UIEdgeInsets GetMessagePadding(nfloat padding) => new(
+		(nfloat)messageVerticalPadding + padding,
+		(nfloat)messageSidePadding + padding,
+		(nfloat)messageVerticalPadding + padding,
+		(nfloat)messageSidePadding + padding);
+
+	// Material moves a wide action below a message that does not fit on one line beside it
+	void PlaceLongActionBelowMessage(string message, nfloat actionWidth)
+	{
+		if (actionWidth > maximumWidthOfActionBesideWrappedMessage)
+		{
+			AlertView.MinimumWidthForActionBesideMessage = message.Contains('\n', StringComparison.Ordinal)
+				? nfloat.MaxValue
+				: AlertView.Children[0].IntrinsicContentSize.Width + actionWidth + (2 * AlertView.Style.ContentInset);
+		}
+	}
+
 	void ActionButton_TouchUpInside(object? sender, EventArgs e)
 	{
 		Action?.Invoke();
 
-		// Alert.Dismiss also stops the timer and invokes OnDismissed. The Action may have dismissed the alert already (for example
-		// Snackbar.Dismiss, or the Show of the next snackbar): dismissing it again would invoke OnDismissed a second time
-		if (AlertView.Superview is not null)
-		{
-			Dismiss();
-		}
+		// Does nothing when the Action has dismissed the alert already
+		Dismiss();
 	}
 }

@@ -8,10 +8,16 @@ namespace CommunityToolkit.Maui.Core.Views;
 /// <param name="shouldFillAndExpandHorizontally">Should stretch container horizontally to fit the screen</param>
 public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 {
-	const int spacingBesideSafeArea = 10;
+	// Android ends the message 2 above the box of an action below it. Both insets of a message of several lines are 17
+	const double spacingAboveActionBelowMessage = -15;
+
+	// Between the hugging of the message, which must not narrow the view, and its compression resistance, so that long text widens it
+	const float priorityOfMinimumWidthInWideWindow = 500;
 
 	readonly List<UIView> children = [];
 	readonly bool shouldFillAndExpandHorizontally = shouldFillAndExpandHorizontally;
+
+	bool isWideWindow;
 
 	/// <summary>
 	/// Parent UIView: the key window, or the window of the anchor once the <see cref="Alert"/> is shown
@@ -36,6 +42,16 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	public UIView? AnchorView { get; set; }
 
 	internal AlertViewStyle Style { get; set; } = AlertViewStyle.CreateSnackbar() with { MinimumWidthInWideWindow = null, MaximumWidthInWideWindow = null };
+
+	// Below this width, the action goes under the message. 0: it is always beside it
+	internal nfloat MinimumWidthForActionBesideMessage { get; set; }
+
+	// What VoiceOver says when the alert appears
+	internal string? AnnouncedText { get; set; }
+
+	internal Func<bool> IsScreenReaderRunning { get; set; } = static () => UIAccessibility.IsVoiceOverRunning;
+
+	internal bool IsShownWithoutAnimation => Style.SkipsAnimationWithScreenReader && IsScreenReaderRunning();
 
 	/// <summary>
 	/// Container of <see cref="AlertView"/>
@@ -73,21 +89,124 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	/// <inheritdoc />
 	public override void LayoutSubviews()
 	{
+		PlaceAction();
 		base.LayoutSubviews();
 		PlaceAgainIfTheSafeAreaChanged();
 	}
 
+	// Changes only alpha and transform, so it needs no layout: Show can run while UIKit lays out the page
+	internal void Appear(Action handleAppeared)
+	{
+		if (IsShownWithoutAnimation)
+		{
+			handleAppeared();
+			return;
+		}
+
+		Alpha = 0;
+		if (Style.Appearing.TextFade is not null)
+		{
+			Container.Alpha = 0;
+		}
+
+		if (Style.Appearing.Scale is AlertScale scale && !UIAccessibility.IsReduceMotionEnabled)
+		{
+			Transform = CGAffineTransform.MakeScale(scale.Smallest, scale.Smallest);
+		}
+
+		Play(Style.Appearing, alpha: 1, CGAffineTransform.MakeIdentity(), handleAppeared);
+	}
+
+	internal void Disappear(Action handleDisappeared)
+	{
+		// Not on this view: the second tap of a double tap on the action would reach the page behind it
+		Container.UserInteractionEnabled = false;
+
+		// Without a window there is nothing to see, and UIKit must not keep the caller waiting
+		if (Window is null || IsShownWithoutAnimation)
+		{
+			Dismiss();
+			handleDisappeared();
+			return;
+		}
+
+		var smallest = Style.Disappearing.Scale?.Smallest ?? 1;
+		Play(Style.Disappearing, alpha: 0, CGAffineTransform.MakeScale(smallest, smallest), () =>
+		{
+			Dismiss();
+			handleDisappeared();
+		});
+	}
+
+	void Play(AlertAnimation animation, nfloat alpha, CGAffineTransform transform, Action handleEnded)
+	{
+		// Without AllowUserInteraction, UIKit ignores taps on a snackbar's action while it appears
+		const UIViewAnimationOptions options = UIViewAnimationOptions.CurveLinear | UIViewAnimationOptions.BeginFromCurrentState | UIViewAnimationOptions.AllowUserInteraction;
+
+		// Container and not the label: Toast.Dispose can dispose the label while the toast is shown
+		if (animation.TextFade is AlertFade textFade)
+		{
+			UIView.Animate(textFade.Duration, textFade.Delay, options, () => Container.Alpha = alpha, static () => { });
+		}
+
+		UIView.Animate(animation.Fade.Duration, animation.Fade.Delay, options, () => Alpha = alpha, handleEnded);
+
+		if (animation.Scale is not AlertScale scale || UIAccessibility.IsReduceMotionEnabled)
+		{
+			return;
+		}
+
+		var animator = new UIViewPropertyAnimator(scale.Duration, new UICubicTimingParameters(scale.FirstControlPoint, scale.SecondControlPoint));
+		animator.AddAnimations(() => Transform = transform);
+		animator.StartAnimation();
+	}
+
+	// Only changes Container: Snackbar.Dispose disposes the message label, also while the snackbar is shown
+	void PlaceAction()
+	{
+		var axis = !isWideWindow && Bounds.Width < MinimumWidthForActionBesideMessage
+			? UILayoutConstraintAxis.Vertical
+			: UILayoutConstraintAxis.Horizontal;
+
+		if (axis == Container.Axis)
+		{
+			return;
+		}
+
+		var isBelow = axis is UILayoutConstraintAxis.Vertical;
+		Container.Axis = axis;
+		Container.Alignment = isBelow ? UIStackViewAlignment.Trailing : UIStackViewAlignment.Fill;
+		Container.Distribution = isBelow ? UIStackViewDistribution.Fill : UIStackViewDistribution.EqualSpacing;
+		Container.Spacing = isBelow ? (nfloat)spacingAboveActionBelowMessage : 0;
+	}
+
 	void SetHorizontalConstraints()
 	{
-		if (shouldFillAndExpandHorizontally)
+		isWideWindow = ParentView.Bounds.Width >= 600 && ParentView.TraitCollection.VerticalSizeClass is not UIUserInterfaceSizeClass.Compact;
+		var maximumWidth = isWideWindow ? Style.MaximumWidthInWideWindow ?? Style.MaximumWidth : Style.MaximumWidth;
+		var fitsItsText = !shouldFillAndExpandHorizontally || (isWideWindow && Style.MaximumWidthInWideWindow is not null);
+
+		if (fitsItsText)
 		{
-			LeadingAnchor.ConstraintEqualTo(ParentView.SafeLeadingAnchor(), spacingBesideSafeArea).Active = true;
-			TrailingAnchor.ConstraintEqualTo(ParentView.SafeTrailingAnchor(), -spacingBesideSafeArea).Active = true;
+			LeadingAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeLeadingAnchor(), Style.SpacingBesideSafeArea).Active = true;
+			TrailingAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeTrailingAnchor(), -Style.SpacingBesideSafeArea).Active = true;
 		}
 		else
 		{
-			LeadingAnchor.ConstraintGreaterThanOrEqualTo(ParentView.SafeLeadingAnchor(), spacingBesideSafeArea).Active = true;
-			TrailingAnchor.ConstraintLessThanOrEqualTo(ParentView.SafeTrailingAnchor(), -spacingBesideSafeArea).Active = true;
+			LeadingAnchor.ConstraintEqualTo(ParentView.SafeLeadingAnchor(), Style.SpacingBesideSafeArea).Active = true;
+			TrailingAnchor.ConstraintEqualTo(ParentView.SafeTrailingAnchor(), -Style.SpacingBesideSafeArea).Active = true;
+		}
+
+		if (maximumWidth is nfloat maximum)
+		{
+			WidthAnchor.ConstraintLessThanOrEqualTo(maximum).Active = true;
+		}
+
+		if (isWideWindow && Style.MinimumWidthInWideWindow is nfloat minimum)
+		{
+			var minimumWidthConstraint = WidthAnchor.ConstraintEqualTo(minimum);
+			minimumWidthConstraint.Priority = priorityOfMinimumWidthInWideWindow;
+			minimumWidthConstraint.Active = true;
 		}
 
 		CenterXAnchor.ConstraintEqualTo(ParentView.SafeCenterXAnchor()).Active = true;
@@ -107,6 +226,18 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	{
 		TranslatesAutoresizingMaskIntoConstraints = false;
 		AddSubview(Container);
+
+		// A message with short lines would otherwise sit at the trailing side above its action
+		if (MinimumWidthForActionBesideMessage > 0)
+		{
+			Container.ArrangedSubviews[0].LeadingAnchor.ConstraintEqualTo(Container.LeadingAnchor).Active = true;
+		}
+
+		// No shadow path: Core Animation takes the shape from the drawn box, so it fits every corner radius and follows a rotation
+		Layer.ShadowColor = UIColor.Black.CGColor;
+		Layer.ShadowOpacity = Style.Shadow.Opacity;
+		Layer.ShadowOffset = Style.Shadow.Offset;
+		Layer.ShadowRadius = Style.Shadow.Radius;
 
 		var subView = new RoundedView(
 			VisualOptions.CornerRadius.X,

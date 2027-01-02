@@ -2,14 +2,16 @@
 using CommunityToolkit.Maui.Core;
 using CommunityToolkit.Maui.Core.Views;
 using CoreGraphics;
-using Microsoft.Maui.Platform;
 using UIKit;
 
 namespace CommunityToolkit.Maui.Alerts;
 
 public partial class Toast
 {
-	static PlatformToast? PlatformToast { get; set; }
+	// Android 12 and later draw a text toast of an app in these colors, also in dark mode, with this corner radius and these paddings
+	const int cornerRadiusOfToast = 28;
+
+	static readonly AlertQueue<PlatformToast> toastQueue = new();
 
 	/// <summary>
 	/// Dispose Toast
@@ -23,7 +25,7 @@ public partial class Toast
 
 		if (isDisposing)
 		{
-			PlatformToast?.Dispose();
+			toastQueue.Latest?.Dispose();
 		}
 
 		isDisposed = true;
@@ -33,17 +35,7 @@ public partial class Toast
 	{
 		token.ThrowIfCancellationRequested();
 
-		if (PlatformToast is null)
-		{
-			return;
-		}
-
-		PlatformToast.Dismiss();
-	}
-
-	static CGRect CreateCornerRadius(int radius = 4)
-	{
-		return new CGRect(radius, radius, radius, radius);
+		toastQueue.Latest?.Dismiss();
 	}
 
 	/// <summary>
@@ -51,27 +43,23 @@ public partial class Toast
 	/// </summary>
 	void ShowPlatform(CancellationToken token)
 	{
-		DismissPlatform(token);
 		token.ThrowIfCancellationRequested();
 
-		var cornerRadius = CreateCornerRadius();
-		var padding = GetMaximum(cornerRadius.X, cornerRadius.Y, cornerRadius.Width, cornerRadius.Height);
 		var font = UIFont.SystemFontOfSize((NFloat)TextSize)
 			?? throw new InvalidOperationException("Unable to create the toast font.");
 
-		PlatformToast = new PlatformToast(Text,
-											AlertDefaults.BackgroundColor.ToPlatform(),
-											cornerRadius,
-											AlertDefaults.TextColor.ToPlatform(),
+		var platformToast = new PlatformToast(Text,
+											UIColor.FromRGB(238, 237, 244),
+											new CGRect(cornerRadiusOfToast, cornerRadiusOfToast, cornerRadiusOfToast, cornerRadiusOfToast),
+											UIColor.FromRGB(26, 27, 33),
 											font,
 											AlertDefaults.CharacterSpacing,
-											padding)
+											new UIEdgeInsets(13, 16, 13, 16))
 		{
 			Duration = GetDuration(Duration)
 		};
+		platformToast.OnDismissed = () => toastQueue.Remove(platformToast);
 
-		PlatformToast.Show();
-
-		static T? GetMaximum<T>(params IReadOnlyList<T> items) => items.Max();
+		toastQueue.ShowWhenScreenIsFree(platformToast);
 	}
 }
