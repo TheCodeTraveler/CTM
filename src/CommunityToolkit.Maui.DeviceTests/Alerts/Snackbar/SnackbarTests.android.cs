@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Android.Content.PM;
 using Android.Graphics;
 using Android.Graphics.Drawables;
@@ -1077,7 +1078,7 @@ public partial class SnackbarTests
 				}
 
 				// Act
-				Assert.True(await fieldAtTheBottom.HideKeyboardAsync(), "The keyboard was not asked to close.");
+				await RequestTheKeyboardToCloseAsync(fieldAtTheBottom);
 
 				// Assert
 				await AssertEventually(() => GetKeyboardHeight(decorView) == 0, timeout: 10000, message: "The keyboard did not close.");
@@ -1414,7 +1415,7 @@ public partial class SnackbarTests
 			using var animationStarts = new KeyboardAnimationRecorder(decorView, recorder);
 
 			// Act
-			Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
+			await RequestTheKeyboardToCloseAsync(fieldAtTheTop);
 			await AssertEventually(() => GetBottomOnScreen(snackbarView) > bottomAboveKeyboard + (wayDown / 8), timeout: 10000, interval: 10, message: "The snackbar did not start to go down.");
 			await ShowKeyboardAsync(fieldAtTheTop, decorView);
 
@@ -1469,7 +1470,7 @@ public partial class SnackbarTests
 				using var closingRecorder = new DrawnFrameRecorder(snackbarView);
 
 				// Act
-				Assert.True(await field.HideKeyboardAsync(), "The keyboard was not asked to close.");
+				await RequestTheKeyboardToCloseAsync(field);
 
 				// Assert
 				await AssertEndsAtAsync(snackbarView, () => bottomWithoutKeyboard, "above the navigation bar");
@@ -1535,7 +1536,7 @@ public partial class SnackbarTests
 			await ShowKeyboardAsync(fieldAtTheTop, decorView);
 			await AssertEndsAboveTheKeyboardAsync(snackbarView, decorView);
 			await AssertFillsTheFreeHeightAsync(snackbarView);
-			Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
+			await RequestTheKeyboardToCloseAsync(fieldAtTheTop);
 			await AssertEventually(() => GetKeyboardHeight(decorView) == 0, timeout: 10000, message: "The keyboard did not close.");
 			await AssertFillsTheFreeHeightAsync(snackbarView);
 
@@ -2740,6 +2741,20 @@ public partial class SnackbarTests
 		Assert.Fail($"The keyboard did not open after {maximumRequests} requests: {SoftKeyboardHelpers.Describe()}.");
 	}
 
+	// Android refuses the request while an input method that starts for the first time still connects to the field
+	static async Task RequestTheKeyboardToCloseAsync(Entry field)
+	{
+		const int timeoutInMilliseconds = 5000;
+		const int pollIntervalInMilliseconds = 100;
+		var stopwatch = Stopwatch.StartNew();
+
+		while (!await field.HideKeyboardAsync())
+		{
+			Assert.True(stopwatch.ElapsedMilliseconds < timeoutInMilliseconds, $"The keyboard was not asked to close: {SoftKeyboardHelpers.Describe()}.");
+			await Task.Delay(pollIntervalInMilliseconds);
+		}
+	}
+
 	// Null when the keyboard stopped before the message was limited, as on a busy emulator: that says nothing about the snackbar
 	static async Task<IReadOnlyList<int>?> GetLineLimitsOfASnackbarShownWhileTheKeyboardMovesAsync(Entry field, View decorView, bool isOpening)
 	{
@@ -2760,7 +2775,7 @@ public partial class SnackbarTests
 		}
 		else
 		{
-			Assert.True(await field.HideKeyboardAsync(), "The keyboard was not asked to close.");
+			await RequestTheKeyboardToCloseAsync(field);
 		}
 
 		await AssertEventually(() => keyboardAnimation.StartCount > 0, timeout: 10000, interval: 10, message: "The keyboard did not start to move.");
