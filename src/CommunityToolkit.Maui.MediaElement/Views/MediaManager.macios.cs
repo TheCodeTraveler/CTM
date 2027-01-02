@@ -41,7 +41,7 @@ public partial class MediaManager : IDisposable
 	bool showsArtworkPoster;
 
 	// Before iOS 26, a player that is told to play or pause while its media loads can report Paused all the time, and carries all of it out again once
-	// the media has loaded, or still has the previous media (IsItemWaitingForItsAsset). So it is told to play only then
+	// the media has loaded. It can also still have the previous media (IsItemWaitingForItsAsset). So it is told to play only once its media has loaded
 	bool MustPlayWaitForMedia => !OperatingSystem.IsIOSVersionAtLeast(26) && PlayerItem?.Status is AVPlayerItemStatus.Unknown;
 
 	bool IsPlayWaitingForMedia => isPlayPostponed && MustPlayWaitForMedia;
