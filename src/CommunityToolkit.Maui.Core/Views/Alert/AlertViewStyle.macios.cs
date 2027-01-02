@@ -1,0 +1,62 @@
+namespace CommunityToolkit.Maui.Core.Views;
+
+// What AlertView does differently for a snackbar and a toast. The numbers are those of Android 16
+sealed record AlertViewStyle
+{
+	public required nfloat SpacingAboveSafeArea { get; init; }
+	public required nfloat SpacingBesideSafeArea { get; init; }
+	public required nfloat ContentInset { get; init; }
+	public required nfloat MinimumHeight { get; init; }
+	public nfloat? MaximumWidth { get; init; }
+	public nfloat? MinimumWidthInWideWindow { get; init; }
+	public nfloat? MaximumWidthInWideWindow { get; init; }
+	public required AlertShadow Shadow { get; init; }
+	public required AlertAnimation Appearing { get; init; }
+	public required AlertAnimation Disappearing { get; init; }
+	public double SecondsBeforeDurationStarts { get; init; }
+
+	public static AlertViewStyle CreateSnackbar() => new()
+	{
+		SpacingAboveSafeArea = 8,
+		SpacingBesideSafeArea = 8,
+		ContentInset = 8,
+		MinimumHeight = 48,
+		MinimumWidthInWideWindow = 320,
+		MaximumWidthInWideWindow = 576,
+		Shadow = new AlertShadow(0.23f, new CGSize(0, 8), 5.5f),
+		Appearing = new AlertAnimation(
+			new AlertFade(0, 0.35),
+			Scale: new AlertScale(0.8f, 0.35, new CGPoint(0, 0), new CGPoint(0.2, 1))),
+		Disappearing = new AlertAnimation(new AlertFade(0, 0.2)),
+		SecondsBeforeDurationStarts = 0.35
+	};
+
+	public static AlertViewStyle CreateToast() => new()
+	{
+		SpacingAboveSafeArea = 48,
+		SpacingBesideSafeArea = 16,
+
+		// The toast's label has all of its padding
+		ContentInset = 0,
+		MinimumHeight = 44,
+		MaximumWidth = 320,
+		MaximumWidthInWideWindow = 580,
+		Shadow = new AlertShadow(0.22f, new CGSize(0, 2.5), 1.75f),
+		Appearing = new AlertAnimation(
+			new AlertFade(0, 0.066),
+			new AlertFade(0.05, 0.283),
+			new AlertScale(0.9f, 0.333, new CGPoint(0, 0), new CGPoint(0, 1))),
+		Disappearing = new AlertAnimation(
+			new AlertFade(0.15, 0.1),
+			new AlertFade(0, 0.166),
+			new AlertScale(0.9f, 0.25, new CGPoint(0.3, 0), new CGPoint(1, 1)))
+	};
+}
+
+readonly record struct AlertShadow(float Opacity, CGSize Offset, nfloat Radius);
+
+sealed record AlertAnimation(AlertFade Fade, AlertFade? TextFade = null, AlertScale? Scale = null);
+
+readonly record struct AlertFade(double Delay, double Duration);
+
+readonly record struct AlertScale(nfloat Smallest, double Duration, CGPoint FirstControlPoint, CGPoint SecondControlPoint);

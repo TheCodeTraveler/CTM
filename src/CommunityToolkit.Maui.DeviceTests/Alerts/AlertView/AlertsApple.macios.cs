@@ -25,7 +25,7 @@ static class AlertsApple
 
 	public static UIStackView GetContainer(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<UIStackView>());
 
-	public static RoundedView GetBackground(this AlertView alertView) => Assert.Single(alertView.GetContainer().Subviews.OfType<RoundedView>());
+	public static RoundedView GetBackground(this AlertView alertView) => Assert.Single(alertView.Subviews.OfType<RoundedView>());
 
 	public static PaddedLabel GetLabel(this AlertView alertView) => Assert.Single(alertView.Children.OfType<PaddedLabel>());
 
