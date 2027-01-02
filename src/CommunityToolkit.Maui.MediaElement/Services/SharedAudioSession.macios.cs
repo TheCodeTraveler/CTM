@@ -72,7 +72,7 @@ static class SharedAudioSession
 		}
 	}
 
-	internal static bool TryPostponeUntilDeactivated(Action action)
+	internal static bool TryPostponeUntilDeactivated(Action runPostponedWork)
 	{
 		lock (sessionLock)
 		{
@@ -81,7 +81,7 @@ static class SharedAudioSession
 				return false;
 			}
 
-			waitingActions.Add(action);
+			waitingActions.Add(runPostponedWork);
 			return true;
 		}
 	}
@@ -316,9 +316,9 @@ static class SharedAudioSession
 			actionsAfterDeactivation = null;
 		}
 
-		foreach (var waitingAction in waitingActions)
+		foreach (var runWaitingWork in waitingActions)
 		{
-			waitingAction();
+			runWaitingWork();
 		}
 	}
 
