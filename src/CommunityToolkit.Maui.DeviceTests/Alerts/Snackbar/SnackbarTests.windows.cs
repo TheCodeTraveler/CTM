@@ -171,8 +171,7 @@ public partial class SnackbarTests
 		});
 	}
 
-	// Android hides the action and iOS and Mac Catalyst keep an empty, padded button for this input (SnackbarTests.EmptyActionButtonText*):
-	// the platforms differ.
+	// Android, iOS and Mac Catalyst show no button for this input. Windows builds one without content.
 	[Fact]
 	public async Task EmptyActionButtonTextBuildsAButtonWithoutContent()
 	{

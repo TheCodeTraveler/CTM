@@ -15,12 +15,15 @@ public partial class ToastTests
 	[Fact]
 	public async Task ShowAddsOneAlertViewWithAMessageLabelAndNoActionButton()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Act
 			await Toast.Make("Structure").Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			Assert.Same(AlertsApple.KeyWindow, alertView.Superview);
 			Assert.Single(alertView.Children.OfType<PaddedLabel>());
@@ -95,12 +98,15 @@ public partial class ToastTests
 	[Fact]
 	public async Task ToastIsCenteredInTheSafeAreaAndDoesNotFillTheWidth()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Act
 			await Toast.Make("Centered").Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
@@ -220,6 +226,7 @@ public partial class ToastTests
 	[Fact]
 	public async Task DismissLeavesTheSnackbarThatIsShownAlone()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -227,8 +234,10 @@ public partial class ToastTests
 			await Snackbar.Make("Snackbar stays", () => { }, "Undo", TimeSpan.FromSeconds(30)).Show();
 			await Toast.Make("Toast goes", ToastDuration.Long).Show();
 
+			// Act
 			await Toast.Make("Other").Dismiss();
 
+			// Assert
 			await AssertEventually(() => GetPlatformToast() is null, timeout: 10000, message: "The toast was never dismissed.");
 			Assert.Equal(new[] { "Snackbar stays" }, AlertsApple.GetAlertViews().Select(alertView => alertView.GetLabel().Text).ToArray());
 		});
@@ -299,6 +308,7 @@ public partial class ToastTests
 	[Fact]
 	public async Task SecondDisposeOfTheSameToastDoesNotDisposeALaterPlatformToast()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -309,8 +319,10 @@ public partial class ToastTests
 			await ShowAndWaitForDisplayAsync(new Toast { Text = "Second", Duration = ToastDuration.Long });
 			var laterPlatformToast = Assert.IsType<PlatformToast>(GetPlatformToast(), exactMatch: false);
 
+			// Act
 			first.Dispose();
 
+			// Assert
 			Assert.False(AlertsApple.IsDisposed(laterPlatformToast));
 			Assert.Equal(new[] { "Second" }, await GetDisplayedTextsAsync());
 		});

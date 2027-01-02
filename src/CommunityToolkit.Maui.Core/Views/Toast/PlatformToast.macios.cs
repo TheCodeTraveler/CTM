@@ -11,6 +11,7 @@ public class PlatformToast : Alert, IDisposable
 	internal const float DefaultPadding = 10;
 
 	const float spacingBesideTheIcon = 10;
+	const float spacingBeforeTheIcon = 16;
 
 	readonly PaddedLabel messageLabel;
 
@@ -94,7 +95,8 @@ public class PlatformToast : Alert, IDisposable
 		}
 
 		// As Android's toast: two lines at most, and taps go to the page
-		AlertView.Style = AlertViewStyle.CreateToast();
+		var toastStyle = AlertViewStyle.CreateToast();
+		AlertView.Style = appIconView is null ? toastStyle : toastStyle with { LeadingContentInset = spacingBeforeTheIcon };
 		AlertView.UserInteractionEnabled = false;
 		messageLabel.Lines = 2;
 

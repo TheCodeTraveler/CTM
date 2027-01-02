@@ -2,24 +2,26 @@ namespace CommunityToolkit.Maui.Core.Views;
 
 readonly record struct AlertShadow(float Opacity, CGSize Offset, nfloat Radius);
 
-// The shadow falls PerPointFromTheTop * (bottom edge in the window) + AtTheTop points down, but at most Largest
-readonly record struct AlertShadowByHeight(double PerPointFromTheTop, double AtTheTop, double Largest);
+// The shadow falls PerPointFromTheTop * (bottom edge in the window) + AtTheTop points down, but at most MaximumOffset
+readonly record struct AlertShadowByBottomEdge(double PerPointFromTheTop, double AtTheTop, double MaximumOffset);
 
 readonly record struct AlertFade(double Delay, double Duration);
 
 readonly record struct AlertScale(nfloat Smallest, double Duration, CGPoint FirstControlPoint, CGPoint SecondControlPoint);
+
 // What AlertView does differently for a snackbar and a toast. The numbers are those of Android 16
 sealed record AlertViewStyle
 {
 	public required nfloat SpacingAboveSafeArea { get; init; }
 	public required nfloat SpacingBesideSafeArea { get; init; }
 	public required nfloat ContentInset { get; init; }
+	public required nfloat LeadingContentInset { get; init; }
 	public required nfloat MinimumHeight { get; init; }
 	public nfloat? MaximumWidth { get; init; }
 	public nfloat? MinimumWidthInWideWindow { get; init; }
 	public nfloat? MaximumWidthInWideWindow { get; init; }
 	public required AlertShadow Shadow { get; init; }
-	public AlertShadowByHeight? ShadowByHeight { get; init; }
+	public AlertShadowByBottomEdge? ShadowByBottomEdge { get; init; }
 	public required AlertAnimation Appearing { get; init; }
 	public required AlertAnimation Disappearing { get; init; }
 	public double SecondsBeforeDurationStarts { get; init; }
@@ -35,11 +37,12 @@ sealed record AlertViewStyle
 		SpacingAboveSafeArea = 8,
 		SpacingBesideSafeArea = 8,
 		ContentInset = 8,
+		LeadingContentInset = 8,
 		MinimumHeight = 48,
 		MinimumWidthInWideWindow = 320,
 		MaximumWidthInWideWindow = 576,
 		Shadow = new AlertShadow(0.23f, new CGSize(0, 8), 5.5f),
-		ShadowByHeight = new AlertShadowByHeight(0.0123, -2.6, 8.4),
+		ShadowByBottomEdge = new AlertShadowByBottomEdge(0.0123, -2.6, 8.4),
 		Appearing = new AlertAnimation(
 			new AlertFade(0, 0.35),
 			Scale: new AlertScale(0.8f, 0.35, new CGPoint(0, 0), new CGPoint(0.2, 1))),
@@ -55,6 +58,7 @@ sealed record AlertViewStyle
 
 		// The toast's label has all of its padding
 		ContentInset = 0,
+		LeadingContentInset = 0,
 		MinimumHeight = 44,
 		MaximumWidth = 320,
 		MaximumWidthInWideWindow = 580,

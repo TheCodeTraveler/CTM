@@ -19,12 +19,15 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task ShowAddsOneAlertViewToTheKeyWindowWithTheLabelBeforeTheButton()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Act
 			await Snackbar.Make("Structure", () => { }, "Undo", longDuration).Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			Assert.Same(AlertsApple.KeyWindow, alertView.Superview);
 			Assert.Equal(2, alertView.Children.Count);
@@ -55,6 +58,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task VisualOptionsAreAppliedToTheAlertViewParts()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -70,8 +74,10 @@ public partial class SnackbarTests
 				ActionButtonFont = Font.OfSize("Georgia", 18)
 			};
 
+			// Act
 			await Snackbar.Make("Styled", () => { }, "Act", longDuration, options).Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			var label = alertView.GetLabel();
 			AlertsApple.AssertColor(200 / 255d, 10 / 255d, 20 / 255d, 1, alertView.GetBackground().BackgroundColor);
@@ -114,12 +120,15 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task DefaultVisualOptionsUseTheAlertDefaults()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Act
 			await Snackbar.Make("Defaults", duration: longDuration).Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			AlertsApple.AssertColor(211 / 255d, 211 / 255d, 211 / 255d, 1, alertView.GetBackground().BackgroundColor);
 			AlertsApple.AssertColor(0, 0, 0, 1, alertView.GetLabel().TextColor);
@@ -224,6 +233,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task LongMessagesWrapOntoSeveralLines()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -235,10 +245,12 @@ public partial class SnackbarTests
 			await Snackbar.Make(string.Empty).Dismiss();
 			await AlertsApple.WaitForNoAlertViewAsync();
 
+			// Act
 			await Snackbar.Make(string.Join(' ', Enumerable.Repeat("A very long snackbar message that has to wrap.", 40)), () => { }, "Undo", longDuration).Show();
 			var longAlertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(longAlertView);
 
+			// Assert
 			Assert.Equal(0, (int)longAlertView.GetLabel().Lines);
 			Assert.True(longAlertView.Frame.Height > shortHeight + 30, $"A long message should wrap onto several lines: {longAlertView.Frame.Height} is not taller than {shortHeight} plus two more lines.");
 		});
@@ -248,12 +260,15 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task VeryLongSnackbarStaysWithinTheSafeArea()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Act
 			await Snackbar.Make(string.Join(' ', Enumerable.Repeat("A very long snackbar message that has to wrap.", 400)), () => { }, "Undo", longDuration).Show();
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
@@ -319,14 +334,18 @@ public partial class SnackbarTests
 	public async Task DismissOffTheUiThreadThrowsUIKitThreadAccessExceptionAndKeepsTheSnackbar()
 	{
 		Skip.IfNot(UIApplication.CheckForIllegalCrossThreadCalls, "UIKit does not check the thread of its callers in this build.");
+
+		// Arrange
 		SetupBuilder();
 		using var recorder = new SnackbarEventRecorder();
 		var snackbar = Snackbar.Make("Stays", duration: longDuration);
 		await InvokeOnMainThreadAsync(() => snackbar.Show());
 		await AssertHelpers.AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
 
+		// Act & Assert
 		await Assert.ThrowsAsync<UIKitThreadAccessException>(() => Task.Run(() => snackbar.Dismiss()));
 
+		// Assert
 		await InvokeOnMainThreadAsync(async () =>
 		{
 			Assert.Equal(new[] { "Stays" }, await GetVisibleMessagesAsync());
@@ -351,11 +370,11 @@ public partial class SnackbarTests
 			using var recorder = new SnackbarEventRecorder();
 
 			// Act
-			var secondShow = snackbar.Show(cancellationTokenSource.Token);
+			var secondShowTask = snackbar.Show(cancellationTokenSource.Token);
 			await cancellationTokenSource.CancelAsync();
 
 			// Assert
-			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondShow);
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => secondShowTask);
 			await AlertsApple.WaitForNoAlertViewAsync();
 			Assert.Null(GetPlatformSnackbar());
 			Assert.False(Snackbar.IsShown);
@@ -409,6 +428,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task DisplaySnackbarExtensionForwardsTheVisualOptionsAndTheDurationToThePlatform()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -421,10 +441,12 @@ public partial class SnackbarTests
 				ActionButtonTextColor = Color.FromRgb(30, 200, 40)
 			};
 
+			// Act
 			var before = NSDate.Now.SecondsSinceReferenceDate;
 			await anchor.DisplaySnackbar("Styled by the extension", () => { }, "Act", TimeSpan.FromMilliseconds(12345), options);
 			var after = NSDate.Now.SecondsSinceReferenceDate;
 
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			AlertsApple.AssertColor(200 / 255d, 10 / 255d, 20 / 255d, 1, alertView.GetBackground().BackgroundColor);
 			AlertsApple.AssertColor(10 / 255d, 20 / 255d, 200 / 255d, 1, alertView.GetLabel().TextColor);
@@ -510,6 +532,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task SecondDisposeOfTheSameSnackbarDoesNotDisposeALaterPlatformSnackbar()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
@@ -520,11 +543,37 @@ public partial class SnackbarTests
 			var actionCount = 0;
 			await new Snackbar { Text = "Second", Action = () => actionCount++, Duration = longDuration }.Show();
 
+			// Act
 			first.Dispose();
 			await AssertHelpers.AssertEventually(() => AlertsApple.GetAlertViews().Count is 1, timeout: 10000, message: "The first snackbar never left.");
 			Assert.True(await ClickVisibleActionAsync(), "No snackbar action button was found to click.");
 
+			// Assert
 			Assert.Equal(1, actionCount);
+		});
+	}
+
+	[Fact]
+	public async Task DisposeKeepsTheActionOfTheSnackbarThatAnotherInstanceShows()
+	{
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var actionCount = 0;
+			var first = new Snackbar { Text = "First", Duration = longDuration };
+			await first.Show();
+			await new Snackbar { Text = "Second", Action = () => actionCount++, Duration = longDuration }.Show();
+
+			// Act
+			first.Dispose();
+			await AssertHelpers.AssertEventually(() => AlertsApple.GetAlertViews().Count is 1, timeout: 10000, message: "The first snackbar never left.");
+			Assert.True(await ClickVisibleActionAsync(), "No snackbar action button was found to click.");
+
+			// Assert
+			Assert.Equal(1, actionCount);
+			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 	}
 

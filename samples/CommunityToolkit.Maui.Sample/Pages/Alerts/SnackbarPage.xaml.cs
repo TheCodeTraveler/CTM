@@ -120,8 +120,8 @@ public partial class SnackbarPage : BasePage<SnackbarViewModel>
 
 			var modalPage = new ContentPage
 			{
-				// A Snackbar anchored to a View appears above that View (on iOS and MacCatalyst, below it when there is no room above it),
-				// so the buttons are at the bottom of the Page, and the Back button is below the anchor, where the Snackbar does not cover it
+				// Without room above its anchor, a Snackbar appears at the bottom of the screen, where it would cover a button:
+				// so the buttons are at the bottom of the Page, and the Snackbar has room above them
 				Content = new VerticalStackLayout
 				{
 					Spacing = 12,

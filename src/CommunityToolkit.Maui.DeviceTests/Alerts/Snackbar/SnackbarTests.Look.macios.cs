@@ -440,6 +440,41 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
+	public async Task TransparentSnackbarDrawsNoShadow()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			window.BackgroundColor = UIColor.White;
+			var snackbar = CreateLookSnackbar("MMMMMMMM", "OK", UIColor.Clear, window);
+
+			try
+			{
+				// Act
+				await ShowAndWaitUntilShownAsync(snackbar);
+				var isDrawn = false;
+				var image = new UIGraphicsImageRenderer(window.Bounds.Size).CreateImage(_ => isDrawn = window.DrawViewHierarchy(window.Bounds, true));
+
+				// Assert
+				Assert.True(isDrawn, "UIKit did not draw the window.");
+				var label = snackbar.View.GetLabel();
+				var text = label.ConvertRectToView(label.Bounds, window);
+				var bottomOfTheLetters = (double)(text.Bottom - label.BottomPadding);
+				var darkest = GetDarkestValue(image, new CGRect(text.Left + label.LeftPadding, bottomOfTheLetters + 4, 60, 8));
+				Assert.True(darkest >= 254, $"Below the letters, the darkest pixel is {darkest}.");
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
+		});
+	}
+
+	[Fact]
 	public async Task SnackbarDisappearsWithAFadeOnly()
 	{
 		SetupBuilder();
@@ -840,6 +875,24 @@ public partial class SnackbarTests
 		snackbar.OnShown = () => isShown = true;
 		snackbar.Show();
 		await AssertEventually(() => isShown, timeout: 10000, message: "OnShown was never invoked.");
+	}
+
+	// The red channel, which is enough for a gray shadow on white
+	static int GetDarkestValue(UIImage image, CGRect area)
+	{
+		var (pixels, width, _) = AlertsApple.ReadPixels(image);
+		var scale = (double)image.CurrentScale;
+		var darkest = (int)byte.MaxValue;
+
+		for (var y = (int)(area.Top * scale); y < (int)(area.Bottom * scale); y++)
+		{
+			for (var x = (int)(area.Left * scale); x < (int)(area.Right * scale); x++)
+			{
+				darkest = Math.Min(darkest, pixels[((y * width) + x) * 4]);
+			}
+		}
+
+		return darkest;
 	}
 
 	// The frames of the label and of the action in the drawn box

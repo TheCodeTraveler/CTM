@@ -28,12 +28,15 @@ public class PlatformSnackbarTests : AlertsTestBase
 	[Fact]
 	public async Task ConstructorAppliesTheActionButtonTextColorAndFont()
 	{
+		// Arrange
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(() =>
 		{
+			// Act
 			var snackbar = new TestPlatformSnackbar("message", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, "Retry", UIColor.Green, UIFont.BoldSystemFontOfSize(22)!, 0);
 
+			// Assert
 			var button = snackbar.View.GetActionButton()!;
 			Assert.Equal("Retry", snackbar.ActionButtonText);
 			Assert.Equal("Retry", button.GetDrawnText());

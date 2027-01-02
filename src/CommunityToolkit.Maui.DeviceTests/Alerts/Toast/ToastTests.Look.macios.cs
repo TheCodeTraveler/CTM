@@ -87,7 +87,7 @@ public partial class ToastTests
 			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
-			var imageView = Assert.Single(alertView.GetContainer().ArrangedSubviews[0].Subviews.OfType<UIImageView>());
+			var imageView = Assert.IsType<UIImageView>(alertView.GetContainer().ArrangedSubviews[0], exactMatch: false);
 			Assert.NotNull(imageView.Image);
 			var icon = imageView.ConvertRectToView(imageView.Bounds, alertView);
 			var label = alertView.GetLabel();

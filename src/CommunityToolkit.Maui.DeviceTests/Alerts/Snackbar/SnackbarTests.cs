@@ -437,8 +437,8 @@ public partial class SnackbarTests : AlertsTestBase
 	}
 
 	// The limit, 1.5 s, is Material's shortest timed length (LENGTH_SHORT): a snackbar that goes away at once is gone well before it,
-	// animations included. Material reads -1 and -2 ms as its LENGTH_SHORT and LENGTH_INDEFINITE constants; iOS and Mac Catalyst (NSTimer)
-	// use 0.1 ms for an interval that is not positive.
+	// animations included. Material reads -1 and -2 ms as its LENGTH_SHORT and LENGTH_INDEFINITE constants; iOS and Mac Catalyst add the time
+	// that the Snackbar takes to appear to the interval.
 	[Theory]
 	[InlineData(0)]
 	[InlineData(-1)]
