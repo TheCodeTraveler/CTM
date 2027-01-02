@@ -1713,7 +1713,7 @@ public partial class SnackbarTests
 		{
 			Assert.True(await SoftKeyboardHelpers.TryShowAsync(field), "The keyboard could not be shown.");
 
-			if (await Wait(() => GetKeyboardHeight(decorView) > 0, timeout: 2000))
+			if (await SoftKeyboardHelpers.WaitUntilShownAsync(() => Wait(() => GetKeyboardHeight(decorView) > 0, timeout: 2000)))
 			{
 				return;
 			}

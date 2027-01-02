@@ -37,7 +37,7 @@ public partial class KeyboardExtensionsTests
 				var shown = await input.ShowKeyboardAsync();
 
 				Assert.True(shown, "ShowKeyboardAsync returned false.");
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 				Assert.True(await Wait(() => input.IsSoftKeyboardShowing(), imeTimeout), $"IsSoftKeyboardShowing is false while the soft keyboard covers the window ({frame}).");
 			}
 			finally
@@ -69,7 +69,7 @@ public partial class KeyboardExtensionsTests
 			{
 				// The result of showing is asserted by the tests of ShowKeyboardAsync.
 				await input.ShowKeyboardAsync();
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 
 				var hidden = await input.HideKeyboardAsync();
 
@@ -104,7 +104,7 @@ public partial class KeyboardExtensionsTests
 			{
 				var shown = await input.ShowKeyboardAsync();
 
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 				Assert.True(shown, "ShowKeyboardAsync returned false although the soft keyboard is showing.");
 			}
 			finally
@@ -136,7 +136,7 @@ public partial class KeyboardExtensionsTests
 			{
 				// The result of this first call is asserted by the tests of the unfocused path.
 				await input.ShowKeyboardAsync();
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 				Assert.True(await input.HideKeyboardAsync(), "HideKeyboardAsync returned false.");
 				Assert.True(await Wait(() => !frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not hide: {frame}.");
 				Assert.True(await Wait(() => view.IsFocused, imeTimeout), "The view lost its focus when the keyboard was hidden.");
@@ -218,14 +218,14 @@ public partial class KeyboardExtensionsTests
 				if (call is not KeyboardCall.Show)
 				{
 					Assert.True(await input.ShowKeyboardAsync(), "ShowKeyboardAsync returned false.");
-					Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+					Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 				}
 
 				var result = await CallFromABackgroundThreadAsync(input, call);
 
 				Assert.True(result, $"{call} called from a background thread returned false.");
 				var keyboardExpected = call is not KeyboardCall.Hide;
-				Assert.True(await Wait(() => frame.ShowsKeyboard == keyboardExpected, imeTimeout), $"After {call} from a background thread the soft keyboard {(keyboardExpected ? "is not" : "is still")} showing: {frame}.");
+				Assert.True(keyboardExpected ? await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout) : await Wait(() => !frame.ShowsKeyboard, imeTimeout), $"After {call} from a background thread the soft keyboard {(keyboardExpected ? "is not" : "is still")} showing: {frame}.");
 			}
 			finally
 			{
@@ -415,7 +415,7 @@ public partial class KeyboardExtensionsTests
 
 				Assert.True(shown, "ShowKeyboardAsync returned false.");
 				Assert.Empty(handler.FocusRequests);
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 				Assert.True(await Wait(() => input.IsSoftKeyboardShowing(), imeTimeout), $"IsSoftKeyboardShowing is false while the soft keyboard covers the window ({frame}).");
 			}
 			finally
@@ -453,7 +453,7 @@ public partial class KeyboardExtensionsTests
 
 				Assert.True(shown, "ShowKeyboardAsync returned false.");
 				Assert.IsType<FocusRequest>(Assert.Single(handler.FocusRequests));
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 			}
 			finally
 			{
@@ -507,7 +507,7 @@ public partial class KeyboardExtensionsTests
 				var shown = await input.ShowKeyboardAsync();
 
 				Assert.True(shown, "ShowKeyboardAsync returned false.");
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 			}
 			finally
 			{
@@ -543,7 +543,7 @@ public partial class KeyboardExtensionsTests
 				var shown = await input.ShowKeyboardAsync();
 
 				Assert.True(shown, "ShowKeyboardAsync returned false.");
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 			}
 			finally
 			{
@@ -631,7 +631,7 @@ public partial class KeyboardExtensionsTests
 				try
 				{
 					Assert.True(await ((ITextInput)entry).ShowKeyboardAsync());
-					Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+					Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 					Assert.NotNull(ActivityContext.GetActivityOrNull()?.Window?.CurrentFocus);
 
 					Assert.Null(other.Context!.GetSystemService(Context.InputMethodService));
@@ -693,7 +693,7 @@ public partial class KeyboardExtensionsTests
 				try
 				{
 					Assert.True(await ((ITextInput)entry).ShowKeyboardAsync());
-					Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+					Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 					// The application context is not an activity, which is what makes the toolkit fall back to the view's own window token.
 					Assert.Null(applicationContextView.Context!.GetActivityOrNull());
 
@@ -730,7 +730,7 @@ public partial class KeyboardExtensionsTests
 				try
 				{
 					Assert.True(await ((ITextInput)entry).ShowKeyboardAsync());
-					Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+					Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 					Assert.NotNull(view.WindowToken);
 					Assert.Null(view.Context!.GetSystemService(Context.InputMethodService));
 
@@ -765,7 +765,7 @@ public partial class KeyboardExtensionsTests
 			try
 			{
 				Assert.True(await ((ITextInput)entry).ShowKeyboardAsync());
-				Assert.True(await Wait(() => frame.ShowsKeyboard, imeTimeout), $"The soft keyboard did not show: {frame}.");
+				Assert.True(await frame.WaitUntilTheKeyboardShowsAsync(imeTimeout), $"The soft keyboard did not show: {frame}.");
 				Assert.Null(detached.WindowToken);
 
 				Assert.False(await input.HideKeyboardAsync());

@@ -287,7 +287,8 @@ All of these are in the `CommunityToolkit.Maui.DeviceTests` namespace.
   dialog that holds it, such as Android 11's "Bluetooth keeps stopping" (from Android 12 only the headless runner may do that, because the
   shell instruments it; the visual runner fails with a clear message). Then it hides any soft keyboard and records the frame that
   `ShowsKeyboard` measures against; `frame.WaitUntilTheKeyboardShowsSteadilyAsync(timeout)` waits, before a test types, until the
-  input method has laid the keyboard out (a keyboard that flashes and hides again fails the wait); `SoftKeyboardHelpers.HideAsync()` and `EnsureHiddenAsync()` hide a keyboard that the view which
+  input method has laid the keyboard out (a keyboard that flashes and hides again fails the wait), and `WaitUntilTheKeyboardShowsAsync(timeout)`
+  only until it shows. Wait with these two: when Android 16 accepted the request but never drew the keyboard, they ask once more; `SoftKeyboardHelpers.HideAsync()` and `EnsureHiddenAsync()` hide a keyboard that the view which
   opened it can no longer hide, because it has left the window. A test that needs the focus but not the keyboard calls
   `SoftKeyboardHelpers.KeepFocusFromShowingTheKeyboard(input)` first, so the keyboard show that MAUI's focus posts can't land in
   the next test. On Android, read the text field of an Entry, Editor or SearchBar with `EditTextHelpers.GetEditText`: a SearchBar's sits inside a SearchView, and under Material 3 an Entry's and a SearchBar's sit inside a TextInputLayout.

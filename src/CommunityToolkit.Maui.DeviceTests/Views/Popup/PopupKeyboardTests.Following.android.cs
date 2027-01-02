@@ -88,7 +88,7 @@ public partial class PopupKeyboardTests
 				async Task ShowTheKeyboardAsync()
 				{
 					Assert.True(await SoftKeyboardHelpers.TryShowAsync(entry), "The keyboard could not be asked for.");
-					Assert.True(await Wait(() => visibleFrame.ShowsKeyboard, timeout, pollInterval), $"The keyboard did not open: {visibleFrame}.");
+					Assert.True(await visibleFrame.WaitUntilTheKeyboardShowsAsync(timeout), $"The keyboard did not open: {visibleFrame}.");
 				}
 
 				// Act

@@ -267,7 +267,12 @@ public partial class PopupKeyboardTests
 
 			int GetPosition() => GetBottomOnScreen(movingView);
 			int GetOpenPosition() => Math.Min(restingBottom, GetVisibleBottom(popupView) - distanceToKeyboard);
-			async Task ShowTheKeyboardAsync() => Assert.True(await SoftKeyboardHelpers.TryShowAsync(entry), "The keyboard could not be asked for.");
+			async Task ShowTheKeyboardAsync()
+			{
+				Assert.True(await SoftKeyboardHelpers.TryShowAsync(entry), "The keyboard could not be asked for.");
+				Assert.True(await visibleFrame.WaitUntilTheKeyboardShowsAsync(timeout), $"The keyboard did not open: {visibleFrame}.");
+			}
+
 			async Task HideTheKeyboardAsync() => await entry.HideKeyboardAsync();
 
 			// Act
@@ -414,7 +419,12 @@ public partial class PopupKeyboardTests
 			SoftKeyboardHelpers.EnsureFocused(entry);
 			using var slowedAnimations = new SlowedAnimations(keyboardAnimationSlowDown);
 
-			async Task ShowTheKeyboardAsync() => Assert.True(await SoftKeyboardHelpers.TryShowAsync(entry), "The keyboard could not be asked for.");
+			async Task ShowTheKeyboardAsync()
+			{
+				Assert.True(await SoftKeyboardHelpers.TryShowAsync(entry), "The keyboard could not be asked for.");
+				Assert.True(await visibleFrame.WaitUntilTheKeyboardShowsAsync(timeout), $"The keyboard did not open: {visibleFrame}.");
+			}
+
 
 			// Act
 			var opening = await RecordMoveAsync(popupView, () => border.Height, () => restingHeight, ShowTheKeyboardAsync, keyboardAnimationSlowDown);

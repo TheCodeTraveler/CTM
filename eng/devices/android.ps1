@@ -192,8 +192,8 @@ function Disable-AndroidFullScreenMessage {
 }
 
 function Enable-AndroidSoftKeyboard {
-    # CI's emulators of API 36 and later report a hardware keyboard, and Android then shows no soft keyboard unless this setting is on,
-    # so the device tests that need the keyboard were all skipped there.
+    # CI's emulators report a hardware keyboard, and Android then shows no soft keyboard unless this setting is on. The images of API 36 and
+    # later leave it off, and the device tests that need the keyboard would skip there.
     param([string]$Adb, [string]$Serial)
 
     if ($null -eq (Invoke-AndroidShell -Adb $Adb -Serial $Serial -Command @('settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1'))) {

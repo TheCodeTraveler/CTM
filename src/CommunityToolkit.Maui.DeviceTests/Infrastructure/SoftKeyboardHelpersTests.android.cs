@@ -1,3 +1,5 @@
+using AView = Android.Views.View;
+
 namespace CommunityToolkit.Maui.DeviceTests;
 
 [Category(TestCategory.DeviceTestsInfrastructure)]
@@ -26,6 +28,30 @@ public class SoftKeyboardHelpersTests : CommunityToolkitHandlerTestBase
 		await SoftKeyboardHelpers.EnsureHiddenAsync();
 
 		await InvokeOnMainThreadAsync(() => VisualBehaviorHelpers.AssertStaysFalseAsync(SoftKeyboardHelpers.IsShowing, "The soft keyboard came up after it was hidden.", windowMilliseconds: 2000));
+	}
+
+	// The wait asks for the keyboard again when Android never drew it. Here that would hide a request that the code under test never made.
+	[Fact]
+	public async Task WaitUntilTheKeyboardShowsAsyncFailsWhenNobodyAskedForTheKeyboard()
+	{
+		// Arrange
+		SetupBuilder();
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		await SoftKeyboardHelpers.EnsureHiddenAsync();
+		var entry = new Entry { WidthRequest = 200 };
+
+		await AttachAndRun(entry, async handler =>
+		{
+			await entry.OnLoadedAsync();
+			var frame = await VisibleFrame.RecordWithoutKeyboardAsync((AView)handler.PlatformView!);
+			Assert.True(EditTextHelpers.GetEditText(entry).RequestFocus(), "The Entry did not take the focus.");
+
+			// Act
+			var isShown = await frame.WaitUntilTheKeyboardShowsAsync(timeout: 1000);
+
+			// Assert
+			Assert.False(isShown, $"The soft keyboard showed although nobody asked for it: {frame}.");
+		});
 	}
 
 	protected override async ValueTask DisposeAsyncCore()

@@ -43,11 +43,14 @@ public sealed class VisibleFrame
 
 	public static string Describe(AView decorView) => $"visible frame bottom {Bottom(decorView)} px of a window that ends at {WindowBottom(decorView)} px, keyboard threshold {MinimumKeyboardHeight(decorView)} px";
 
+	public Task<bool> WaitUntilTheKeyboardShowsAsync(int timeout) =>
+		SoftKeyboardHelpers.WaitUntilShownAsync(() => Wait(() => ShowsKeyboard, timeout));
+
 	// The window can count a keyboard as showing before the input method has laid out its own window for this input: the window manager's
 	// show is still pending (API 36 with a slow input method), and the frame loses the keyboard while the input method lays it out. A test
 	// that typed then would read that as a hidden keyboard, so the keyboard only counts as shown once its frame has stayed the same for a while.
 	// That also rejects a keyboard that flashes and is hidden again right away (Android 11 and 12 after a hide).
-	public Task<bool> WaitUntilTheKeyboardShowsSteadilyAsync(int timeout)
+	public Task<bool> WaitUntilTheKeyboardShowsSteadilyAsync(int timeout) => SoftKeyboardHelpers.WaitUntilShownAsync(() =>
 	{
 		var steadyPolls = 0;
 		var previousBottom = bottomWithoutKeyboard;
@@ -60,7 +63,7 @@ public sealed class VisibleFrame
 
 			return steadyPolls >= steadyPollsBeforeTheKeyboardShows;
 		}, timeout, steadyPollInterval);
-	}
+	});
 
 	public override string ToString() =>
 		$"visible frame bottom {Bottom(view)} px, {bottomWithoutKeyboard} px without keyboard, keyboard threshold {minimumKeyboardHeight} px";

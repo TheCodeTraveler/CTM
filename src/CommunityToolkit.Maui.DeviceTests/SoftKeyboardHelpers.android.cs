@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using System.Runtime.Versioning;
 using Android.Content;
 using Android.Content.Res;
 using Android.OS;
 using Android.Views.InputMethods;
+using Android.Views.Inspectors;
 using Android.Widget;
 using AndroidX.Core.View;
 using CommunityToolkit.Maui.Core.Platform;
@@ -34,8 +36,8 @@ static class SoftKeyboardHelpers
 
 	static AView DecorView => RunnerActivity.Window?.DecorView ?? throw new InvalidOperationException("The runner's window is not available.");
 
-	// Android never shows the soft keyboard while the device reports a hardware keyboard (an AVD with hw.keyboard=yes), unless the user turned
-	// "show_ime_with_hard_keyboard" on. The pooled emulators have no hardware keyboard.
+	// Android never shows the soft keyboard while the device reports a hardware keyboard (an AVD with hw.keyboard=yes), unless
+	// "show_ime_with_hard_keyboard" is on. eng/devices/android.ps1 turns it on for CI's emulators.
 	public static void SkipWhenTheSoftKeyboardCannotShow()
 	{
 		var configuration = RunnerActivity.Resources?.Configuration ?? throw new InvalidOperationException("The runner's configuration is not available.");
@@ -90,6 +92,26 @@ static class SoftKeyboardHelpers
 		}
 	}
 
+	// Android 16 can accept a request that comes about 0.8 s after the keyboard was closed, and then never draw the keyboard. Only then it is asked
+	// for again, so that a request which the code under test never made still fails the test.
+	public static async Task<bool> WaitUntilShownAsync(Func<Task<bool>> waitUntilItShows)
+	{
+		if (await waitUntilItShows())
+		{
+			return true;
+		}
+
+		if (!OperatingSystem.IsAndroidVersionAtLeast(36) || !await WasAcceptedButNeverDrawnAsync())
+		{
+			return false;
+		}
+
+		Android.Util.Log.Warn(nameof(SoftKeyboardHelpers), "Android accepted the request for the soft keyboard but never drew it, so the keyboard is hidden and asked for again.");
+		await TestDispatcher.Current.DispatchAsync(HideAndShowAgainAsync);
+
+		return await waitUntilItShows();
+	}
+
 	// MAUI's Focus otherwise posts a keyboard show that can land after the test and break the next test's keyboard-free baseline.
 	public static void KeepFocusFromShowingTheKeyboard(InputView input) =>
 		EditTextHelpers.GetEditText(input).ShowSoftInputOnFocus = false;
@@ -141,6 +163,34 @@ static class SoftKeyboardHelpers
 	public static string Describe() => DescribeWindowOf(DecorView);
 
 	public static string DescribeWindowOf(AView view) => $"{VisibleFrame.Describe(view.RootView ?? view)}, the window insets {(InsetsShowKeyboard(view) ? "show" : "do not show")} the keyboard";
+
+	// Only the shell may read this state, and only an instrumented test process can run shell commands.
+	static async Task<bool> WasAcceptedButNeverDrawnAsync() =>
+		MauiTestInstrumentation.Current is not null
+		&& await CountsAsShownAsync()
+		&& (await RunShellCommandAsync("dumpsys window InputMethod")).Contains("mHasSurface=false", StringComparison.Ordinal);
+
+	static async Task<bool> CountsAsShownAsync() => (await RunShellCommandAsync("dumpsys input_method")).Contains("mInputShown=true", StringComparison.Ordinal);
+
+	static Task<string> RunShellCommandAsync(string command) => Task.Run(() => AndroidRuntimePermissions.RunShellCommand(command));
+
+	// Android ignores another request until the keyboard was hidden. The field keeps the focus, because a test can depend on it.
+	[SupportedOSPlatform("android36.0")]
+	static async Task HideAndShowAgainAsync()
+	{
+		var inputMethodManager = RunnerActivity.GetSystemService(Context.InputMethodService) as InputMethodManager ?? throw new InvalidOperationException("The activity has no input method manager.");
+		var focusedField = WindowInspector.GlobalWindowViews.FirstOrDefault(static window => window.HasWindowFocus)?.FindFocus() ?? throw new InvalidOperationException("No field has the focus, so the soft keyboard cannot be asked for again.");
+
+		inputMethodManager.HideSoftInputFromWindow(focusedField.WindowToken, HideSoftInputFlags.None);
+
+		var stopwatch = Stopwatch.StartNew();
+		while (await CountsAsShownAsync() && stopwatch.ElapsedMilliseconds < Timeout)
+		{
+			await Task.Delay(pollInterval);
+		}
+
+		inputMethodManager.ShowSoftInput(focusedField, 0);
+	}
 
 	// Before Android 11 the keyboard that an earlier request asked for can still be on its way up when the window looks hidden, and it only
 	// shows once the input method processed that request. The input method acknowledges a hide after it processed everything before it, and
