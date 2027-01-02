@@ -802,21 +802,38 @@ public partial class SnackbarInAMauiWindowTests
 					return doesFitAboveTheField ? Math.Min(fieldTop - spacingAroundTheSnackbar, bottomOfTheFreeArea) : bottomOfTheFreeArea;
 				}
 
-				bool IsWhereTheRulePutsIt() => Math.Abs(alertView.GetPlace().Bottom - GetExpectedBottom()) <= 0.6;
+				double GetFieldTop() => fieldView.ConvertRectToView(fieldView.Bounds, window).Top;
+
+				// .NET MAUI can move the field more than once: only a place that stays for a while counts
+				async Task AssertSettlesWhereTheRulePutsItAsync(Func<bool> hasFieldMoved)
+				{
+					var lastFieldTop = double.NaN;
+					var unchangedReadings = 0;
+
+					await AssertEventually(() =>
+					{
+						var fieldTop = GetFieldTop();
+						var isWhereTheRulePutsIt = hasFieldMoved() && Math.Abs(alertView.GetPlace().Bottom - GetExpectedBottom()) <= 0.6;
+						unchangedReadings = isWhereTheRulePutsIt && fieldTop == lastFieldTop ? unchangedReadings + 1 : 0;
+						lastFieldTop = fieldTop;
+						return unchangedReadings >= 8;
+					}, timeout: 10000, interval: 100, message: $"With the keyboard at {keyboardTop}, the field is at {fieldView.ConvertRectToView(fieldView.Bounds, window)} and the Snackbar at {alertView.GetPlace()}.");
+				}
+
+				var fieldTopWithoutAKeyboard = GetFieldTop();
 
 				// Act
 				keyboardTop = await AlertsApple.DockInputViewAsync(field, 260);
 
 				// Assert
-				await AssertEventually(() => fieldView.ConvertRectToView(fieldView.Bounds, window).Bottom <= keyboardTop && IsWhereTheRulePutsIt(), timeout: 10000,
-					message: $"With the keyboard at {keyboardTop}, the field is at {fieldView.ConvertRectToView(fieldView.Bounds, window)} and the Snackbar at {alertView.GetPlace()}.");
+				await AssertSettlesWhereTheRulePutsItAsync(() => GetFieldTop() < fieldTopWithoutAKeyboard);
 
 				// Act
 				await AlertsApple.EndEditingInEveryWindowAsync();
 				keyboardTop = window.Bounds.Bottom;
 
 				// Assert
-				await AssertEventually(IsWhereTheRulePutsIt, timeout: 10000, message: "The Snackbar did not end up where the rule puts it after the keyboard closed.");
+				await AssertSettlesWhereTheRulePutsItAsync(static () => true);
 			}
 			finally
 			{

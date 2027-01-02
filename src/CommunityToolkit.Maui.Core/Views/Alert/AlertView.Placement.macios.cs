@@ -29,6 +29,7 @@ public partial class AlertView
 
 	NSObject? keyboardChangeObserver;
 	NSObject? openingKeyboardObserver;
+	NSObject? keyboardChangeEndObserver;
 	CADisplayLink? anchorReader;
 
 	/// <summary>
@@ -231,6 +232,9 @@ public partial class AlertView
 		// reports a frame without the input accessory view here, and each new alert would move the ones on the screen
 		openingKeyboardObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => StayAboveKeyboard(keyboard, animationDuration: 0));
 
+		// On iOS 18, .NET MAUI can scroll to the focused field once more after the keyboard is open, later than the reading of the anchor lasts
+		keyboardChangeEndObserver = UIKeyboard.Notifications.ObserveDidChangeFrame((_, keyboard) => PlaceAgainWhileThePageMoves(keyboard.AnimationDuration));
+
 		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
 		// one that is already open, and keeps the focus, text and selection
 		UIApplication.SharedApplication.SendAction(new Selector("reloadInputViews"), null, this, null);
@@ -243,6 +247,8 @@ public partial class AlertView
 
 		keyboardChangeObserver?.Dispose();
 		keyboardChangeObserver = null;
+		keyboardChangeEndObserver?.Dispose();
+		keyboardChangeEndObserver = null;
 	}
 
 	void StopObservingOpeningKeyboard()
@@ -272,12 +278,13 @@ public partial class AlertView
 
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
 		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
-		PlaceAgainWhileThePageMoves(animationDuration > 0 ? animationDuration : defaultPageAnimationDurationInSeconds);
+		PlaceAgainWhileThePageMoves(animationDuration);
 	}
 
 	// .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where the anchor ends up
-	void PlaceAgainWhileThePageMoves(double animationDuration)
+	void PlaceAgainWhileThePageMoves(double keyboardAnimationDuration)
 	{
+		var animationDuration = keyboardAnimationDuration > 0 ? keyboardAnimationDuration : defaultPageAnimationDurationInSeconds;
 		StopReadingAnchor();
 
 		if (AnchorView is null)
