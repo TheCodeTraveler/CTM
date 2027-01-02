@@ -120,7 +120,7 @@ public partial class Snackbar : ISnackbar
 
 	/// <inheritdoc/>
 	/// <remarks>
-	/// The snackbar appears 8 units above the top edge of its anchor when the anchor is on the screen and the whole snackbar fits above it. Otherwise it
+	/// The snackbar appears 8 units above the top edge of its anchor when the anchor is visible on the screen and the whole snackbar fits above it. Otherwise it
 	/// appears where it goes without an anchor: at the bottom of the screen, or above a docked software keyboard. It stays there when the page scrolls
 	/// or changes its layout, when the anchor moves or is removed, and when another page is shown. It is placed again, by the same rule, only when the
 	/// window is rotated or resized, or when the software keyboard opens, changes its height or closes. A message that is too long for the room above
