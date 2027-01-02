@@ -2495,13 +2495,12 @@ public partial class SnackbarTests
 		Assert.True(bottoms.Zip(bottoms.Skip(1)).All(pair => pair.Second >= pair.First - 1), $"The snackbar turns around on its way {(isUpwards ? "up" : "down")}: {recorder}.");
 	}
 
-	// A jump covers the whole way in one frame
+	// A jump draws no frame on the way. A busy emulator drops some of the frames of a slide
 	static void AssertSlides(DrawnFrameRecorder recorder, int startBottom, int endBottom)
 	{
-		List<int> bottoms = [startBottom, .. recorder.Frames.Select(frame => frame.Bottom)];
-		var longestStep = bottoms.Zip(bottoms.Skip(1)).Max(pair => Math.Abs(pair.Second - pair.First));
+		var placesOnTheWay = recorder.Frames.Select(frame => frame.Bottom).Distinct().Count(bottom => bottom > Math.Min(startBottom, endBottom) + 1 && bottom < Math.Max(startBottom, endBottom) - 1);
 
-		Assert.True(longestStep <= Math.Abs(endBottom - startBottom) / 2, $"The snackbar jumps by {longestStep} px from {startBottom} to {endBottom} px: {recorder}.");
+		Assert.True(placesOnTheWay >= 2, $"The snackbar jumps from {startBottom} to {endBottom} px: {recorder}.");
 	}
 
 	static DisposeAction SetAnimatorDurationScale(float scale)

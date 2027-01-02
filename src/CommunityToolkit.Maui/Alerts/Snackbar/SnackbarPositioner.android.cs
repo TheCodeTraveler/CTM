@@ -34,7 +34,7 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 	bool wasAnchorLaidOut;
 	int? anchorTop;
 	bool wasAboveAnchor;
-	int lastEdge;
+	int lastEdgeOnScreen;
 	int remainingDistance;
 	ValueAnimator? changeOfPlace;
 
@@ -141,6 +141,7 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 			isSameWindowSize = previousWindow.Width == currentWindow.Width && previousWindow.Height == currentWindow.Height;
 		}
 
+		var isPanChanging = lastWindow is WindowLayout { Pan: var previousPan } && previousPan != currentWindow.Pan;
 		lastWindow = currentWindow;
 
 		if (!wasAnchorLaidOut || now < readAnchorUntil)
@@ -159,17 +160,19 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 			isAboveAnchor = true;
 		}
 
-		// The page can be popped, or scroll to its field, while the keyboard moves. The two places are then apart
-		if (isAboveAnchor != wasAboveAnchor && isSameWindowSize && now < readAnchorUntil)
+		// The page can be popped, or scroll to its field, while the keyboard moves. The two places are then apart.
+		// They meet while Android slides the window: the snackbar follows, and a movement of its own would leave it over the field
+		if (isAboveAnchor != wasAboveAnchor && isSameWindowSize && !isPanChanging && now < readAnchorUntil)
 		{
-			StartChangeOfPlace(distance: lastEdge - edge);
+			// The pan can have moved since the last frame, so the way to go is measured on the screen
+			StartChangeOfPlace(distance: lastEdgeOnScreen + currentWindow.Pan - edge);
 		}
 
 		wasAboveAnchor = isAboveAnchor;
 
 		// Never behind the keys
 		edge = Math.Min(edge + remainingDistance, bottom);
-		lastEdge = edge;
+		lastEdgeOnScreen = edge - currentWindow.Pan;
 
 		// Not the snackbar's own location: it includes the scale of Material's appear animation
 		var currentBottom = GetTopInWindow(parentView) - rootTop + snackbarView.Bottom;
