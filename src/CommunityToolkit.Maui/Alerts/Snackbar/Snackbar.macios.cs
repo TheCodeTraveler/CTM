@@ -41,6 +41,11 @@ public partial class Snackbar
 		return new CGRect(cornerRadius.BottomLeft, cornerRadius.TopLeft, cornerRadius.TopRight, cornerRadius.BottomRight);
 	}
 
+	// .NET MAUI gives a popup its handler before UIKit has presented it. Only a page that is being presented becomes loaded: one that a full screen
+	// view controller covers is not loaded either
+	private static partial bool IsOpening(Page modalPage) =>
+		modalPage.Handler is null || (!modalPage.IsLoaded && modalPage.Handler is IPlatformViewHandler handler && IsBeingPresented(handler.ViewController));
+
 	static bool IsBeingPresented(UIViewController? viewController) =>
 		viewController is not null && (viewController.IsBeingPresented || IsBeingPresented(viewController.ParentViewController));
 
@@ -59,7 +64,6 @@ public partial class Snackbar
 	async Task ShowPlatform(CancellationToken token)
 	{
 		await WaitUntilActiveModalPageIsLoaded(token);
-		await WaitUntilPresentedPopupIsLoaded(token);
 
 		// A pushed page that appears for the first time gives its views their handlers right after OnAppearing
 		if (Anchor is IView { Handler: null })
@@ -94,34 +98,6 @@ public partial class Snackbar
 		dismissedTask = platformSnackbar.DismissedTask;
 		shownPlatformSnackbar = platformSnackbar;
 		snackbarQueue.ShowWhenScreenIsFree(platformSnackbar);
-	}
-
-	// .NET MAUI gives a popup its handler before UIKit has presented it, so the wait for a modal page without one does not cover a popup
-	async Task WaitUntilPresentedPopupIsLoaded(CancellationToken token)
-	{
-		// Only during a presentation: a page that a full screen view controller covers is not loaded either, and does not become loaded
-		if (GetActiveModalPage() is not { IsLoaded: false, Handler: IPlatformViewHandler handler } modalPage || !IsBeingPresented(handler.ViewController))
-		{
-			return;
-		}
-
-		var loadedSource = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		modalPage.Loaded += OnLoaded;
-
-		try
-		{
-			await loadedSource.Task.WaitAsync(modalPageLoadedTimeout, token);
-		}
-		catch (TimeoutException)
-		{
-			// The presentation never completed: the snackbar is shown anyway
-		}
-		finally
-		{
-			modalPage.Loaded -= OnLoaded;
-		}
-
-		void OnLoaded(object? sender, EventArgs e) => loadedSource.TrySetResult();
 	}
 
 	// Dispose the platform snackbar, so that the subscription of its action button no longer keeps it, its AlertView and this Snackbar alive

@@ -197,6 +197,8 @@ public partial class Snackbar : ISnackbar
 	internal static TimeSpan GetDefaultTimeSpan() => TimeSpan.FromSeconds(3);
 
 #if ANDROID || IOS || MACCATALYST
+	private static partial bool IsOpening(Page modalPage);
+
 	Page? GetActiveModalPage()
 	{
 		var window = (Anchor as VisualElement)?.Window ?? Application.Current?.Windows.FirstOrDefault();
@@ -204,10 +206,10 @@ public partial class Snackbar : ISnackbar
 		return window?.Page?.Navigation.ModalStack.LastOrDefault();
 	}
 
-	// .NET MAUI raises Appearing of a modal page before it opens the page, which would then cover a snackbar that is already shown
+	// .NET MAUI raises Appearing of a modal page, and ShowPopup returns, before the page is on the screen: it would then cover the snackbar
 	async Task WaitUntilActiveModalPageIsLoaded(CancellationToken token)
 	{
-		if (GetActiveModalPage() is not Page { Handler: null } modalPage)
+		if (GetActiveModalPage() is not Page modalPage || !IsOpening(modalPage))
 		{
 			return;
 		}
