@@ -425,7 +425,6 @@ public partial class PopupKeyboardTests
 				Assert.True(await visibleFrame.WaitUntilTheKeyboardShowsAsync(timeout), $"The keyboard did not open: {visibleFrame}.");
 			}
 
-
 			// Act
 			var opening = await RecordMoveAsync(popupView, () => border.Height, () => restingHeight, ShowTheKeyboardAsync, keyboardAnimationSlowDown);
 
@@ -587,9 +586,10 @@ public partial class PopupKeyboardTests
 		try
 		{
 			await moveKeyboard();
+			var keyboardMovedAt = recorder.Elapsed;
 
 			var isAtRest = await Wait(
-				() => recorder.Elapsed >= GetLongestKeyboardAnimation(slowDown) + frameDelayAllowance
+				() => recorder.Elapsed - keyboardMovedAt >= GetLongestKeyboardAnimation(slowDown) + frameDelayAllowance
 					&& recorder.Elapsed - recorder.LastMoveTime >= timeAtRestBeforeAMoveIsOver
 					&& Math.Abs(getPosition() - getExpectedEndPosition()) <= positionTolerance,
 				(int)transitionTimeout.TotalMilliseconds,
