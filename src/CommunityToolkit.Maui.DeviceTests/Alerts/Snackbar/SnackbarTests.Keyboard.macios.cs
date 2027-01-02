@@ -435,6 +435,56 @@ public partial class SnackbarTests
 		});
 	}
 
+	// .NET MAUI can scroll to the focused field again after UIKit reports the keyboard as open, which can be long after it announced it
+	[Fact]
+	public async Task SnackbarFollowsAnAnchorThatMovesRightAfterTheKeyboardIsReportedOpen()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await RunWithFieldAndButtonAsync(buttonTopMargin: 300, async (_, button, _) =>
+		{
+			var window = AlertsApple.KeyWindow;
+			var buttonView = (UIView)button.Handler!.PlatformView!;
+			var keyboardFrame = new CGRect(0, window.Bounds.Height - 200, window.Bounds.Width, 200);
+			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: button).Show();
+			var alertView = AlertsApple.GetSingleAlertView();
+			await AlertsApple.WaitForLayoutAsync(alertView);
+			await alertView.LayOutAgainAsync();
+			try
+			{
+				PostKeyboardFrame(UIKeyboard.WillChangeFrameNotification, window, keyboardFrame, animationDuration: 0.25);
+				var buttonTopMargin = button.Margin.Top;
+				double? previousBottom = null;
+
+				// The Snackbar follows the button only while it still reads its anchor
+				await AssertEventually(() =>
+				{
+					var bottom = (double)alertView.GetPlace().Bottom;
+					var didStay = previousBottom is double previous && Math.Abs(previous - bottom) <= 0.1;
+					previousBottom = bottom;
+					button.Margin = new Thickness(0, buttonTopMargin -= 3, 0, 0);
+
+					return didStay;
+				}, timeout: 5000, interval: 100, message: "The Snackbar never stopped following its anchor.");
+
+				// Act
+				PostKeyboardFrame(UIKeyboard.DidChangeFrameNotification, window, keyboardFrame);
+				button.Margin = new Thickness(0, buttonTopMargin - 40, 0, 0);
+
+				// Assert
+				await AssertEventually(() => Math.Abs(alertView.GetPlace().Bottom - (buttonView.GetFrameInKeyWindow().Top - spacingAroundTheSnackbar)) <= 0.6, timeout: 5000,
+					message: "The Snackbar did not follow its anchor after the keyboard was reported open.");
+			}
+			finally
+			{
+				PostClosedKeyboard(window);
+			}
+		});
+	}
+
 	[Fact]
 	public async Task SnackbarIgnoresAKeyboardFrameWithoutItsDoneBar()
 	{
