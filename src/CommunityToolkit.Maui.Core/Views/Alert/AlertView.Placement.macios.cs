@@ -84,6 +84,9 @@ public partial class AlertView
 	static double GetPageAnimationDuration(UIKeyboardEventArgs keyboard) =>
 		keyboard.AnimationDuration > 0 ? keyboard.AnimationDuration : defaultPageAnimationDurationInSeconds;
 
+	// On iOS 27, the windows of the keyboard have a UIScreen of their own each, and UIKit converts no frame from one to the other
+	static CGRect GetFrameOnScreen(UIView view, UIWindow window) => view.ConvertRectToCoordinateSpace(view.Bounds, window.Screen.CoordinateSpace);
+
 	static UIView? FindFocusedView(UIView view) =>
 		view.IsFirstResponder ? view : view.Subviews.Select(FindFocusedView).FirstOrDefault(static focusedView => focusedView is not null);
 
@@ -294,15 +297,15 @@ public partial class AlertView
 	// UIKit gives an input view its final frame before it slides in. It is in no window, or below the screen, while UIKit has yet to report it
 	void StayAboveInputView(UIView inputView, UIView? accessoryView)
 	{
-		if (inputView.Window?.Screen is not UIScreen screen || keyboardLimitConstraint is null)
+		if (inputView.Window is not UIWindow inputViewWindow || Window?.Screen is not UIScreen screen || keyboardLimitConstraint is null)
 		{
 			return;
 		}
 
-		var frameOnScreen = inputView.ConvertRectToCoordinateSpace(inputView.Bounds, screen.CoordinateSpace);
-		if (accessoryView?.Window is not null)
+		var frameOnScreen = GetFrameOnScreen(inputView, inputViewWindow);
+		if (accessoryView?.Window is UIWindow accessoryViewWindow)
 		{
-			frameOnScreen = CGRect.Union(frameOnScreen, accessoryView.ConvertRectToCoordinateSpace(accessoryView.Bounds, screen.CoordinateSpace));
+			frameOnScreen = CGRect.Union(frameOnScreen, GetFrameOnScreen(accessoryView, accessoryViewWindow));
 		}
 
 		heightCoveredByKeyboard = GetHeightCoveredBy(frameOnScreen, screen);
