@@ -559,6 +559,8 @@ public partial class SnackbarInAMauiWindowTests : MauiWindowHostTestBase
 				await AssertEventually(() => button.Handler?.PlatformView is UIView { Window: not null }
 					&& host.PlatformWindow.RootViewController?.PresentedViewController?.IsBeingPresented is false,
 					timeout: 5000, message: "The popup was never presented.");
+				await AlertsApple.WaitForLayoutAsync(alertView);
+				await alertView.LayOutAgainAsync();
 				AssertIsInFrontAndItsActionTakesTaps(alertView, host.PlatformWindow);
 				if (isAnchored)
 				{

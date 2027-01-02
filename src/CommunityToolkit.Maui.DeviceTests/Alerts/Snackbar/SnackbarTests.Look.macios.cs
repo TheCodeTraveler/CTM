@@ -453,18 +453,20 @@ public partial class SnackbarTests
 
 			try
 			{
+				var emptyWindow = Draw(window);
+
 				// Act
 				await ShowAndWaitUntilShownAsync(snackbar);
-				var isDrawn = false;
-				var image = new UIGraphicsImageRenderer(window.Bounds.Size).CreateImage(_ => isDrawn = window.DrawViewHierarchy(window.Bounds, true));
+				var image = Draw(window);
 
 				// Assert
-				Assert.True(isDrawn, "UIKit did not draw the window.");
 				var label = snackbar.View.GetLabel();
 				var text = label.ConvertRectToView(label.Bounds, window);
-				var bottomOfTheLetters = (double)(text.Bottom - label.BottomPadding);
-				var darkest = GetDarkestValue(image, new CGRect(text.Left + label.LeftPadding, bottomOfTheLetters + 4, 60, 8));
-				Assert.True(darkest >= 254, $"Below the letters, the darkest pixel is {darkest}.");
+				var belowTheLetters = new CGRect(text.Left + label.LeftPadding, text.Bottom - label.BottomPadding + 4, 60, 8);
+				var darkest = GetDarkestValue(image, belowTheLetters);
+				var darkestOfTheEmptyWindow = GetDarkestValue(emptyWindow, belowTheLetters);
+				Console.WriteLine($"SHADOW below={darkest} empty={darkestOfTheEmptyWindow} area={belowTheLetters} window={window.Bounds} scale={image.CurrentScale}");
+				Assert.True(darkest >= darkestOfTheEmptyWindow - 1, $"Below the letters, the darkest pixel is {darkest}. It is {darkestOfTheEmptyWindow} without the Snackbar.");
 			}
 			finally
 			{
@@ -875,6 +877,16 @@ public partial class SnackbarTests
 		snackbar.OnShown = () => isShown = true;
 		snackbar.Show();
 		await AssertEventually(() => isShown, timeout: 10000, message: "OnShown was never invoked.");
+	}
+
+	// What is on the screen, shadows included
+	static UIImage Draw(UIWindow window)
+	{
+		var isDrawn = false;
+		var image = new UIGraphicsImageRenderer(window.Bounds.Size).CreateImage(_ => isDrawn = window.DrawViewHierarchy(window.Bounds, true));
+		Assert.True(isDrawn, "UIKit did not draw the window.");
+
+		return image;
 	}
 
 	// The red channel, which is enough for a gray shadow on white
