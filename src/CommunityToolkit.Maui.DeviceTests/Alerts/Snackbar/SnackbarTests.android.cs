@@ -1558,38 +1558,17 @@ public partial class SnackbarTests
 
 		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
 		{
-			// Android 17 reports no end height during the first animation of a keyboard, so the watched one is not the first
-			await ShowKeyboardAsync(fieldAtTheTop, decorView);
-			if (isOpening)
-			{
-				Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
-			}
-
-			// The end of the animation that just ran must not count for the one that follows
-			await WaitForTheWindowToSettleAsync(decorView);
-			using var animations = SetAnimatorDurationScale(5);
-			using var keyboardAnimation = new KeyboardAnimationRecorder(decorView);
-			if (isOpening)
-			{
-				await ShowKeyboardAsync(fieldAtTheTop, decorView);
-			}
-			else
-			{
-				Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
-			}
-
-			await AssertEventually(() => keyboardAnimation.StartCount > 0, timeout: 10000, interval: 10, message: "The keyboard did not start to move.");
-			using var lineLimits = new MessageLineLimitRecorder(decorView, () => keyboardAnimation.EndCount is 0);
+			const int maximumAttempts = 3;
+			IReadOnlyList<int>? limits = null;
 
 			// Act
-			await Snackbar.Make(CreateMessage(200), duration: longDuration).Show();
-			await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 1, timeout: 10000, interval: 10, message: "The snackbar did not join the window.");
-			var didJoinWhileTheKeyboardMoved = keyboardAnimation.EndCount is 0;
-			await AssertEventually(() => keyboardAnimation.EndCount > 0, timeout: 20000, message: "The keyboard did not stop.");
+			for (var attempt = 1; limits is null && attempt <= maximumAttempts; attempt++)
+			{
+				limits = await GetLineLimitsOfASnackbarShownWhileTheKeyboardMovesAsync(fieldAtTheTop, decorView, isOpening);
+			}
 
 			// Assert
-			Assert.True(didJoinWhileTheKeyboardMoved, "The snackbar joined the window after the keyboard had stopped.");
-			var limits = lineLimits.Limits.SkipWhile(limit => limit == int.MaxValue).ToList();
+			Assert.True(limits is not null, $"The keyboard had stopped before the snackbar joined the window, in each of {maximumAttempts} attempts.");
 			Assert.NotEmpty(limits);
 			Assert.True(limits.Distinct().Count() == 1, $"The number of lines changes while the keyboard moves: {string.Join(' ', limits)}.");
 		});
@@ -2759,6 +2738,47 @@ public partial class SnackbarTests
 		}
 
 		Assert.Fail($"The keyboard did not open after {maximumRequests} requests: {SoftKeyboardHelpers.Describe()}.");
+	}
+
+	// Null when the keyboard stopped before the snackbar joined the window, as on a busy emulator: that says nothing about the snackbar
+	static async Task<IReadOnlyList<int>?> GetLineLimitsOfASnackbarShownWhileTheKeyboardMovesAsync(Entry field, View decorView, bool isOpening)
+	{
+		// Android 17 reports no end height during the first animation of a keyboard, so the watched one is not the first
+		await ShowKeyboardAsync(field, decorView);
+		if (isOpening)
+		{
+			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+		}
+
+		// The end of the animation that just ran must not count for the one that follows
+		await WaitForTheWindowToSettleAsync(decorView);
+		using var animations = SetAnimatorDurationScale(5);
+		using var keyboardAnimation = new KeyboardAnimationRecorder(decorView);
+		if (isOpening)
+		{
+			await ShowKeyboardAsync(field, decorView);
+		}
+		else
+		{
+			Assert.True(await field.HideKeyboardAsync(), "The keyboard was not asked to close.");
+		}
+
+		await AssertEventually(() => keyboardAnimation.StartCount > 0, timeout: 10000, interval: 10, message: "The keyboard did not start to move.");
+		using var lineLimits = new MessageLineLimitRecorder(decorView, () => keyboardAnimation.EndCount is 0);
+
+		var snackbar = Snackbar.Make(CreateMessage(200), duration: longDuration);
+		await snackbar.Show();
+		await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 1, timeout: 10000, interval: 10, message: "The snackbar did not join the window.");
+		var didJoinWhileTheKeyboardMoved = keyboardAnimation.EndCount is 0;
+		await AssertEventually(() => keyboardAnimation.EndCount > 0, timeout: 20000, message: "The keyboard did not stop.");
+
+		if (!didJoinWhileTheKeyboardMoved)
+		{
+			await snackbar.Dismiss();
+			return null;
+		}
+
+		return [.. lineLimits.Limits.SkipWhile(static limit => limit == int.MaxValue)];
 	}
 
 	// Android pans the window frame by frame. The location of the window's root view includes the pan.
