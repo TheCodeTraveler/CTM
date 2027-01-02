@@ -10,10 +10,10 @@ public partial class Snackbar
 {
 	static readonly AlertQueue<PlatformSnackbar> snackbarQueue = new();
 
-	static PlatformSnackbar? PlatformSnackbar => snackbarQueue.Latest;
-
 	// Completes when the snackbar that this instance showed last is gone
 	Task dismissedTask = Task.CompletedTask;
+
+	static PlatformSnackbar? PlatformSnackbar => snackbarQueue.Latest;
 
 	/// <summary>
 	/// Dispose Snackbar
@@ -33,6 +33,11 @@ public partial class Snackbar
 		isDisposed = true;
 	}
 
+	static CGRect GetCornerRadius(CornerRadius cornerRadius)
+	{
+		return new CGRect(cornerRadius.BottomLeft, cornerRadius.TopLeft, cornerRadius.TopRight, cornerRadius.BottomRight);
+	}
+
 	// As on Android, every Snackbar dismisses the one that is shown, and waits only for its own to be gone
 	async Task DismissPlatform(CancellationToken token)
 	{
@@ -40,11 +45,6 @@ public partial class Snackbar
 
 		PlatformSnackbar?.Dismiss();
 		await dismissedTask.WaitAsync(token);
-	}
-
-	static CGRect GetCornerRadius(CornerRadius cornerRadius)
-	{
-		return new CGRect(cornerRadius.BottomLeft, cornerRadius.TopLeft, cornerRadius.TopRight, cornerRadius.BottomRight);
 	}
 
 	/// <summary>

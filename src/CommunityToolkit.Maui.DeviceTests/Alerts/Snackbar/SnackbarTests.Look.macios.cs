@@ -15,6 +15,16 @@ public partial class SnackbarTests
 	const string wrappingMessage = "Enter a name. The name field cannot stay empty, so type your first and last name before you continue.";
 	const string longActionText = "undo_everything_and_go_back_to_start";
 
+	public enum Dismissal
+	{
+		Once,
+		WhileItAppears,
+		Twice,
+		FromItsAction,
+		AfterItsViewWasRemoved,
+		WithoutAnimations
+	}
+
 	[Fact]
 	public async Task SnackbarWithOneLineHasAndroidsSize()
 	{
@@ -497,16 +507,6 @@ public partial class SnackbarTests
 			Assert.False(Snackbar.IsShown);
 			Assert.Null(alertView.Window);
 		});
-	}
-
-	public enum Dismissal
-	{
-		Once,
-		WhileItAppears,
-		Twice,
-		FromItsAction,
-		AfterItsViewWasRemoved,
-		WithoutAnimations
 	}
 
 	[Theory]

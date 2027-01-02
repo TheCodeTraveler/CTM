@@ -259,15 +259,15 @@ public enum AlertCorner
 	BottomRight
 }
 
-sealed class TestAlert : Alert
-{
-	public AlertView View => AlertView;
-}
-
 static class AlertAnimations
 {
 	// A snackbar's duration counts from the moment it is fully visible
 	public const double SecondsASnackbarTakesToAppear = 0.35;
+}
+
+sealed class TestAlert : Alert
+{
+	public AlertView View => AlertView;
 }
 
 sealed class TestAlertView(bool shouldFillAndExpandHorizontally) : AlertView(shouldFillAndExpandHorizontally)

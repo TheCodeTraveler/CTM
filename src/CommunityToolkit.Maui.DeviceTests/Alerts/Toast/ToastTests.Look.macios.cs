@@ -13,6 +13,14 @@ public partial class ToastTests
 	const string longToastText = "Enter a name. The name field cannot stay empty, so type your first and last name before you continue. "
 		+ "We use it on your profile, on every receipt and in the messages that we send to you.";
 
+	public enum ToastDismissal
+	{
+		Once,
+		Twice,
+		WhileItAppears,
+		AfterItWasDisposed
+	}
+
 	[Fact]
 	public async Task ToastKeepsAndroidsColorsInDarkMode()
 	{
@@ -389,14 +397,6 @@ public partial class ToastTests
 
 			AlertsApple.AssertClose(duration, alertView.GetAnimation("transform").Duration, 0.001);
 		}
-	}
-
-	public enum ToastDismissal
-	{
-		Once,
-		Twice,
-		WhileItAppears,
-		AfterItWasDisposed
 	}
 
 	[Theory]

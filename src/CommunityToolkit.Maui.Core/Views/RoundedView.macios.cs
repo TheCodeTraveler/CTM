@@ -72,6 +72,27 @@ public class RoundedView(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 		Draw(Bounds);
 	}
 
+	static CGPath? GetRoundedPath(CGRect rect, nfloat left, nfloat top, nfloat right, nfloat bottom)
+	{
+		var path = new UIBezierPath();
+		path.MoveTo(new CGPoint(rect.Width - right, rect.Y));
+
+		path.AddArc(new CGPoint(rect.X + rect.Width - right, rect.Y + right), right, (nfloat)(Math.PI * 1.5), (nfloat)Math.PI * 2, true);
+		path.AddLineTo(new CGPoint(rect.Width, rect.Height - bottom));
+
+		path.AddArc(new CGPoint(rect.X + rect.Width - bottom, rect.Y + rect.Height - bottom), bottom, 0, (nfloat)(Math.PI * .5), true);
+		path.AddLineTo(new CGPoint(left, rect.Height));
+
+		path.AddArc(new CGPoint(rect.X + left, rect.Y + rect.Height - left), left, (nfloat)(Math.PI * .5), (nfloat)Math.PI, true);
+		path.AddLineTo(new CGPoint(rect.X, top));
+
+		path.AddArc(new CGPoint(rect.X + top, rect.Y + top), top, (nfloat)Math.PI, (nfloat)(Math.PI * 1.5), true);
+
+		path.ClosePath();
+
+		return path.CGPath;
+	}
+
 	// LeftPadding, TopPadding, RightPadding and BottomPadding are the radii of the bottom left, top left, top right and bottom right corner
 	nfloat GetRadiusScale(CGRect rect)
 	{
@@ -93,26 +114,5 @@ public class RoundedView(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 		}
 
 		return scale;
-	}
-
-	static CGPath? GetRoundedPath(CGRect rect, nfloat left, nfloat top, nfloat right, nfloat bottom)
-	{
-		var path = new UIBezierPath();
-		path.MoveTo(new CGPoint(rect.Width - right, rect.Y));
-
-		path.AddArc(new CGPoint(rect.X + rect.Width - right, rect.Y + right), right, (nfloat)(Math.PI * 1.5), (nfloat)Math.PI * 2, true);
-		path.AddLineTo(new CGPoint(rect.Width, rect.Height - bottom));
-
-		path.AddArc(new CGPoint(rect.X + rect.Width - bottom, rect.Y + rect.Height - bottom), bottom, 0, (nfloat)(Math.PI * .5), true);
-		path.AddLineTo(new CGPoint(left, rect.Height));
-
-		path.AddArc(new CGPoint(rect.X + left, rect.Y + rect.Height - left), left, (nfloat)(Math.PI * .5), (nfloat)Math.PI, true);
-		path.AddLineTo(new CGPoint(rect.X, top));
-
-		path.AddArc(new CGPoint(rect.X + top, rect.Y + top), top, (nfloat)Math.PI, (nfloat)(Math.PI * 1.5), true);
-
-		path.ClosePath();
-
-		return path.CGPath;
 	}
 }

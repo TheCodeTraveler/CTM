@@ -28,17 +28,6 @@ public class PaddedLabel(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 	/// </summary>
 	public nfloat BottomPadding { get; } = bottomPadding;
 
-	// Android's snackbar pads a message of several lines more than one of a single line
-	internal nfloat ExtraVerticalPaddingForSeveralLines
-	{
-		get;
-		set
-		{
-			field = value;
-			InvalidateIntrinsicContentSize();
-		}
-	}
-
 	/// <inheritdoc/>
 	public override CGSize IntrinsicContentSize
 	{
@@ -51,20 +40,15 @@ public class PaddedLabel(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 		}
 	}
 
-	// UILabel wraps at PreferredMaxLayoutWidth without taking the padding off, and would then cut text that does not fit beside it
-	CGSize GetTextSize()
+	// Android's snackbar pads a message of several lines more than one of a single line
+	internal nfloat ExtraVerticalPaddingForSeveralLines
 	{
-		var widthForText = PreferredMaxLayoutWidth - LeftPadding - RightPadding;
-		var unbounded = new CGRect(0, 0, nfloat.MaxValue, nfloat.MaxValue);
-		if (Lines == 1 || PreferredMaxLayoutWidth <= 0 || base.TextRectForBounds(unbounded, 1).Width <= widthForText)
+		get;
+		set
 		{
-			return base.IntrinsicContentSize;
+			field = value;
+			InvalidateIntrinsicContentSize();
 		}
-
-		var wrappedText = base.TextRectForBounds(new CGRect(0, 0, widthForText, nfloat.MaxValue), Lines);
-
-		// As on Android, text that wraps takes the whole width, so the label does not narrow to its longest line and wrap again
-		return new CGSize(widthForText, wrappedText.Height);
 	}
 
 	/// <inheritdoc/>
@@ -91,5 +75,21 @@ public class PaddedLabel(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 	{
 		var insets = new UIEdgeInsets(TopPadding, LeftPadding, BottomPadding, RightPadding);
 		return base.TextRectForBounds(insets.InsetRect(bounds), numberOfLines);
+	}
+
+	// UILabel wraps at PreferredMaxLayoutWidth without taking the padding off, and would then cut text that does not fit beside it
+	CGSize GetTextSize()
+	{
+		var widthForText = PreferredMaxLayoutWidth - LeftPadding - RightPadding;
+		var unbounded = new CGRect(0, 0, nfloat.MaxValue, nfloat.MaxValue);
+		if (Lines == 1 || PreferredMaxLayoutWidth <= 0 || base.TextRectForBounds(unbounded, 1).Width <= widthForText)
+		{
+			return base.IntrinsicContentSize;
+		}
+
+		var wrappedText = base.TextRectForBounds(new CGRect(0, 0, widthForText, nfloat.MaxValue), Lines);
+
+		// As on Android, text that wraps takes the whole width, so the label does not narrow to its longest line and wrap again
+		return new CGSize(widthForText, wrappedText.Height);
 	}
 }

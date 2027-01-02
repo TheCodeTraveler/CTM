@@ -58,17 +58,17 @@ public class Alert
 	/// </summary>
 	internal UIWindow? ParentWindow { get; init; }
 
-	/// <summary>
-	/// <see cref="UIView"/> for <see cref="Alert"/>
-	/// </summary>
-	protected AlertView AlertView { get; }
-
 	internal Task DismissedTask => dismissedSource.Task;
 
 	internal Action<string> PostAnnouncement { get; set; } = static text => UIAccessibility.PostNotification(
 		UIAccessibilityPostNotification.Announcement,
 		// Queued and not interrupting, as Android's screen reader announces an alert
 		new NSAttributedString(text, new NSDictionary(UIView.SpeechAttributeQueueAnnouncement, NSNumber.FromBoolean(true))));
+
+	/// <summary>
+	/// <see cref="UIView"/> for <see cref="Alert"/>
+	/// </summary>
+	protected AlertView AlertView { get; }
 
 	/// <summary>
 	/// Dismiss the <see cref="Alert"/> from the screen. A shown alert disappears with an animation, and <see cref="OnDismissed"/> is invoked when it ends.

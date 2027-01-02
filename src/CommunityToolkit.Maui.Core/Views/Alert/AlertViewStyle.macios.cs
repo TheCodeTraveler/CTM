@@ -1,5 +1,13 @@
 namespace CommunityToolkit.Maui.Core.Views;
 
+readonly record struct AlertShadow(float Opacity, CGSize Offset, nfloat Radius);
+
+// The shadow falls PerPointFromTheTop * (bottom edge in the window) + AtTheTop points down, but at most Largest
+readonly record struct AlertShadowByHeight(double PerPointFromTheTop, double AtTheTop, double Largest);
+
+readonly record struct AlertFade(double Delay, double Duration);
+
+readonly record struct AlertScale(nfloat Smallest, double Duration, CGPoint FirstControlPoint, CGPoint SecondControlPoint);
 // What AlertView does differently for a snackbar and a toast. The numbers are those of Android 16
 sealed record AlertViewStyle
 {
@@ -63,13 +71,4 @@ sealed record AlertViewStyle
 	};
 }
 
-readonly record struct AlertShadow(float Opacity, CGSize Offset, nfloat Radius);
-
-// The shadow falls PerPointFromTheTop * (bottom edge in the window) + AtTheTop points down, but at most Largest
-readonly record struct AlertShadowByHeight(double PerPointFromTheTop, double AtTheTop, double Largest);
-
 sealed record AlertAnimation(AlertFade Fade, AlertFade? TextFade = null, AlertScale? Scale = null);
-
-readonly record struct AlertFade(double Delay, double Duration);
-
-readonly record struct AlertScale(nfloat Smallest, double Duration, CGPoint FirstControlPoint, CGPoint SecondControlPoint);
