@@ -17,6 +17,7 @@ using Button = Microsoft.Maui.Controls.Button;
 using Color = Microsoft.Maui.Graphics.Color;
 using Font = Microsoft.Maui.Font;
 using MaterialSnackbar = Google.Android.Material.Snackbar.Snackbar;
+using ScrollView = Microsoft.Maui.Controls.ScrollView;
 using View = Android.Views.View;
 using Window = Microsoft.Maui.Controls.Window;
 
@@ -24,6 +25,13 @@ namespace CommunityToolkit.Maui.DeviceTests;
 
 public partial class SnackbarTests
 {
+	public enum AnchorPosition
+	{
+		OnTheScreen,
+		AboveTheScreen,
+		BelowTheScreen
+	}
+
 	static string? ActionCannotBeClickedReason => null;
 
 	[Fact]
@@ -356,49 +364,12 @@ public partial class SnackbarTests
 			finally
 			{
 				insetsController.Show(WindowInsetsCompat.Type.StatusBars());
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 
 				// The tests after this one expect the window in the orientation it had
 				activity.RequestedOrientation = requestedOrientation;
 				await Wait(() => IsPortrait(window.DecorView) == wasPortrait, timeout: 10000);
 			}
-		});
-	}
-
-	// The room above the anchor changes while the snackbar is shown, as after a rotation.
-	[Theory]
-	[InlineData(250.0, 450.0)]
-	[InlineData(450.0, 250.0)]
-	public async Task MessageThatIsTooLongFollowsTheFreeHeightAboveItsAnchor(double spacerHeightWhenShown, double spacerHeightAfterwards)
-	{
-		// Arrange
-		SetupBuilder();
-		await PreparePlatformAsync();
-		var spacer = new BoxView { WidthRequest = 120, HeightRequest = spacerHeightWhenShown };
-		var anchor = new Button { Text = "Anchor", WidthRequest = 120, HeightRequest = 44 };
-
-		await AttachAndRun(new VerticalStackLayout { Children = { spacer, anchor } }, async _ =>
-		{
-			// Act
-			await Snackbar.Make(CreateMessage(200), anchor: anchor, duration: longDuration).Show();
-			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
-
-			// Assert
-			var snackbarView = Assert.Single(AlertsAndroid.GetSnackbarLayouts());
-			var anchorView = (View)anchor.Handler!.PlatformView!;
-			var message = AlertsAndroid.GetMessageView(snackbarView);
-			await AssertFillsTheFreeHeightAsync(snackbarView);
-			Assert.True(GetBottomOnScreen(snackbarView) <= GetTopOnScreen(anchorView), "The snackbar covers its anchor.");
-			var lineCountWhenShown = message.LineCount;
-
-			// Act
-			spacer.HeightRequest = spacerHeightAfterwards;
-			await AssertEventually(() => message.LineCount != lineCountWhenShown, timeout: 10000, message: "The message did not follow the free height.");
-
-			// Assert
-			await AssertFillsTheFreeHeightAsync(snackbarView);
-			Assert.True(GetBottomOnScreen(snackbarView) <= GetTopOnScreen(anchorView), "The snackbar covers its anchor.");
-			Assert.Equal(spacerHeightAfterwards > spacerHeightWhenShown, message.LineCount > lineCountWhenShown);
 		});
 	}
 
@@ -460,97 +431,471 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
-	public async Task NullAnchorLeavesTheMaterialAnchorViewUnset()
+	public async Task SnackbarWithoutAnAnchorIsShownAboveTheNavigationBar()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			await Snackbar.Make("No anchor", duration: longDuration).Show();
+			// Act
+			var snackbarView = await ShowSnackbarAsync("No anchor");
 
-			Assert.Null(AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).AnchorView);
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetBottomAboveTheNavigationBar(snackbarView), "above the navigation bar");
 		});
 	}
 
 	[Fact]
-	public async Task AnchorWithoutAPlatformViewLeavesTheMaterialAnchorViewUnset()
+	public async Task SnackbarOfAnAnchorWithoutAPlatformViewIsShownAtTheBottom()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			await Snackbar.Make("Detached anchor", anchor: new Button(), duration: longDuration).Show();
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync("Detached anchor");
 
-			Assert.Null(AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).AnchorView);
+			// Act
+			var snackbarView = await ShowSnackbarAsync("Detached anchor", new Button());
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, placeWithoutAnchor.Bottom);
 		});
 	}
 
 	[Fact]
-	public async Task AnchorWithAPlatformViewBecomesTheMaterialAnchorView()
+	public async Task AnchoredSnackbarIsShownAboveItsAnchor()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 		var anchor = new Button { Text = "Anchor", WidthRequest = 120, HeightRequest = 44 };
 
 		await AttachAndRun(anchor, async handler =>
 		{
-			await Snackbar.Make("Anchored", anchor: anchor, duration: longDuration).Show();
+			// Act
+			var snackbarView = await ShowSnackbarAsync("Anchored", anchor);
 
-			var anchorView = AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).AnchorView;
-			Assert.NotNull(anchorView);
-			Assert.Equal(((View)handler.PlatformView!).Handle, anchorView.Handle);
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen((View)handler.PlatformView!) - GetMargin(snackbarView), "above its anchor");
 		});
 	}
 
 	[Fact]
-	public async Task DisplaySnackbarExtensionUsesTheElementAsTheMaterialAnchorView()
+	public async Task DisplaySnackbarExtensionShowsTheSnackbarAboveTheElement()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 		var anchor = new Button { Text = "Anchor", WidthRequest = 120, HeightRequest = 44 };
 
 		await AttachAndRun(anchor, async handler =>
 		{
+			// Act
 			await anchor.DisplaySnackbar("From the extension", duration: longDuration);
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
+			var snackbarView = Assert.Single(AlertsAndroid.GetSnackbarLayouts());
 
-			var anchorView = AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).AnchorView;
-			Assert.NotNull(anchorView);
-			Assert.Equal(((View)handler.PlatformView!).Handle, anchorView.Handle);
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen((View)handler.PlatformView!) - GetMargin(snackbarView), "above its anchor");
 		});
 	}
 
-	// Material sets the bottom margin of an anchored snackbar, the distance from the bottom of its parent to the top of the anchor, when it
-	// shows the snackbar, and sets it again after a layout pass only when its anchor layout listener is enabled. Without the listener the
-	// snackbar stayed where it was shown: after a rotation to landscape the portrait margin was taller than the parent, so the snackbar was
-	// laid out above the screen with no height while it was still shown.
 	[Theory]
-	[InlineData(120.0, 320.0)]
-	[InlineData(320.0, 120.0)]
-	public async Task AnchoredSnackbarStaysAboveItsAnchorWhenTheAnchorMoves(double spacerHeightWhenShown, double spacerHeightAfterwards)
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task SnackbarOfAnAnchorOffTheScreenIsShownAtTheBottomAndStaysThere(bool isAboveTheScreen)
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
-		var spacer = new BoxView { WidthRequest = 120, HeightRequest = spacerHeightWhenShown };
-		var anchor = new Button { Text = "Anchor", WidthRequest = 120, HeightRequest = 44 };
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44 };
+		var (scrollView, _) = CreateScrollingContent(anchor, spaceAbove: isAboveTheScreen ? 100 : 1500);
 
-		await AttachAndRun(new VerticalStackLayout { Children = { spacer, anchor } }, async _ =>
+		await RunOnPageAsync(scrollView, async decorView =>
 		{
-			await Snackbar.Make("Follows its anchor", anchor: anchor, duration: longDuration).Show();
-			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
 			var anchorView = (View)anchor.Handler!.PlatformView!;
-			var snackbarView = Assert.Single(AlertsAndroid.GetSnackbarLayouts());
-			var anchorTopWhenShown = GetTopOnScreen(anchorView);
-			var gapWhenShown = anchorTopWhenShown - GetBottomOnScreen(snackbarView);
-			Assert.True(gapWhenShown >= 0, $"The snackbar was shown over its anchor: its bottom is {-gapWhenShown} px below the top of the anchor.");
+			if (isAboveTheScreen)
+			{
+				await scrollView.ScrollToAsync(0, 600, false);
+				await AssertEventually(() => GetTopOnScreen(anchorView) < 0, timeout: 10000, message: "The anchor did not scroll off the top.");
+			}
 
-			spacer.HeightRequest = spacerHeightAfterwards;
-			await AssertEventually(() => GetTopOnScreen(anchorView) != anchorTopWhenShown, timeout: 10000, message: "The anchor did not move.");
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync("Off the screen");
 
-			var isAboveTheAnchor = await Wait(() => snackbarView.Height > 0 && GetTopOnScreen(anchorView) - GetBottomOnScreen(snackbarView) == gapWhenShown, timeout: 10000);
-			Assert.True(isAboveTheAnchor, $"The snackbar did not follow its anchor, whose top moved from {anchorTopWhenShown} to {GetTopOnScreen(anchorView)} px on screen: the snackbar's bottom is at {GetBottomOnScreen(snackbarView)} px and its height is {snackbarView.Height} px, where it should end {gapWhenShown} px above the anchor, as when it was shown.");
+			// Act
+			var snackbarView = await ShowSnackbarAsync("Off the screen", anchor);
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, placeWithoutAnchor.Bottom);
+
+			// Act
+			await scrollView.ScrollToAsync(0, isAboveTheScreen ? 0 : 1200, false);
+			await AssertEventually(() => GetTopOnScreen(anchorView) > 0 && GetTopOnScreen(anchorView) < decorView.Height, timeout: 10000, message: "The anchor did not scroll onto the screen.");
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, placeWithoutAnchor.Bottom);
 		});
+	}
+
+	[Theory]
+	[InlineData(AnchorPosition.OnTheScreen)]
+	[InlineData(AnchorPosition.AboveTheScreen)]
+	[InlineData(AnchorPosition.BelowTheScreen)]
+	public async Task AnchoredSnackbarDoesNotMoveWhenTheLayoutOfThePageChanges(AnchorPosition anchorPositionAfterwards)
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44 };
+		var (scrollView, spaceAboveTheAnchor) = CreateScrollingContent(anchor, spaceAbove: 300);
+
+		await RunOnPageAsync(scrollView, async decorView =>
+		{
+			var anchorView = (View)anchor.Handler!.PlatformView!;
+			var snackbarView = await ShowSnackbarAsync("Stays here", anchor);
+			var bottomWhenShown = GetTopOnScreen(anchorView) - GetMargin(snackbarView);
+			await AssertEndsAtAsync(snackbarView, () => bottomWhenShown, "above its anchor");
+			var anchorTopWhenShown = GetTopOnScreen(anchorView);
+
+			// Act
+			if (anchorPositionAfterwards is AnchorPosition.AboveTheScreen)
+			{
+				await scrollView.ScrollToAsync(0, 800, false);
+			}
+
+			spaceAboveTheAnchor.HeightRequest = anchorPositionAfterwards is AnchorPosition.BelowTheScreen ? 3000 : 250;
+
+			// Assert
+			await AssertEventually(() => anchorPositionAfterwards switch
+			{
+				AnchorPosition.AboveTheScreen => GetTopOnScreen(anchorView) < 0 && !anchorView.IsLayoutRequested,
+				AnchorPosition.BelowTheScreen => GetTopOnScreen(anchorView) > decorView.Height,
+				_ => GetTopOnScreen(anchorView) < anchorTopWhenShown
+			}, timeout: 10000, message: "The anchor did not move.");
+			await AssertStaysAtAsync(snackbarView, bottomWhenShown);
+		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarDoesNotMoveWhenThePageScrolls()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44 };
+		var (scrollView, _) = CreateScrollingContent(anchor, spaceAbove: 500);
+
+		await RunOnPageAsync(scrollView, async _ =>
+		{
+			var anchorView = (View)anchor.Handler!.PlatformView!;
+			var snackbarView = await ShowSnackbarAsync("Stays here", anchor);
+			var bottomWhenShown = GetBottomOnScreen(snackbarView);
+			var anchorTopWhenShown = GetTopOnScreen(anchorView);
+
+			// Act
+			await scrollView.ScrollToAsync(0, 200, false);
+			await AssertEventually(() => GetTopOnScreen(anchorView) < anchorTopWhenShown, timeout: 10000, message: "The page did not scroll.");
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, bottomWhenShown);
+		});
+	}
+
+	[Fact]
+	public async Task AnchoredSnackbarDoesNotMoveWhenAnotherPageIsShown()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+		var content = new Grid { Children = { anchor } };
+
+		await RunOnPageAsync(content, async _ =>
+		{
+			var pageView = (View)((ContentPage)content.Parent).Handler!.PlatformView!;
+			var otherPage = new ContentPage { Content = new Label { Text = "Another page" } };
+			var otherPageView = (View)otherPage.ToHandler(MauiContext).PlatformView!;
+			var snackbarView = await ShowSnackbarAsync("Stays here", anchor);
+			var bottomWhenShown = GetBottomOnScreen(snackbarView);
+			try
+			{
+				// Act
+				AlertsAndroid.Content.RemoveView(pageView);
+				AlertsAndroid.Content.AddView(otherPageView, 0);
+				await AssertEventually(() => otherPageView.Height > 0, timeout: 10000, message: "The other page was never laid out.");
+
+				// Assert
+				await AssertStaysAtAsync(snackbarView, bottomWhenShown);
+			}
+			finally
+			{
+				AlertsAndroid.Content.RemoveView(otherPageView);
+				otherPage.Handler?.DisconnectHandler();
+			}
+		});
+	}
+
+	// A rotation puts an anchor in the lower half of a portrait window below a landscape window
+	[Fact]
+	public async Task AnchoredSnackbarIsPlacedAgainWhenTheWindowIsResized()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44 };
+		var (scrollView, spaceAboveTheAnchor) = CreateScrollingContent(anchor, spaceAbove: 300);
+
+		await RunOnPageAsync(scrollView, async decorView =>
+		{
+			var activity = AlertsAndroid.Activity;
+			var requestedOrientation = activity.RequestedOrientation;
+			activity.RequestedOrientation = ScreenOrientation.Portrait;
+			try
+			{
+				await AssertEventually(() => IsPortrait(decorView), timeout: 10000, message: "The window is not in portrait.");
+				spaceAboveTheAnchor.HeightRequest = (decorView.Width / AlertsAndroid.Density) + 50;
+				var anchorView = (View)anchor.Handler!.PlatformView!;
+				await AssertEventually(() => GetTopOnScreen(anchorView) > decorView.Width, timeout: 10000, message: "The anchor did not move down.");
+				var snackbarView = await ShowSnackbarAsync("Placed again", anchor);
+				await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor");
+
+				// Act
+				activity.RequestedOrientation = ScreenOrientation.Landscape;
+				await AssertEventually(() => !IsPortrait(decorView), timeout: 10000, message: "The window did not turn to landscape.");
+
+				// Assert
+				await AssertEndsAtAsync(snackbarView, () => GetBottomAboveTheNavigationBar(snackbarView), "above the navigation bar in landscape");
+				Assert.True(GetTopOnScreen(snackbarView) >= GetTopInset(decorView), "The snackbar covers the status bar.");
+				Assert.False(IsEllipsized(AlertsAndroid.GetMessageView(snackbarView)), "The message was cut off.");
+
+				// Act
+				activity.RequestedOrientation = ScreenOrientation.Portrait;
+				await AssertEventually(() => IsPortrait(decorView), timeout: 10000, message: "The window did not turn back to portrait.");
+
+				// Assert
+				await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor again");
+			}
+			finally
+			{
+				// The tests after this one expect the window in the orientation it had
+				activity.RequestedOrientation = requestedOrientation;
+				await Wait(() => IsPortrait(decorView), timeout: 10000);
+			}
+		});
+	}
+
+	// An anchor at the bottom of the page is near the bottom of every window, so only a new read of its place finds it there
+	[Fact]
+	public async Task AnchoredSnackbarFollowsItsAnchorWhenTheWindowIsResized()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.End, Margin = new Thickness(0, 0, 0, 100) };
+
+		await RunOnPageAsync(new Grid { Children = { anchor } }, async decorView =>
+		{
+			var activity = AlertsAndroid.Activity;
+			var requestedOrientation = activity.RequestedOrientation;
+			activity.RequestedOrientation = ScreenOrientation.Portrait;
+			try
+			{
+				await AssertEventually(() => IsPortrait(decorView), timeout: 10000, message: "The window is not in portrait.");
+				var anchorView = (View)anchor.Handler!.PlatformView!;
+				var snackbarView = await ShowSnackbarAsync("Follows its anchor", anchor);
+				await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor");
+
+				// Act
+				activity.RequestedOrientation = ScreenOrientation.Landscape;
+				await AssertEventually(() => !IsPortrait(decorView), timeout: 10000, message: "The window did not turn to landscape.");
+
+				// Assert
+				await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor in landscape");
+			}
+			finally
+			{
+				// The tests after this one expect the window in the orientation it had
+				activity.RequestedOrientation = requestedOrientation;
+				await Wait(() => IsPortrait(decorView), timeout: 10000);
+			}
+		});
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task AnchoredSnackbarIsShownAboveItsAnchorOnlyWhenItFitsThere(bool isRoomEnough)
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new BoxView { HeightRequest = 44, VerticalOptions = LayoutOptions.Start };
+
+		await RunOnPageAsync(new Grid { Children = { anchor } }, async decorView =>
+		{
+			var anchorView = (View)anchor.Handler!.PlatformView!;
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync("Fits");
+			var neededRoom = placeWithoutAnchor.Bottom - placeWithoutAnchor.Top + (2 * placeWithoutAnchor.Margin);
+			var anchorTop = GetTopInset(decorView) + neededRoom - (isRoomEnough ? 0 : 1);
+
+			// A translation places the anchor to the pixel, which a layout in .NET MAUI's units does not
+			anchorView.TranslationY = anchorTop - GetTopOnScreen(anchorView);
+
+			// Act
+			var snackbarView = await ShowSnackbarAsync("Fits", anchor);
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, isRoomEnough ? anchorTop - placeWithoutAnchor.Margin : placeWithoutAnchor.Bottom);
+		});
+	}
+
+	[Fact]
+	public async Task MessageTooLongForTheRoomAboveItsAnchorIsShownInFullAtTheBottom()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 200, 0, 0) };
+
+		await RunOnPageAsync(new Grid { Children = { anchor } }, async _ =>
+		{
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync(CreateMessage(12));
+
+			// Act
+			var snackbarView = await ShowSnackbarAsync(CreateMessage(12), anchor);
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, placeWithoutAnchor.Bottom);
+			var message = AlertsAndroid.GetMessageView(snackbarView);
+			Assert.Equal(12, message.LineCount);
+			Assert.False(IsEllipsized(message), "The message was cut off.");
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarOfAHiddenAnchorIsShownAtTheBottom(bool isHiddenAfterItWasShown)
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, IsVisible = isHiddenAfterItWasShown, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+
+		await RunOnPageAsync(new Grid { Children = { anchor } }, async _ =>
+		{
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync("Hidden anchor");
+
+			// Act
+			anchor.IsVisible = false;
+			var snackbarView = await ShowSnackbarAsync("Hidden anchor", anchor);
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, placeWithoutAnchor.Bottom);
+		});
+	}
+
+	// A page that appears can show a snackbar before the handlers of its views exist
+	[Fact]
+	public async Task SnackbarGoesToItsAnchorOnceTheAnchorHasAPlatformView()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+		var content = new Grid();
+
+		await RunOnPageAsync(content, async _ =>
+		{
+			var snackbarView = await ShowSnackbarAsync("Not there yet", anchor);
+
+			// Act
+			content.Add(anchor);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView), "above its anchor");
+		});
+	}
+
+	// An error label that becomes visible in the click that shows the snackbar is not laid out yet when the snackbar is shown
+	[Fact]
+	public async Task SnackbarGoesToItsAnchorOnceTheAnchorIsLaidOut()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, IsVisible = false, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+
+		await RunOnPageAsync(new Grid { Children = { anchor } }, async _ =>
+		{
+			// Act
+			var showTask = Snackbar.Make("Shown before its anchor", anchor: anchor, duration: longDuration).Show();
+			anchor.IsVisible = true;
+			await showTask;
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
+			var snackbarView = Assert.Single(AlertsAndroid.GetSnackbarLayouts());
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView), "above its anchor");
+		});
+	}
+
+	// Android reports a swipe only to a snackbar in a CoordinatorLayout, as on a modal page, and finds it by its bounds
+	[Fact]
+	public async Task AnchoredSnackbarOnAModalPageCanBeSwipedAway()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+
+		await RunOnModalPageAsync(new Grid { Children = { anchor } }, async _ =>
+		{
+			var snackbarView = await ShowSnackbarAsync("Swipe me away", anchor);
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView), "above its anchor");
+
+			// Act
+			SwipeAway(snackbarView);
+
+			// Assert
+			await AssertEventually(() => AlertsAndroid.GetSnackbarLayouts().Count == 0 && !Snackbar.IsShown, timeout: 10000, message: "The swipe did not dismiss the snackbar.");
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarOfARemovedPageDoesNotKeepThePageAlive()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		WeakReference pageReference = null!, anchorReference = null!;
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+			var page = new ContentPage { Content = new Grid { Children = { anchor } } };
+			var pageView = (View)page.ToHandler(MauiContext).PlatformView!;
+			AlertsAndroid.Content.AddView(pageView, 0);
+			await AssertEventually(() => pageView.Height > 0, timeout: 10000, message: "The page was never laid out.");
+			await ShowSnackbarAsync("Leak", anchor);
+			pageReference = new WeakReference(page);
+			anchorReference = new WeakReference(anchor);
+
+			// Act
+			await TakeTheSnackbarOffScreenBeforeItIsDisposedAsync();
+			AlertsAndroid.Content.RemoveView(pageView);
+			page.Handler?.DisconnectHandler();
+
+			// The last snackbar stays referenced by the static platform snackbar, so show another one.
+			await ShowSnackbarAsync("Replacement");
+		});
+
+		// Assert
+		await AssertionExtensions.WaitForGC(pageReference, anchorReference);
 	}
 
 	// Material places an anchored snackbar above its anchor only, where an anchor that fills the page leaves no room.
@@ -746,6 +1091,442 @@ public partial class SnackbarTests
 		});
 	}
 
+	[Theory]
+	[InlineData(SoftInput.AdjustPan)]
+	[InlineData(SoftInput.AdjustResize)]
+	public async Task SnackbarOfAnAnchorBehindTheKeyboardReturnsToItsAnchorWhenTheKeyboardCloses(SoftInput softInputMode)
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(softInputMode, async (fieldAtTheTop, fieldAtTheBottom, decorView) =>
+		{
+			var anchorView = (View)fieldAtTheBottom.Handler!.PlatformView!;
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			await AssertEventually(() => GetKeyboardTop(decorView) <= GetTopOnScreen(anchorView), timeout: 10000, message: "The keyboard does not cover the field at the bottom.");
+
+			// Act
+			var snackbarView = await ShowSnackbarAsync("Behind the keyboard", fieldAtTheBottom);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
+
+			// Act
+			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor");
+		});
+	}
+
+	[Theory]
+	[InlineData(SoftInput.AdjustPan, false)]
+	[InlineData(SoftInput.AdjustPan, true)]
+	[InlineData(SoftInput.AdjustResize, false)]
+	[InlineData(SoftInput.AdjustResize, true)]
+	public async Task SnackbarOfAFieldThatGetsTheFocusStaysVisible(SoftInput softInputMode, bool isFieldBelowTheScreen)
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var field = new Entry { Text = "Field", HeightRequest = 44 };
+		var (scrollView, spaceAboveTheField) = CreateScrollingContent(field, spaceAbove: 1500);
+
+		await RunOnPageAsync(scrollView, async decorView =>
+		{
+			SoftKeyboardHelpers.KeepFocusFromShowingTheKeyboard(field);
+			var fieldView = (View)field.Handler!.PlatformView!;
+			if (!isFieldBelowTheScreen)
+			{
+				spaceAboveTheField.HeightRequest = (decorView.Height / AlertsAndroid.Density) - 150;
+				await AssertEventually(() => GetTopOnScreen(fieldView) < decorView.Height, timeout: 10000, message: "The field did not move onto the screen.");
+			}
+
+			var snackbarView = await ShowSnackbarAsync("About the field", field);
+
+			// Act
+			await ShowKeyboardAsync(field, decorView);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => Math.Min(GetTopOnScreen(fieldView), GetKeyboardTop(decorView)) - GetMargin(snackbarView), "above the field or the keyboard");
+			// Act
+			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => Math.Min(GetTopOnScreen(fieldView) - GetMargin(snackbarView), GetBottomAboveTheNavigationBar(snackbarView)), "above the field or the navigation bar");
+		}, softInputMode);
+	}
+
+	[Fact]
+	public async Task SnackbarGoesToTheBottomWhenTheKeyboardClosesAfterItsAnchorWasRemoved()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
+		{
+			var anchor = new Label { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 150, 0, 0) };
+			var grid = (Grid)fieldAtTheTop.Parent;
+			grid.Add(anchor);
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			var snackbarView = await ShowSnackbarAsync("Its anchor goes away", anchor);
+			var bottomWhenShown = GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView);
+			await AssertEndsAtAsync(snackbarView, () => bottomWhenShown, "above its anchor");
+			await WaitForTheWindowToSettleAsync(decorView);
+
+			// Act
+			grid.Remove(anchor);
+
+			// Assert
+			await AssertStaysAtAsync(snackbarView, bottomWhenShown);
+
+			// Act
+			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetBottomAboveTheNavigationBar(snackbarView), "above the navigation bar");
+		});
+	}
+
+	// A page that is pushed can lay its views out once more after their first layout, for example when its navigation bar takes its place
+	[Fact]
+	public async Task SnackbarFollowsAnAnchorThatMovesRightAfterItsFirstLayout()
+	{
+		// Arrange
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var anchor = new Button { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 300, 0, 0) };
+		var content = new Grid();
+
+		await RunOnPageAsync(content, async _ =>
+		{
+			var snackbarView = await ShowSnackbarAsync("Not there yet", anchor);
+
+			// Act
+			content.Add(anchor);
+			var anchorView = (View)anchor.Handler!.PlatformView!;
+			var topAtTheFirstLayout = 0;
+			anchorView.LayoutChange += (_, _) =>
+			{
+				if (topAtTheFirstLayout is 0)
+				{
+					topAtTheFirstLayout = GetTopOnScreen(anchorView);
+					anchorView.Post(new Java.Lang.Runnable(() => anchorView.TranslationY = -100));
+				}
+			};
+
+			// Assert
+			await AssertEventually(() => topAtTheFirstLayout is not 0 && GetTopOnScreen(anchorView) < topAtTheFirstLayout, timeout: 10000, message: "The anchor did not move.");
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(anchorView) - GetMargin(snackbarView), "above its anchor");
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarSlidesToTheKeyboardWhenTheWindowSlidesItsAnchorAway()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, fieldAtTheBottom, decorView) =>
+		{
+			var anchorView = (View)fieldAtTheTop.Handler!.PlatformView!;
+			var snackbarView = await ShowSnackbarAsync("About the first field", fieldAtTheTop);
+			var bottomAboveTheAnchor = GetTopOnScreen(anchorView) - GetMargin(snackbarView);
+			await AssertEndsAtAsync(snackbarView, () => bottomAboveTheAnchor, "above its anchor");
+			using var animations = SetAnimatorDurationScale(3);
+			using var recorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			await ShowKeyboardAsync(fieldAtTheBottom, decorView);
+			await AssertPanEndsAsync(decorView, isPanned: true);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
+			AssertSlides(recorder, bottomAboveTheAnchor, GetBottomOnScreen(snackbarView));
+			Assert.All(recorder.Frames, frame => Assert.True(frame.Top >= GetTopInset(decorView), $"A frame draws the snackbar from {frame.Top} px, over the status bar: {recorder}."));
+		}, spaceAboveTheFieldAtTheTop: 160);
+	}
+
+	[Fact]
+	public async Task SnackbarSlidesAwayFromARemovedAnchorWhenTheKeyboardCloses()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
+		{
+			var anchor = new Label { Text = "Anchor", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 150, 0, 0) };
+			var grid = (Grid)fieldAtTheTop.Parent;
+			grid.Add(anchor);
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			var snackbarView = await ShowSnackbarAsync("Its anchor goes away", anchor);
+			var bottomAboveTheAnchor = GetTopOnScreen((View)anchor.Handler!.PlatformView!) - GetMargin(snackbarView);
+			var bottomAboveTheKeyboard = GetKeyboardTop(decorView) - GetMargin(snackbarView);
+			await AssertEndsAtAsync(snackbarView, () => bottomAboveTheAnchor, "above its anchor");
+			await WaitForTheWindowToSettleAsync(decorView);
+			grid.Remove(anchor);
+			using var animations = SetAnimatorDurationScale(3);
+			using var recorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetBottomAboveTheNavigationBar(snackbarView), "above the navigation bar");
+			AssertSlides(recorder, bottomAboveTheAnchor, bottomAboveTheKeyboard);
+		});
+	}
+
+	// The error of a field that the keyboard would cover: Android slides the window up, and the snackbar goes with it
+	[Theory]
+	[InlineData(0)]
+	[InlineData(1)]
+	[InlineData(3)]
+	public async Task SnackbarMovesWithItsFieldWhenTheWindowSlides(float animatorDurationScale)
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (_, fieldAtTheBottom, decorView) =>
+		{
+			var fieldView = (View)fieldAtTheBottom.Handler!.PlatformView!;
+			var snackbarView = await ShowSnackbarAsync("Enter a name.", fieldAtTheBottom);
+			var margin = GetMargin(snackbarView);
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(fieldView) - margin, "above its field");
+			using var animations = SetAnimatorDurationScale(animatorDurationScale);
+			using var openingRecorder = new DrawnFrameRecorder(snackbarView, () => GetTopOnScreen(fieldView));
+
+			// Act
+			await ShowKeyboardAsync(fieldAtTheBottom, decorView);
+			await AssertPanEndsAsync(decorView, isPanned: true);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(fieldView) - margin, "above its field");
+			AssertStaysOffItsField(openingRecorder, margin);
+			AssertMovesInOneDirection(openingRecorder, isUpwards: true);
+
+			// Arrange
+			openingRecorder.Dispose();
+			using var closingRecorder = new DrawnFrameRecorder(snackbarView, () => GetTopOnScreen(fieldView));
+
+			// Act
+			Assert.True(await SoftKeyboardHelpers.HideAsync(), "The keyboard did not close.");
+			await AssertPanEndsAsync(decorView, isPanned: false);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(fieldView) - margin, "above its field");
+			AssertStaysOffItsField(closingRecorder, margin);
+			AssertMovesInOneDirection(closingRecorder, isUpwards: false);
+		});
+	}
+
+	// The window slides up faster than the keyboard: a snackbar that reads the slide one frame late would jump too high and come back
+	[Fact]
+	public async Task SnackbarWithoutAnAnchorDoesNotOvershootWhenTheWindowSlides()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (_, fieldAtTheBottom, decorView) =>
+		{
+			var snackbarView = await ShowSnackbarAsync("Saved");
+			var margin = GetMargin(snackbarView);
+			using var recorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			await ShowKeyboardAsync(fieldAtTheBottom, decorView);
+			await AssertPanEndsAsync(decorView, isPanned: true);
+
+			// Assert
+			var finalBottom = GetKeyboardTop(decorView) - margin;
+			await AssertEndsAtAsync(snackbarView, () => finalBottom, "above the keyboard");
+
+			// A keyboard can open taller than it stays, before its suggestions replace its toolbar
+			var highestBottom = Math.Min(finalBottom, recorder.Frames.Min(frame => frame.KeyboardTop) - margin);
+			Assert.All(recorder.Frames, frame => Assert.True(frame.Bottom >= highestBottom - 1, $"A frame draws the snackbar higher than the keyboard ever was, at {highestBottom} px: {recorder}."));
+		});
+	}
+
+	[Theory]
+	[InlineData(SoftInput.AdjustPan)]
+	[InlineData(SoftInput.AdjustResize)]
+	public async Task SnackbarStaysAboveAKeyboardHeldHalfway(SoftInput softInputMode)
+	{
+		// Arrange
+		Skip.IfNot(OperatingSystem.IsAndroidVersionAtLeast(30), "Only Android 11 and later let an app hold the keyboard at a height.");
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(softInputMode, async (fieldAtTheTop, _, decorView) =>
+		{
+			var placeWithoutKeyboard = await MeasurePlaceWithoutAnAnchorAsync("Held keyboard");
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			var snackbarView = await ShowSnackbarAsync("Held keyboard");
+			await AssertEndsAboveTheKeyboardAsync(snackbarView, decorView);
+
+			// Skip.IfNot already reported an older version: the condition only tells the platform analyzer
+			if (OperatingSystem.IsAndroidVersionAtLeast(30))
+			{
+				// Act & Assert
+				await AssertFollowsTheHeldKeyboardAsync(snackbarView, decorView, placeWithoutKeyboard.Bottom, placeWithoutKeyboard.Margin);
+			}
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarDoesNotGoDownWhenTheKeyboardOpensAgainWhileItCloses()
+	{
+		// Arrange
+		Skip.IfNot(OperatingSystem.IsAndroidVersionAtLeast(30), "Android 10 and earlier report a keyboard that opens again only once it is open.");
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
+		{
+			var placeWithoutKeyboard = await MeasurePlaceWithoutAnAnchorAsync("Reopened keyboard");
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			var snackbarView = await ShowSnackbarAsync("Reopened keyboard");
+			await AssertEndsAboveTheKeyboardAsync(snackbarView, decorView);
+			var bottomAboveKeyboard = GetBottomOnScreen(snackbarView);
+			var wayDown = placeWithoutKeyboard.Bottom - bottomAboveKeyboard;
+
+			// A slower movement leaves the request to open the keyboard again time to arrive before the keyboard is gone
+			using var slowAnimations = SetAnimatorDurationScale(5);
+			using var recorder = new DrawnFrameRecorder(snackbarView);
+			using var animationStarts = new KeyboardAnimationStartRecorder(decorView, recorder);
+
+			// Act
+			Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
+			await AssertEventually(() => GetBottomOnScreen(snackbarView) > bottomAboveKeyboard + (wayDown / 8), timeout: 10000, interval: 10, message: "The snackbar did not start to go down.");
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => bottomAboveKeyboard, "above the keyboard");
+			await WaitForDrawnFramesAsync(snackbarView, 10);
+			Assert.InRange(GetBottomOnScreen(snackbarView), bottomAboveKeyboard - 1, bottomAboveKeyboard + 1);
+
+			// Android can close the keyboard all the way before the request arrives, and the snackbar follows it there. Once the keyboard is on its
+			// way up again, the snackbar must not go down anymore: Android 16 reports that keyboard from hidden, whatever height it had
+			Assert.True(animationStarts.FrameCounts.Count >= 2, "The keyboard did not open again with an animation.");
+			var bottomsSinceTheReopening = recorder.Frames.Skip(animationStarts.FrameCounts[1] - 1).Select(frame => frame.Bottom).ToList();
+			Assert.True(bottomsSinceTheReopening.Zip(bottomsSinceTheReopening.Skip(1)).All(pair => pair.Second <= pair.First + 1), $"The snackbar goes down while the keyboard opens again: {recorder}.");
+		});
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarSlidesInOneDirectionWithTheKeyboard(bool isFieldAtTheBottom)
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, fieldAtTheBottom, decorView) =>
+		{
+			var field = isFieldAtTheBottom ? fieldAtTheBottom : fieldAtTheTop;
+			var snackbarView = await ShowSnackbarAsync("Slides");
+			var bottomWithoutKeyboard = GetBottomOnScreen(snackbarView);
+			using var animations = SetAnimatorDurationScale(3);
+			using var openingRecorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			await ShowKeyboardAsync(field, decorView);
+			await AssertPanEndsAsync(decorView, isPanned: isFieldAtTheBottom);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
+			AssertMovesInOneDirection(openingRecorder, isUpwards: true);
+			AssertSlides(openingRecorder, bottomWithoutKeyboard, GetBottomOnScreen(snackbarView));
+
+			// Arrange
+			var bottomAboveKeyboard = GetBottomOnScreen(snackbarView);
+			openingRecorder.Dispose();
+			using var closingRecorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			Assert.True(await field.HideKeyboardAsync(), "The keyboard was not asked to close.");
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => bottomWithoutKeyboard, "above the navigation bar");
+			AssertMovesInOneDirection(closingRecorder, isUpwards: false);
+			AssertSlides(closingRecorder, bottomAboveKeyboard, bottomWithoutKeyboard);
+		});
+	}
+
+	// .NET MAUI does not pass the keyboard's frames on to the snackbar of a modal page, which then makes a movement of its own
+	[Fact]
+	public async Task SnackbarOnAModalPageSlidesWithTheKeyboard()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+		var field = new Entry { Text = "Field", HeightRequest = 44, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, 100, 0, 0) };
+
+		await RunOnModalPageAsync(new Grid { Children = { field } }, async decorView =>
+		{
+			SoftKeyboardHelpers.KeepFocusFromShowingTheKeyboard(field);
+			var snackbarView = await ShowSnackbarAsync("Slides");
+			var bottomWithoutKeyboard = GetBottomOnScreen(snackbarView);
+			using var animations = SetAnimatorDurationScale(3);
+			using var recorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			await ShowKeyboardAsync(field, decorView);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetKeyboardTop(decorView) - GetMargin(snackbarView), "above the keyboard");
+			AssertMovesInOneDirection(recorder, isUpwards: true);
+			AssertSlides(recorder, bottomWithoutKeyboard, GetBottomOnScreen(snackbarView));
+		});
+	}
+
+	[Fact]
+	public async Task LongMessageStaysBelowTheStatusBarWhileTheKeyboardMoves()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (fieldAtTheTop, _, decorView) =>
+		{
+			var snackbarView = await ShowSnackbarAsync(CreateMessage(200));
+			await AssertFillsTheFreeHeightAsync(snackbarView);
+			var highestTop = GetTopInset(decorView) + GetMargin(snackbarView);
+			using var animations = SetAnimatorDurationScale(3);
+			using var recorder = new DrawnFrameRecorder(snackbarView);
+
+			// Act
+			await ShowKeyboardAsync(fieldAtTheTop, decorView);
+			await AssertEndsAboveTheKeyboardAsync(snackbarView, decorView);
+			await AssertFillsTheFreeHeightAsync(snackbarView);
+			Assert.True(await fieldAtTheTop.HideKeyboardAsync(), "The keyboard was not asked to close.");
+			await AssertEventually(() => GetKeyboardHeight(decorView) == 0, timeout: 10000, message: "The keyboard did not close.");
+			await AssertFillsTheFreeHeightAsync(snackbarView);
+
+			// Assert
+			Assert.All(recorder.Frames, frame => Assert.True(frame.Top >= highestTop - 1, $"A frame draws the snackbar from {frame.Top} px, above {highestTop} px: {recorder}."));
+		});
+	}
+
 	[Fact]
 	public async Task DisplaySnackbarExtensionForwardsTheVisualOptionsAndTheDurationToThePlatform()
 	{
@@ -775,6 +1556,7 @@ public partial class SnackbarTests
 	[Fact]
 	public async Task PageAnchorIsIgnored()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 		var page = new ContentPage { Content = new Label { Text = "Page anchor" } };
@@ -782,10 +1564,13 @@ public partial class SnackbarTests
 		await AttachAndRun(page, async handler =>
 		{
 			Assert.NotNull(handler.PlatformView);
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync("Page anchor");
 
-			await Snackbar.Make("Page anchor", anchor: page, duration: longDuration).Show();
+			// Act
+			var snackbarView = await ShowSnackbarAsync("Page anchor", page);
 
-			Assert.Null(AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).AnchorView);
+			// Assert
+			await AssertStaysAtAsync(snackbarView, placeWithoutAnchor.Bottom);
 		});
 	}
 
@@ -867,7 +1652,7 @@ public partial class SnackbarTests
 			{
 				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
 				AlertsAndroid.Content.RemoveView(content);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 			}
 		});
 	}
@@ -910,7 +1695,7 @@ public partial class SnackbarTests
 			{
 				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
 				AlertsAndroid.Content.RemoveView(content);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 
 				// The tests after this one expect the window in the orientation it had
 				activity.RequestedOrientation = requestedOrientation;
@@ -1189,8 +1974,9 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
-	public async Task AnchorWhosePlatformViewIsNotAViewLeavesTheMaterialAnchorViewUnset()
+	public async Task SnackbarOfAnAnchorWhosePlatformViewIsNotAViewIsShownAtTheBottom()
 	{
+		// Arrange
 		SetupBuilder();
 		await PreparePlatformAsync();
 
@@ -1199,10 +1985,14 @@ public partial class SnackbarTests
 			var anchor = new StubView { Handler = new StubViewHandler(MauiContext) };
 			Assert.NotNull(anchor.Handler.PlatformView);
 			Assert.False(anchor.Handler.PlatformView is View);
+			var placeWithoutAnchor = await MeasurePlaceWithoutAnAnchorAsync("Odd anchor");
 
+			// Act
 			await Snackbar.Make("Odd anchor", anchor: anchor, duration: longDuration).Show();
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "The snackbar was never shown.");
 
-			Assert.Null(AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).AnchorView);
+			// Assert
+			await AssertStaysAtAsync(Assert.Single(AlertsAndroid.GetSnackbarLayouts()), placeWithoutAnchor.Bottom);
 		});
 	}
 
@@ -1605,7 +2395,7 @@ public partial class SnackbarTests
 
 	// Disposing the Java peer of a snackbar that is still shown would leave it on screen for good, and in Material's SnackbarManager, which
 	// would dismiss it into the next test (see AlertsAndroid.RemoveSnackbarsThatCannotBeDismissedAsync). The dismissed Material snackbar
-	// stays the toolkit's platform snackbar, which Dispose then disposes.
+	// stays the toolkit's platform snackbar, which Dispose then disposes. The tests that compare places call it between two snackbars.
 	static async Task TakeTheSnackbarOffScreenBeforeItIsDisposedAsync()
 	{
 		AlertsAndroid.GetNativeSnackbar(GetPlatformSnackbar()).Dismiss();
@@ -1713,7 +2503,8 @@ public partial class SnackbarTests
 		{
 			Assert.True(await SoftKeyboardHelpers.TryShowAsync(field), "The keyboard could not be shown.");
 
-			if (await Wait(() => GetKeyboardHeight(decorView) > 0, timeout: 2000))
+			// A keyboard that starts for the first time can report the height of the navigation bar only, before it has its keys
+			if (await Wait(() => GetKeyboardHeight(decorView) > GetSystemBarsBottomInset(decorView), timeout: 2000))
 			{
 				return;
 			}
@@ -1803,6 +2594,248 @@ public partial class SnackbarTests
 		return identifier > 0 ? resources.GetDimensionPixelSize(identifier) : 0;
 	}
 
+	// Material gives the snackbar the same margin on every side before it adds the window insets
+	static int GetMargin(View snackbarView) => Assert.IsType<ViewGroup.MarginLayoutParams>(snackbarView.LayoutParameters, exactMatch: false).TopMargin;
+
+	// Where the keyboard starts on the screen, also while the window is panned for it
+	static int GetKeyboardTop(View decorView) => decorView.Height - GetKeyboardHeight(decorView);
+
+	static int GetBottomAboveTheNavigationBar(View snackbarView)
+	{
+		var decorView = snackbarView.RootView!;
+
+		return decorView.Height - GetSystemBarsBottomInset(decorView) - GetMargin(snackbarView);
+	}
+
+	static async Task<View> ShowSnackbarAsync(string message, VisualElement? anchor = null)
+	{
+		await Snackbar.Make(message, duration: longDuration, anchor: anchor).Show();
+		await AssertEventually(() => Snackbar.IsShown && AlertsAndroid.GetSnackbarLayouts().Count == 1, timeout: 10000, message: "The snackbar was never shown.");
+
+		var snackbarView = AlertsAndroid.GetSnackbarLayouts()[0];
+		await WaitForDrawnFramesAsync(snackbarView);
+
+		return snackbarView;
+	}
+
+	static async Task<(int Top, int Bottom, int Margin)> MeasurePlaceWithoutAnAnchorAsync(string message)
+	{
+		var snackbarView = await ShowSnackbarAsync(message);
+		var place = (GetTopOnScreen(snackbarView), GetBottomOnScreen(snackbarView), GetMargin(snackbarView));
+		await TakeTheSnackbarOffScreenBeforeItIsDisposedAsync();
+
+		return place;
+	}
+
+	static async Task WaitForDrawnFramesAsync(View view, int frameCount = 2)
+	{
+		for (var frame = 0; frame < frameCount; frame++)
+		{
+			var frameSource = new TaskCompletionSource();
+			view.Invalidate();
+			view.PostOnAnimation(new Java.Lang.Runnable(() => frameSource.TrySetResult()));
+			await frameSource.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+	}
+
+	// The toolkit reads the anchor again for half a second after the keyboard or the slide of the window changes
+	static async Task WaitForTheWindowToSettleAsync(View decorView)
+	{
+		var location = new int[2];
+		var unchanged = System.Diagnostics.Stopwatch.StartNew();
+		var previous = (KeyboardTop: 0, Top: 0);
+
+		await AssertEventually(() =>
+		{
+			decorView.GetLocationInWindow(location);
+			var current = (KeyboardTop: GetKeyboardTop(decorView), Top: location[1]);
+			if (current != previous)
+			{
+				previous = current;
+				unchanged.Restart();
+			}
+
+			return unchanged.ElapsedMilliseconds > 1000;
+		}, timeout: 10000, message: "The window never settled.");
+	}
+
+	static async Task AssertEndsAtAsync(View snackbarView, Func<int> getExpectedBottom, string placeName)
+	{
+		var isThere = await Wait(() => Math.Abs(GetBottomOnScreen(snackbarView) - getExpectedBottom()) <= 1, timeout: 10000);
+
+		Assert.True(isThere, $"The snackbar ends at {GetBottomOnScreen(snackbarView)} px instead of {getExpectedBottom()} px, {placeName}.");
+	}
+
+	// After frames that were drawn since the change that must not move the snackbar
+	static async Task AssertStaysAtAsync(View snackbarView, int expectedBottom)
+	{
+		await WaitForDrawnFramesAsync(snackbarView);
+
+		Assert.InRange(GetBottomOnScreen(snackbarView), expectedBottom - 1, expectedBottom + 1);
+	}
+
+	static void AssertStaysOffItsField(DrawnFrameRecorder recorder, int margin) =>
+		Assert.All(recorder.Frames, frame => Assert.True(frame.Bottom <= frame.AnchorTop - margin + 1, $"A frame draws the snackbar down to {frame.Bottom} px, over its field at {frame.AnchorTop} px: {recorder}."));
+
+	static void AssertMovesInOneDirection(DrawnFrameRecorder recorder, bool isUpwards)
+	{
+		var bottoms = recorder.Frames.Select(frame => isUpwards ? -frame.Bottom : frame.Bottom).ToList();
+
+		// On its way up the snackbar comes back down as far as a keyboard does that opens taller than it stays
+		var stepBack = isUpwards && recorder.Frames.Count > 0 ? recorder.Frames[^1].KeyboardTop - recorder.Frames.Min(frame => frame.KeyboardTop) : 0;
+		var furthest = bottoms.FirstOrDefault();
+
+		foreach (var bottom in bottoms)
+		{
+			Assert.True(bottom >= furthest - stepBack - 1, $"The snackbar turns around on its way {(isUpwards ? "up" : "down")}: {recorder}.");
+			furthest = Math.Max(furthest, bottom);
+		}
+	}
+
+	// A jump draws no frame on the way. A busy emulator drops some of the frames of a slide
+	static void AssertSlides(DrawnFrameRecorder recorder, int startBottom, int endBottom)
+	{
+		var placesOnTheWay = recorder.Frames.Select(frame => frame.Bottom).Distinct().Count(bottom => bottom > Math.Min(startBottom, endBottom) + 1 && bottom < Math.Max(startBottom, endBottom) - 1);
+
+		Assert.True(placesOnTheWay >= 1, $"The snackbar jumps from {startBottom} to {endBottom} px: {recorder}.");
+	}
+
+	static DisposeAction SetAnimatorDurationScale(float scale)
+	{
+		var previousScale = AnimatorDurationScale.Get();
+		var error = AnimatorDurationScale.TrySet(scale);
+		Skip.If(error is not null, error ?? string.Empty);
+
+		return new DisposeAction(() => AnimatorDurationScale.TrySet(previousScale));
+	}
+
+	[System.Runtime.Versioning.SupportedOSPlatform("android30.0")]
+	static async Task AssertFollowsTheHeldKeyboardAsync(View snackbarView, View decorView, int bottomWithoutKeyboard, int margin)
+	{
+		var holder = new KeyboardHolder();
+		decorView.WindowInsetsController!.ControlWindowInsetsAnimation(Android.Views.WindowInsets.Type.Ime(), -1, null, null, holder);
+		var controller = await holder.ReadySource.Task.WaitAsync(TimeSpan.FromSeconds(10));
+		try
+		{
+			foreach (var fraction in (float[])[0.75f, 0.5f, 0.25f])
+			{
+				var keyboardHeight = (int)(controller.ShownStateInsets.Bottom * fraction);
+				controller.SetInsetsAndAlpha(Android.Graphics.Insets.Of(0, 0, 0, keyboardHeight), 1, fraction);
+				var expectedBottom = Math.Min(bottomWithoutKeyboard, decorView.Height - keyboardHeight - margin);
+
+				var isThere = await Wait(() => Math.Abs(GetBottomOnScreen(snackbarView) - expectedBottom) <= 3, timeout: 10000);
+				Assert.True(isThere, $"With the keyboard held at {keyboardHeight} px, the snackbar ends at {GetBottomOnScreen(snackbarView)} px instead of {expectedBottom} px.");
+			}
+		}
+		finally
+		{
+			controller.Finish(true);
+		}
+	}
+
+	// .NET MAUI's activity is edge to edge. A window that fits the system windows while its keyboard moves can stop Android's reports of the
+	// keyboard's frames for every later test: a ViewGroup that stops passing them on never starts again
+	static void RestoreTheEdgeToEdgeWindow(Android.Views.Window window) => WindowCompat.SetDecorFitsSystemWindows(window, false);
+
+	// The default swipe direction of a snackbar is from the start of the layout to its end
+	static void SwipeAway(View snackbarView)
+	{
+		const int moveCount = 10;
+		const int millisecondsBetweenEvents = 16;
+
+		var rootView = snackbarView.RootView!;
+		var location = new int[2];
+		snackbarView.GetLocationInWindow(location);
+		var y = location[1] + (snackbarView.Height / 2f);
+		var startX = location[0] + (snackbarView.Width * 0.1f);
+		var distance = snackbarView.Width * 0.8f;
+		var downTime = Android.OS.SystemClock.UptimeMillis();
+
+		Dispatch(MotionEventActions.Down, 0);
+		for (var move = 1; move <= moveCount; move++)
+		{
+			Dispatch(MotionEventActions.Move, move);
+		}
+
+		Dispatch(MotionEventActions.Up, moveCount);
+
+		void Dispatch(MotionEventActions action, int move)
+		{
+			using var motionEvent = MotionEvent.Obtain(downTime, downTime + (move * millisecondsBetweenEvents), action, startX + (distance * move / moveCount), y, 0)!;
+			rootView.DispatchTouchEvent(motionEvent);
+		}
+	}
+
+	static (ScrollView ScrollView, BoxView SpaceAbove) CreateScrollingContent(Microsoft.Maui.Controls.View view, double spaceAbove)
+	{
+		var space = new BoxView { HeightRequest = spaceAbove };
+
+		return (new ScrollView { Content = new VerticalStackLayout { Children = { space, view, new BoxView { HeightRequest = 2000 } } } }, space);
+	}
+
+	// A page at the size of the window, laid out edge to edge as .NET MAUI does
+	async Task RunOnPageAsync(Microsoft.Maui.Controls.View content, Func<View, Task> runTest, SoftInput softInputMode = SoftInput.AdjustPan)
+	{
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsAndroid.Activity.Window!;
+			var previousSoftInputMode = window.Attributes!.SoftInputMode;
+			var page = new ContentPage { Content = content };
+			var pageView = (View)page.ToHandler(MauiContext).PlatformView!;
+			WindowCompat.SetDecorFitsSystemWindows(window, false);
+			window.SetSoftInputMode(softInputMode);
+			AlertsAndroid.Content.AddView(pageView, 0);
+			try
+			{
+				await AssertEventually(() => pageView.Height > 0, timeout: 10000, message: "The page was never laid out.");
+				await runTest(window.DecorView);
+			}
+			finally
+			{
+				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
+				await SoftKeyboardHelpers.HideAsync();
+				AlertsAndroid.Content.RemoveView(pageView);
+				page.Handler?.DisconnectHandler();
+				window.SetSoftInputMode(previousSoftInputMode);
+				RestoreTheEdgeToEdgeWindow(window);
+			}
+		});
+	}
+
+	// .NET MAUI puts a modal page in a CoordinatorLayout
+	async Task RunOnModalPageAsync(Microsoft.Maui.Controls.View content, Func<View, Task> runTest)
+	{
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			var window = AlertsAndroid.Activity.Window!;
+			var previousSoftInputMode = window.Attributes!.SoftInputMode;
+			var mainPage = (Page)Application.Current!.Windows[0].Page!;
+			var modalPage = new ContentPage { Content = content };
+			var modalView = (View)modalPage.ToHandler(MauiContext).PlatformView!;
+			var coordinator = new CoordinatorLayout(AlertsAndroid.Activity);
+			WindowCompat.SetDecorFitsSystemWindows(window, false);
+			window.SetSoftInputMode(SoftInput.AdjustPan);
+			AlertsAndroid.Content.AddView(coordinator);
+			coordinator.AddView(modalView);
+			try
+			{
+				await mainPage.Navigation.PushModalAsync(modalPage, false);
+				await AssertEventually(() => modalView.Height > 0, timeout: 10000, message: "The modal page was never laid out.");
+				await runTest(window.DecorView);
+			}
+			finally
+			{
+				(GetPlatformSnackbar() as MaterialSnackbar)?.Dismiss();
+				await SoftKeyboardHelpers.HideAsync();
+				coordinator.RemoveAllViews();
+				AlertsAndroid.Content.RemoveView(coordinator);
+				modalPage.Handler?.DisconnectHandler();
+				window.SetSoftInputMode(previousSoftInputMode);
+				RestoreTheEdgeToEdgeWindow(window);
+			}
+		});
+	}
+
 	// A page at the size of the window, laid out edge to edge as .NET MAUI does, with a field near its top and one at its bottom.
 	async Task RunWithFieldsAsync(SoftInput softInputMode, Func<Entry, Entry, View, Task> runTest, double spaceAboveTheFieldAtTheTop = 60)
 	{
@@ -1832,9 +2865,106 @@ public partial class SnackbarTests
 				AlertsAndroid.Content.RemoveView(pageView);
 				page.Handler?.DisconnectHandler();
 				window.SetSoftInputMode(previousSoftInputMode);
-				WindowCompat.SetDecorFitsSystemWindows(window, true);
+				RestoreTheEdgeToEdgeWindow(window);
 			}
 		});
+	}
+
+	// Where the frames of the window draw the snackbar. Create it once the snackbar is shown: it then reads after the toolkit moved it
+	sealed class DrawnFrameRecorder : Java.Lang.Object, ViewTreeObserver.IOnDrawListener
+	{
+		readonly View snackbarView;
+		readonly Func<int>? getAnchorTop;
+		readonly ViewTreeObserver viewTreeObserver;
+		readonly List<(int Top, int Bottom, int AnchorTop, int KeyboardTop)> frames = [];
+
+		bool isDisposed;
+
+		public DrawnFrameRecorder(View snackbarView, Func<int>? getAnchorTop = null)
+		{
+			this.snackbarView = snackbarView;
+			this.getAnchorTop = getAnchorTop;
+
+			// A view that left the window returns another observer, and a disposed listener that stays with this one overflows the stack
+			viewTreeObserver = snackbarView.ViewTreeObserver!;
+			viewTreeObserver.AddOnDrawListener(this);
+		}
+
+		public IReadOnlyList<(int Top, int Bottom, int AnchorTop, int KeyboardTop)> Frames => frames;
+
+		public void OnDraw() => frames.Add((GetTopOnScreen(snackbarView), GetBottomOnScreen(snackbarView), getAnchorTop?.Invoke() ?? 0, GetKeyboardTop(snackbarView.RootView!)));
+
+		public override string ToString() => getAnchorTop is null
+			? $"the bottom in each frame, in px: {string.Join(' ', frames.Select(frame => frame.Bottom))}"
+			: $"the bottom and the top of the field in each frame, in px: {string.Join(' ', frames.Select(frame => $"{frame.Bottom}/{frame.AnchorTop}"))}";
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing && !isDisposed)
+			{
+				isDisposed = true;
+				if (viewTreeObserver.IsAlive)
+				{
+					viewTreeObserver.RemoveOnDrawListener(this);
+				}
+			}
+
+			base.Dispose(disposing);
+		}
+	}
+
+	// The number of frames that were drawn when each animation of the keyboard started. A callback of the decor view, above the snackbar, which
+	// leaves the snackbar its own
+	sealed class KeyboardAnimationStartRecorder : WindowInsetsAnimationCompat.Callback
+	{
+		readonly View decorView;
+		readonly DrawnFrameRecorder frameRecorder;
+		readonly List<int> frameCounts = [];
+
+		public KeyboardAnimationStartRecorder(View decorView, DrawnFrameRecorder frameRecorder) : base(DispatchModeContinueOnSubtree)
+		{
+			this.decorView = decorView;
+			this.frameRecorder = frameRecorder;
+			ViewCompat.SetWindowInsetsAnimationCallback(decorView, this);
+		}
+
+		public IReadOnlyList<int> FrameCounts => frameCounts;
+
+		public override WindowInsetsAnimationCompat.BoundsCompat? OnStart(WindowInsetsAnimationCompat? animation, WindowInsetsAnimationCompat.BoundsCompat? bounds)
+		{
+			if (animation is not null && (animation.TypeMask & WindowInsetsCompat.Type.Ime()) is not 0)
+			{
+				frameCounts.Add(frameRecorder.Frames.Count);
+			}
+
+			return base.OnStart(animation, bounds);
+		}
+
+		public override WindowInsetsCompat? OnProgress(WindowInsetsCompat? insets, IList<WindowInsetsAnimationCompat>? runningAnimations) => insets;
+
+		protected override void Dispose(bool disposing)
+		{
+			if (disposing)
+			{
+				ViewCompat.SetWindowInsetsAnimationCallback(decorView, null);
+			}
+
+			base.Dispose(disposing);
+		}
+	}
+
+	[System.Runtime.Versioning.SupportedOSPlatform("android30.0")]
+	sealed class KeyboardHolder : Java.Lang.Object, Android.Views.IWindowInsetsAnimationControlListener
+	{
+		public TaskCompletionSource<Android.Views.IWindowInsetsAnimationController> ReadySource { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		public void OnReady(Android.Views.IWindowInsetsAnimationController controller, int types) => ReadySource.TrySetResult(controller);
+
+		public void OnFinished(Android.Views.IWindowInsetsAnimationController controller)
+		{
+		}
+
+		public void OnCancelled(Android.Views.IWindowInsetsAnimationController? controller) => ReadySource.TrySetCanceled();
 	}
 
 	sealed class MultiWindowApplication(params IReadOnlyList<Page> pages) : Application
