@@ -1161,6 +1161,39 @@ public partial class SnackbarTests
 		}, softInputMode);
 	}
 
+	// Android slides the window for a field that the navigation bar covers, and the field comes up from below the free area
+	[Fact]
+	public async Task SnackbarStaysOffAFieldThatTheSlidingWindowBringsUp()
+	{
+		// Arrange
+		SoftKeyboardHelpers.SkipWhenTheSoftKeyboardCannotShow();
+		SetupBuilder();
+		await PreparePlatformAsync();
+
+		await RunWithFieldsAsync(SoftInput.AdjustPan, async (_, fieldAtTheBottom, decorView) =>
+		{
+			var fieldView = (View)fieldAtTheBottom.Handler!.PlatformView!;
+			await WaitForDrawnFramesAsync(fieldView);
+			var navigationBarTop = decorView.Height - GetSystemBarsBottomInset(decorView);
+
+			// A margin, not a translation: Android does not slide the window for a field that is only drawn lower
+			fieldAtTheBottom.Margin = new Thickness(0, 0, 0, (GetTopOnScreen(fieldView) - navigationBarTop - 2) / AlertsAndroid.Density);
+			await AssertEventually(() => GetTopOnScreen(fieldView) > navigationBarTop, timeout: 10000, message: "The field did not move below the top of the navigation bar.");
+			var snackbarView = await ShowSnackbarAsync("About the field", fieldAtTheBottom);
+			var margin = GetMargin(snackbarView);
+			using var animations = SetAnimatorDurationScale(1);
+			using var recorder = new DrawnFrameRecorder(snackbarView, () => GetTopOnScreen(fieldView));
+
+			// Act
+			await ShowKeyboardAsync(fieldAtTheBottom, decorView);
+			await AssertPanEndsAsync(decorView, isPanned: true);
+
+			// Assert
+			await AssertEndsAtAsync(snackbarView, () => GetTopOnScreen(fieldView) - margin, "above its field");
+			Assert.All(recorder.Frames.Where(frame => frame.AnchorTop < frame.KeyboardTop), frame => Assert.True(frame.Bottom <= frame.AnchorTop - margin + 1, $"A frame draws the snackbar down to {frame.Bottom} px, over its field at {frame.AnchorTop} px: {recorder}."));
+		});
+	}
+
 	[Fact]
 	public async Task SnackbarGoesToTheBottomWhenTheKeyboardClosesAfterItsAnchorWasRemoved()
 	{
@@ -2898,15 +2931,19 @@ public partial class SnackbarTests
 
 	static void AssertMovesInOneDirection(DrawnFrameRecorder recorder, bool isUpwards)
 	{
-		var bottoms = recorder.Frames.Select(frame => isUpwards ? -frame.Bottom : frame.Bottom).ToList();
-
-		// On its way up the snackbar comes back down as far as a keyboard does that opens taller than it stays
+		// On its way up the snackbar comes back down as far as a keyboard does that opens taller than it stays, and as far as the window does:
+		// Android can slide it back down before it has heard of the keyboard
 		var stepBack = isUpwards && recorder.Frames.Count > 0 ? recorder.Frames[^1].KeyboardTop - recorder.Frames.Min(frame => frame.KeyboardTop) : 0;
-		var furthest = bottoms.FirstOrDefault();
+		var furthest = int.MinValue;
+		var largestSlide = 0;
 
-		foreach (var bottom in bottoms)
+		foreach (var frame in recorder.Frames)
 		{
-			Assert.True(bottom >= furthest - stepBack - 1, $"The snackbar turns around on its way {(isUpwards ? "up" : "down")}: {recorder}.");
+			var bottom = isUpwards ? -frame.Bottom : frame.Bottom;
+			largestSlide = Math.Max(largestSlide, frame.WindowSlide);
+			var slideBack = isUpwards ? largestSlide - frame.WindowSlide : 0;
+
+			Assert.True(furthest == int.MinValue || bottom >= furthest - stepBack - slideBack - 1, $"The snackbar turns around on its way {(isUpwards ? "up" : "down")}: {recorder}.");
 			furthest = Math.Max(furthest, bottom);
 		}
 	}
@@ -3114,7 +3151,7 @@ public partial class SnackbarTests
 		readonly View snackbarView;
 		readonly Func<int>? getAnchorTop;
 		readonly ViewTreeObserver viewTreeObserver;
-		readonly List<(int Top, int Bottom, int AnchorTop, int KeyboardTop)> frames = [];
+		readonly List<(int Top, int Bottom, int AnchorTop, int KeyboardTop, int WindowSlide)> frames = [];
 
 		bool isDisposed;
 
@@ -3128,12 +3165,19 @@ public partial class SnackbarTests
 			viewTreeObserver.AddOnDrawListener(this);
 		}
 
-		public IReadOnlyList<(int Top, int Bottom, int AnchorTop, int KeyboardTop)> Frames => frames;
+		public IReadOnlyList<(int Top, int Bottom, int AnchorTop, int KeyboardTop, int WindowSlide)> Frames => frames;
 
-		public void OnDraw() => frames.Add((GetTopOnScreen(snackbarView), GetBottomOnScreen(snackbarView), getAnchorTop?.Invoke() ?? 0, GetKeyboardTop(snackbarView.RootView!)));
+		public void OnDraw()
+		{
+			var rootView = snackbarView.RootView!;
+			var rootLocation = new int[2];
+			rootView.GetLocationInWindow(rootLocation);
+
+			frames.Add((GetTopOnScreen(snackbarView), GetBottomOnScreen(snackbarView), getAnchorTop?.Invoke() ?? 0, GetKeyboardTop(rootView), -rootLocation[1]));
+		}
 
 		public override string ToString() => getAnchorTop is null
-			? $"the bottom in each frame, in px: {string.Join(' ', frames.Select(frame => frame.Bottom))}"
+			? $"the bottom and the slide of the window in each frame, in px: {string.Join(' ', frames.Select(frame => $"{frame.Bottom}/{frame.WindowSlide}"))}"
 			: $"the bottom and the top of the field in each frame, in px: {string.Join(' ', frames.Select(frame => $"{frame.Bottom}/{frame.AnchorTop}"))}";
 
 		protected override void Dispose(bool disposing)
