@@ -955,6 +955,7 @@ public partial class SnackbarTests
 			finally
 			{
 				await Snackbar.Make(string.Empty).Dismiss();
+				await AlertsApple.EndEditingInEveryWindowAsync();
 				pageView.RemoveFromSuperview();
 				page.Handler?.DisconnectHandler();
 			}

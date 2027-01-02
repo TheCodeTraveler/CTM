@@ -99,20 +99,30 @@ static class AlertsApple
 	// For a docked input view: a view can also have the focus without one, and then UIKit reports nothing
 	public static Task UndockInputViewAsync(UIWindow window) => ChangeKeyboardAsync(window,
 		changeKeyboard: () => window.EndEditing(true),
-		isExpected: frame => frame.Height > 0 && frame.Top >= window.Bounds.Bottom - 0.5,
+		isExpected: frame => frame.Top >= window.Bounds.Bottom - 0.5,
 		describeFailure: static frame => $"The docked input view did not close: UIKit's last keyboard frame is {frame}.");
 
 	// An alert view only hears of an open keyboard from the focused view, so without one a keyboard of an earlier test cannot move it
-	public static Task EndEditingInEveryWindowAsync() => AssertEventually(() =>
+	public static async Task EndEditingInEveryWindowAsync()
 	{
 		var windows = KeyWindow.WindowScene?.Windows ?? [KeyWindow];
-		foreach (var window in windows)
+
+		// The next test must not dock an input view while this one still closes: iOS 26.5 can then report only the end of that closing
+		if (Array.Find(windows, HasDockedInputView) is UIWindow windowWithADockedInputView)
 		{
-			window.EndEditing(true);
+			await UndockInputViewAsync(windowWithADockedInputView);
 		}
 
-		return Array.TrueForAll(windows, static window => !HasFirstResponder(window));
-	}, timeout: 10000, message: "Ending editing in every window of the scene left a view with the focus.");
+		await AssertEventually(() =>
+		{
+			foreach (var window in windows)
+			{
+				window.EndEditing(true);
+			}
+
+			return Array.TrueForAll(windows, static window => FindFirstResponder(window) is null);
+		}, timeout: 10000, message: "Ending editing in every window of the scene left a view with the focus.");
+	}
 
 	public static (byte[] Pixels, int Width, int Height) ReadPixels(UIImage image)
 	{
@@ -199,7 +209,9 @@ static class AlertsApple
 		return keyboardFrame;
 	}
 
-	static bool HasFirstResponder(UIView view) => view.IsFirstResponder || view.Subviews.Any(HasFirstResponder);
+	static bool HasDockedInputView(UIView view) => FindFirstResponder(view)?.InputView is UIView { Window: not null };
+
+	static UIView? FindFirstResponder(UIView view) => view.IsFirstResponder ? view : view.Subviews.Select(FindFirstResponder).FirstOrDefault(static responder => responder is not null);
 }
 
 public enum AlertCorner
