@@ -223,6 +223,12 @@ public partial class AlertView
 
 	void PlaceAgainIfAnchorMoved(double animationDuration)
 	{
+		// The first layout places the alert, and an animation before it would show the alert on its way there
+		if (placedSafeArea.IsEmpty)
+		{
+			return;
+		}
+
 		// A removed anchor leaves the alert where it is, until the free area changes again
 		if (anchorConstraint is null || AnchorView?.IsDescendantOfView(ParentView) is not true)
 		{
@@ -288,7 +294,7 @@ public partial class AlertView
 	// UIKit gives an input view its final frame before it slides in. It is in no window, or below the screen, while UIKit has yet to report it
 	void StayAboveInputView(UIView inputView, UIView? accessoryView)
 	{
-		if (inputView.Window?.Screen is not UIScreen screen)
+		if (inputView.Window?.Screen is not UIScreen screen || keyboardLimitConstraint is null)
 		{
 			return;
 		}
@@ -299,7 +305,14 @@ public partial class AlertView
 			frameOnScreen = CGRect.Union(frameOnScreen, accessoryView.ConvertRectToCoordinateSpace(accessoryView.Bounds, screen.CoordinateSpace));
 		}
 
-		StayAboveKeyboard(frameOnScreen, animationDuration: 0, defaultPageAnimationDurationInSeconds, UIViewAnimationCurve.EaseInOut);
+		heightCoveredByKeyboard = GetHeightCoveredBy(frameOnScreen, screen);
+
+		// No layout here: this view has yet to get its first one, and Show can run while UIKit lays out the page
+		keyboardLimitConstraint.Constant = -(heightCoveredByKeyboard + spacing);
+
+		// The input view may still be sliding in, and .NET MAUI then still moves the page
+		isKeyboardHeightChanging = true;
+		ReadAnchorForAWhile(defaultPageAnimationDurationInSeconds);
 	}
 
 	void StopFollowingKeyboard()
@@ -319,21 +332,14 @@ public partial class AlertView
 		openingKeyboardObserver = null;
 	}
 
-	void StayAboveKeyboard(UIKeyboardEventArgs keyboard, double animationDuration) =>
-		StayAboveKeyboard(keyboard.FrameEnd, animationDuration, GetPageAnimationDuration(keyboard), keyboard.AnimationCurve);
-
-	void StayAboveKeyboard(CGRect frameOnScreen, double animationDuration, double pageAnimationDuration, UIViewAnimationCurve animationCurve)
+	void StayAboveKeyboard(UIKeyboardEventArgs keyboard, double animationDuration)
 	{
 		if (Window?.Screen is not UIScreen screen)
 		{
 			return;
 		}
 
-		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(frameOnScreen, screen.CoordinateSpace);
-
-		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
-		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
-		var coveredHeight = isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
+		var coveredHeight = GetHeightCoveredBy(keyboard.FrameEnd, screen);
 		if (coveredHeight == heightCoveredByKeyboard)
 		{
 			return;
@@ -343,8 +349,18 @@ public partial class AlertView
 		isKeyboardHeightChanging = true;
 
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
-		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)animationCurve << 16));
-		ReadAnchorForAWhile(pageAnimationDuration);
+		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
+		ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
+	}
+
+	nfloat GetHeightCoveredBy(CGRect frameOnScreen, UIScreen screen)
+	{
+		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(frameOnScreen, screen.CoordinateSpace);
+
+		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
+		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
+
+		return isDocked ? ParentView.Bounds.Bottom - keyboardFrame.Top : 0;
 	}
 
 	// For an anchor that gets its place later: .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where it ends up
