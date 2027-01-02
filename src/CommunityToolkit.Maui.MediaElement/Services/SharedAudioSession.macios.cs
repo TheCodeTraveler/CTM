@@ -211,6 +211,20 @@ static class SharedAudioSession
 		}
 	}
 
+	// Apple ends ducking only at a deactivation: without one now, media that lowers no app and starts within the delay keeps others quiet while it plays
+	internal static void EndDuckingBeforeNonDuckingPlayback(AudioSessionParticipant startingParticipant, ILogger logger)
+	{
+		lock (sessionLock)
+		{
+			if (mayOtherAppsBeLowered
+				&& startingParticipant.RequestedNeed.Strength < AudioSessionNeed.DuckingPlayback.Strength
+				&& FindStrongestPlayingParticipant() is null)
+			{
+				EndDucking(logger);
+			}
+		}
+	}
+
 	internal static void Leave(AudioSessionParticipant participant, ILogger logger)
 	{
 		lock (sessionLock)
@@ -222,14 +236,15 @@ static class SharedAudioSession
 
 			participants.Remove(participant);
 
-			if (HolderCount > 0)
-			{
-				ApplyStrongestPlayingNeed(logger);
-			}
-			// The same end as after a pause: off the main thread, and not at all when the next page plays within the delay
-			else if (mayOtherAppsBeLowered && IsSessionUnchanged())
+			// The same end as after a pause, also next to media that still plays: off the main thread, and without a jump when the next one plays within the delay
+			if (mayOtherAppsBeLowered && IsSessionUnchanged())
 			{
 				EndDuckingLater(logger);
+			}
+			// Looping media can be closed while its player restarts, which reports no stop
+			else if (HolderCount > 0)
+			{
+				ApplyStrongestPlayingNeed(logger);
 			}
 			else if (hasActivatedTheSession || mayOtherAppsBeLowered)
 			{

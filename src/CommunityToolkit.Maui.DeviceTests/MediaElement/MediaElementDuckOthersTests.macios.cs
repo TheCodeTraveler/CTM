@@ -1230,6 +1230,148 @@ public partial class MediaElementDuckOthersTests
 		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
 	});
 
+	// The next page's video, or a playlist's next clip: the session ducks until a deactivation, however long that media plays
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public Task MixingMediaThatStartsRightAfterTheDuckingMediaWasClosedEndsTheDuckingFirst(bool startsNatively) => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var closed = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
+		closed.Dispose();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.MixWithOthers);
+		delayedActions.HoldsDeactivation = true;
+		var player = manager.NativePlayer;
+		Assert.NotNull(player);
+		var recordingPlayer = new AppleFakeAVPlayer { StatusOverride = AVPlayerStatus.ReadyToPlay, TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
+
+		try
+		{
+			// Act
+			StartMedia(manager, player, recordingPlayer, startsNatively);
+
+			// Assert
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+			AotSafeAssert.Empty(recordingPlayer.RatesSet);
+
+			// Act
+			delayedActions.FinishDeactivation();
+			delayedActions.LetTheDelayPass();
+
+			// Assert
+			AotSafeAssert.SequenceEqual([1f], recordingPlayer.RatesSet);
+			AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+			AotSafeAssert.SequenceEqual([activation], recorder.Calls.TakeLast(1));
+			Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+	});
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public Task DuckingMediaThatStartsRightAfterTheDuckingMediaWasClosedDoesNotEndTheDucking(bool startsNatively) => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		using var closed = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
+		closed.Dispose();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers);
+		var player = manager.NativePlayer;
+		Assert.NotNull(player);
+		var recordingPlayer = new AppleFakeAVPlayer { StatusOverride = AVPlayerStatus.ReadyToPlay, TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
+
+		try
+		{
+			// Act
+			StartMedia(manager, player, recordingPlayer, startsNatively);
+			delayedActions.LetTheDelayPass();
+
+			// Assert
+			AotSafeAssert.Empty(recorder.Deactivations);
+			Assert.Equal(0, recordingPlayer.PauseCount);
+			Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+		}
+		finally
+		{
+			manager.NativePlayer = player;
+		}
+	});
+
+	// A playlist that mutes its next clip in MediaEnded: a local file loads within the delay
+	[Fact]
+	public Task MutedNextSourceThatLoadsWithinTheDelayEndsTheDuckingBeforeItPlays() => RunWithRecordedAudioSessionAsync(async (recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(manager, AVPlayerTimeControlStatus.Paused);
+		delayedActions.HoldsDeactivation = true;
+
+		// Act
+		mediaElement.ShouldMute = true;
+		manager.UpdateShouldMute();
+		mediaElement.ShouldAutoPlay = true;
+		mediaElement.Source = ResourceSource(longAudioResource);
+		await manager.UpdateSource();
+
+		// Assert
+		await WaitUntilAsync(() => recorder.Deactivations.Any(), "The ducking did not end before the muted media played.");
+		Assert.NotNull(manager.NativePlayer);
+		Assert.Equal(0f, manager.NativePlayer.Rate);
+
+		// Act
+		delayedActions.FinishDeactivation();
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		Assert.Equal(1f, manager.NativePlayer.Rate);
+		AotSafeAssert.SequenceEqual([deactivationNotifyingOthers], recorder.Deactivations);
+		Assert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
+	});
+
+	// A muted background video next to DuckOthers clips that are shown one after another: other apps' audio mustn't come up and go down in between
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public Task ClosingDuckingMediaNextToMixingMediaThatPlaysKeepsOtherAppsLoweredUntilTheDelayIsOver(bool doesNextDuckingMediaPlay) => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		using var mixing = CreateConnectedManager(AudioInterruptionMode.MixWithOthers);
+		using var closed = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
+		ReportTimeControlStatus(mixing, AVPlayerTimeControlStatus.Playing);
+		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
+		var callCount = recorder.Selectors.Count;
+		var categoryCallCount = recorder.CategoryCalls.Count;
+
+		// Act
+		closed.Dispose();
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+		Assert.Equal(mixingOptions, MixingAndDuckingOptions);
+
+		// Act
+		using var next = doesNextDuckingMediaPlay ? CreateConnectedManager(AudioInterruptionMode.DuckOthers) : null;
+		if (next is not null)
+		{
+			ReportTimeControlStatus(next, AVPlayerTimeControlStatus.Playing);
+		}
+
+		delayedActions.LetTheDelayPass();
+
+		// Assert
+		(string, AVAudioSessionCategoryOptions?)[] expectedCategoryCalls = doesNextDuckingMediaPlay ? [] : [(playback, AVAudioSessionCategoryOptions.MixWithOthers)];
+		AotSafeAssert.SequenceEqual(expectedCategoryCalls, recorder.CategoryCalls.Skip(categoryCallCount));
+		Assert.Equal(callCount + expectedCategoryCalls.Length, recorder.Selectors.Count);
+		AotSafeAssert.Empty(recorder.Deactivations);
+	});
+
 	[Fact]
 	public async Task HeadphoneDisconnectPausesTheMediaAndEndsTheDucking()
 	{
@@ -1341,6 +1483,21 @@ public partial class MediaElementDuckOthersTests
 		manager.CreatePlatformView();
 		await manager.UpdateSource();
 		return manager;
+	}
+
+	// A native start is the video's own play button: the player starts by itself and the manager only observes it
+	static void StartMedia(AppleMediaManager manager, AVPlayer realPlayer, AppleFakeAVPlayer recordingPlayer, bool startsNatively)
+	{
+		if (startsNatively)
+		{
+			Poke(manager, realPlayer, recordingPlayer, "timeControlStatus");
+			manager.NativePlayer = recordingPlayer;
+		}
+		else
+		{
+			manager.NativePlayer = recordingPlayer;
+			manager.Play();
+		}
 	}
 
 	// Lowers other apps with this manager, and leaves the deactivation at the end of the ducking unfinished

@@ -1401,7 +1401,13 @@ public partial class MediaManager : IDisposable
 	void PlayAtSpeed()
 	{
 		// A player without media that is told to play waits for media, which would be reported as Buffering although there is no Source
-		if (Player is null || PlayerItem is null || TryPostponePlay())
+		if (Player is null || PlayerItem is null)
+		{
+			return;
+		}
+
+		EndDuckingBeforeNonDuckingPlayback();
+		if (TryPostponePlay())
 		{
 			return;
 		}
@@ -1424,6 +1430,14 @@ public partial class MediaManager : IDisposable
 
 		// The player can refuse the start
 		UpdateAudioSessionPlayback();
+	}
+
+	void EndDuckingBeforeNonDuckingPlayback()
+	{
+		if (audioSessionParticipant is AudioSessionParticipant participant)
+		{
+			SharedAudioSession.EndDuckingBeforeNonDuckingPlayback(participant, Logger);
+		}
 	}
 
 	bool TryPostponePlay()
@@ -1453,7 +1467,13 @@ public partial class MediaManager : IDisposable
 	// error, so it is paused at once and starts again afterwards
 	bool TryPostponeNativeStart()
 	{
-		if (Player is null || PlayerItem is null || Player.TimeControlStatus is AVPlayerTimeControlStatus.Paused || !TryPostponePlay())
+		if (Player is null || PlayerItem is null || Player.TimeControlStatus is AVPlayerTimeControlStatus.Paused)
+		{
+			return false;
+		}
+
+		EndDuckingBeforeNonDuckingPlayback();
+		if (!TryPostponePlay())
 		{
 			return false;
 		}
