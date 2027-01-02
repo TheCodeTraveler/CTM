@@ -167,10 +167,18 @@ static class AlertsApple
 	}
 
 	// For a docked input view: a view can also have the focus without one, and then UIKit reports nothing
-	public static Task UndockInputViewAsync(UIWindow window) => ChangeKeyboardAsync(window,
-		changeKeyboard: () => window.EndEditing(true),
-		isExpected: frame => frame.Top >= window.Bounds.Bottom - 0.5,
-		describeFailure: static frame => $"The docked input view did not close: UIKit's last keyboard frame is {frame}.");
+	public static Task UndockInputViewAsync(UIWindow window)
+	{
+		var inputView = FindFirstResponder(window)?.InputView;
+
+		// After the focus moved between two fields with accessory views, the last report of iOS 26.5 can be about an accessory view alone
+		bool HasInputViewLeft() => inputView is not null && inputView.Window is null;
+
+		return ChangeKeyboardAsync(window,
+			changeKeyboard: () => window.EndEditing(true),
+			isExpected: frame => frame.Top >= window.Bounds.Bottom - 0.5 || (frame != CGRect.Empty && HasInputViewLeft()),
+			describeFailure: frame => $"The docked input view did not close: it {(HasInputViewLeft() ? "is not" : "is")} in a window, and UIKit's last keyboard frame is {frame}.");
+	}
 
 	// An alert view only hears of an open keyboard from the focused view, so without one a keyboard of an earlier test cannot move it
 	public static async Task EndEditingInEveryWindowAsync()
