@@ -113,6 +113,10 @@ public class MediaManagerAudioDeviceWindowsTests : WinMediaTestBase
 			AssertNotPausedByTheManager(fixture);
 			Assert.Equal(0.02, player.Volume, 3);
 			Assert.False(player.IsMuted);
+
+			// Windows lowers other apps only while a communication stream is open
+			Assert.False(player.AudioCategory is MediaPlayerAudioCategory.Communications);
+			Assert.False(player.AudioDeviceType is MediaPlayerAudioDeviceType.Communications);
 		}
 	}
 

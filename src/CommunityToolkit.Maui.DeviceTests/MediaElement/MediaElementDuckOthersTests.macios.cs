@@ -593,6 +593,30 @@ public partial class MediaElementDuckOthersTests
 		AotSafeAssert.SequenceEqual(Enumerable.Repeat(deactivationNotifyingOthers, expectedDeactivationsOncePaused), recorder.Deactivations);
 	});
 
+	[Fact]
+	public Task ChangingBetweenMixWithOthersAndMutedDuckOthersLeavesTheCategoryOfTheAppInPlace() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
+	{
+		// Arrange
+		var mediaElement = CreateMediaElement();
+		mediaElement.AudioInterruptionMode = AudioInterruptionMode.MixWithOthers;
+		mediaElement.ShouldMute = true;
+		using var manager = CreateManager(mediaElement);
+		manager.CreatePlatformView();
+		var session = AVAudioSession.SharedInstance();
+		session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
+		var callCount = recorder.Selectors.Count;
+
+		// Act
+		mediaElement.AudioInterruptionMode = AudioInterruptionMode.DuckOthers;
+		manager.UpdateAudioInterruptionMode();
+		mediaElement.AudioInterruptionMode = AudioInterruptionMode.MixWithOthers;
+		manager.UpdateAudioInterruptionMode();
+
+		// Assert
+		Assert.Equal(callCount, recorder.Selectors.Count);
+		Assert.Equal(playAndRecord, session.Category.ToString());
+	});
+
 	// The system refuses an activation during a phone call, for example, and AVPlayer can still activate the session itself
 	[Fact]
 	public Task RefusedActivationStillEndsWithADeactivationAndIsTriedAgain() => RunWithRecordedAudioSessionAsync((recorder, delayedActions) =>
@@ -1127,6 +1151,8 @@ public partial class MediaElementDuckOthersTests
 		Assert.NotNull(manager.NativePlayer);
 		Assert.Equal(0f, manager.NativePlayer.Rate);
 		AotSafeAssert.SequenceEqual([activation], recorder.Calls.Where(static call => call.Active));
+		Assert.Equal(playback, AVAudioSession.SharedInstance().Category.ToString());
+		AotSafeAssert.Equal(AVAudioSessionCategoryOptions.MixWithOthers, MixingAndDuckingOptions);
 	});
 
 	[Fact]

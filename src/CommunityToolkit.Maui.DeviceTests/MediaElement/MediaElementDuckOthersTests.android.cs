@@ -362,7 +362,38 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
-	// The app op makes Android refuse the app's audio focus requests, as it does for an app in the background without a foreground service
+	[Theory]
+	[InlineData(AudioInterruptionMode.DoNotMix)]
+	[InlineData(AudioInterruptionMode.InterruptWhenAudible)]
+	public async Task RefusedAudioFocusLeavesTheMediaPausedInTheModesThatStopOtherApps(AudioInterruptionMode mode)
+	{
+		// Arrange
+		Skip.If(MauiTestInstrumentation.Current is null, "Shell commands need an instrumentation, which the visual runner doesn't have.");
+		SetupProbeBuilder();
+
+		// Before the app op changes: the other app must get the audio focus
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, element => element.AudioInterruptionMode = mode);
+
+		await RunWithRefusedAudioFocusAsync(mediaElement, async () =>
+		{
+			// Act
+			mediaElement.Play();
+
+			// Assert
+			await WaitUntilPausedAsync(mediaElement);
+			await otherAppsAudio.AssertStaysUntouchedAsync(untouchedDuration);
+			Assert.False(GetPlayer(mediaElement).PlayWhenReady);
+
+			// Act
+			await SetAudioFocusAppOpAsync("allow");
+			await PlayAsync(mediaElement);
+
+			// Assert
+			await MediaManagerAudioInterruptionAndroidTests.WaitUntilStillPlayingAsync(mediaElement);
+		});
+	}
+
 	[Fact]
 	public async Task RefusedAudioFocusLeavesTheMediaPausedWithOneWarning()
 	{
@@ -378,37 +409,24 @@ public partial class MediaElementDuckOthersTests
 			.Where(static entry => entry.Level >= LogLevel.Warning && entry.Category is nameof(MediaManager))
 			.Select(static entry => entry.Message);
 
-		try
+		await RunWithRefusedAudioFocusAsync(mediaElement, async () =>
 		{
-			await SetAudioFocusAppOpAsync("ignore");
-			// Android checks the app op before anything else, so a grant means that the shell command failed: a skip would hide that
-			Assert.True(IsAudioFocusRefused(), "Android still grants the audio focus although the app op TAKE_AUDIO_FOCUS is ignored.");
+			// Act
+			mediaElement.Play();
 
-			await HostDuckingMediaElementsAsync([mediaElement], async () =>
-			{
-				await WaitUntilOpenedAsync(mediaElement);
+			// Assert
+			await WaitUntilAsync(() => GetMediaManagerWarnings().Any(), () => $"The refused audio focus was not logged ({DescribePlayback(mediaElement)}).");
+			await WaitUntilPausedAsync(mediaElement);
+			await otherAppsAudio.AssertStaysUntouchedAsync(untouchedDuration);
+			Assert.Single(GetMediaManagerWarnings());
 
-				// Act
-				mediaElement.Play();
-
-				// Assert
-				await WaitUntilAsync(() => GetMediaManagerWarnings().Any(), () => $"The refused audio focus was not logged ({DescribePlayback(mediaElement)}).");
-				await WaitUntilPausedAsync(mediaElement);
-				await otherAppsAudio.AssertStaysUntouchedAsync(untouchedDuration);
-				Assert.Single(GetMediaManagerWarnings());
-
-				// Act
-				await SetAudioFocusAppOpAsync("allow");
-				await PlayAsync(mediaElement);
-
-				// Assert
-				await otherAppsAudio.WaitUntilLoweredAsync();
-			});
-		}
-		finally
-		{
+			// Act
 			await SetAudioFocusAppOpAsync("allow");
-		}
+			await PlayAsync(mediaElement);
+
+			// Assert
+			await otherAppsAudio.WaitUntilLoweredAsync();
+		});
 	}
 
 	private partial Task<IOtherAppsAudioObserver> ObserveOtherAppsAudioAsync() => Task.FromResult<IOtherAppsAudioObserver>(new AudioFocusObserver());
@@ -465,6 +483,28 @@ public partial class MediaElementDuckOthersTests
 	{
 		await WaitUntilAsync(() => !GetPlayer(mediaElement).PlayWhenReady, () => $"The player was not paused ({DescribePlayback(mediaElement)}).");
 		await WaitForStateAsync(mediaElement, MediaElementState.Paused);
+	}
+
+	// The app op makes Android refuse the app's audio focus requests, as it does for an app in the background without a foreground service.
+	// Runs the test once the media has opened, and allows the focus again afterwards
+	async Task RunWithRefusedAudioFocusAsync(MediaElement mediaElement, Func<Task> runTest)
+	{
+		try
+		{
+			await SetAudioFocusAppOpAsync("ignore");
+			// Android checks the app op before anything else, so a grant means that the shell command failed: a skip would hide that
+			Assert.True(IsAudioFocusRefused(), "Android still grants the audio focus although the app op TAKE_AUDIO_FOCUS is ignored.");
+
+			await HostDuckingMediaElementsAsync([mediaElement], async () =>
+			{
+				await WaitUntilOpenedAsync(mediaElement);
+				await runTest();
+			});
+		}
+		finally
+		{
+			await SetAudioFocusAppOpAsync("allow");
+		}
 	}
 
 	static Task SetAudioFocusAppOpAsync(string mode) =>
