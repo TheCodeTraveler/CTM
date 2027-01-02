@@ -392,10 +392,12 @@ public partial class MediaManager : IDisposable
 			CurrentItemErrorObserver = observer;
 
 			// The player is paused after the end of a media, and PlayerItemStatusChanged starts the next one only once it has loaded: other apps' audio
-			// would come back up until then. A player that is told to play now waits for its media, which counts as playing
+			// would come back up until then. A play that waits for the media counts as playing. Before iOS 26, a playing player needs it too: it plays
+			// the previous media on meanwhile, and pauses at the end of it
 			if (MediaElement.ShouldAutoPlay
 				&& MediaElement.Speed is not 0
 				&& audioSessionParticipant is AudioSessionParticipant participant
+				&& (MustPlayWaitForMedia || !participant.IsPlaying)
 				&& SharedAudioSession.CanKeepOtherAppsLowered(participant))
 			{
 				PlayAtSpeed();
@@ -1281,9 +1283,10 @@ public partial class MediaManager : IDisposable
 			return;
 		}
 
-		var newState = Player.TimeControlStatus switch
+		// The player still reports the previous media then
+		var newState = IsPlayWaitingForMedia ? MediaElementState.Buffering : Player.TimeControlStatus switch
 		{
-			AVPlayerTimeControlStatus.Paused => IsPlayWaitingForMedia ? MediaElementState.Buffering : MediaElementState.Paused,
+			AVPlayerTimeControlStatus.Paused => MediaElementState.Paused,
 			AVPlayerTimeControlStatus.Playing => MediaElementState.Playing,
 			AVPlayerTimeControlStatus.WaitingToPlayAtSpecifiedRate => MediaElementState.Buffering,
 			_ => MediaElement.CurrentState

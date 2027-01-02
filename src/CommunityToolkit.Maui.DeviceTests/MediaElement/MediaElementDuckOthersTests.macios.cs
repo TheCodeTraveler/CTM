@@ -287,21 +287,26 @@ public partial class MediaElementDuckOthersTests
 
 	// Before iOS 26, the manager keeps the play until the media has loaded: a pause that left it there would keep other apps lowered
 	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task PausingTheNextSourceThatPlayStartedEndsTheDuckingBeforeItHasLoaded(bool isStop)
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public async Task PausingTheNextSourceEndsTheDuckingBeforeItHasLoaded(bool shouldAutoPlay, bool isStop)
 	{
 		// Arrange
 		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
 		using var server = await HeldMediaServer.StartAsync();
-		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, element => element.ShouldAutoPlay = shouldAutoPlay);
 
 		await RunConnectedAsync([mediaElement], async () =>
 		{
 			await PlayAsync(mediaElement);
 			await otherAppsAudio.WaitUntilLoweredAsync();
 			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
-			mediaElement.Play();
+			if (!shouldAutoPlay)
+			{
+				mediaElement.Play();
+			}
 
 			// Longer than the delay before the ducking ends
 			await otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(1));
@@ -318,6 +323,48 @@ public partial class MediaElementDuckOthersTests
 
 			// Assert
 			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+		});
+	}
+
+	// Before iOS 26, the player plays its media on until the next one has loaded, and pauses when that media ends first
+	[Fact]
+	public async Task NextSourceThatAutoPlaysKeepsOtherAppsLoweredWhenThePlayingMediaEndsBeforeItHasLoaded()
+	{
+		// Arrange
+		await using var otherAppsAudio = await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource, static element =>
+		{
+			element.ShouldAutoPlay = true;
+			element.ShouldLoopPlayback = false;
+		});
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+
+			// Assert
+			// The playing media lasts 3 s, and the ducking would end 0.5 s later
+			var staysLoweredTask = otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(5));
+			await Task.Delay(TimeSpan.FromSeconds(1));
+			var stateBeforeThePlayingMediaEnds = mediaElement.CurrentState;
+			await staysLoweredTask;
+			AotSafeAssert.Equal(MediaElementState.Buffering, stateBeforeThePlayingMediaEnds);
+			AotSafeAssert.Equal(MediaElementState.Buffering, mediaElement.CurrentState);
+
+			// Act
+			mediaElement.ShouldLoopPlayback = true;
+			staysLoweredTask = otherAppsAudio.AssertStaysLoweredAsync(TimeSpan.FromSeconds(2));
+			server.Release();
+
+			// Assert
+			await WaitUntilShortToneOpenedAsync(mediaElement);
+			await WaitUntilPlayingAsync(mediaElement);
+			await staysLoweredTask;
 		});
 	}
 
