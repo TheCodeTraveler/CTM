@@ -173,7 +173,9 @@ public class MediaManagerPositionAppleTests : AppleMediaElementTestBase
 			await manager.TakeSourceUpdates();
 			mediaElement.Source = ResourceSource(VideoResource);
 			mediaElement.Play();
-			Assert.Equal(1f, player.Rate);
+
+			// Before iOS 26, the player is told to play only once the media has loaded
+			Assert.Equal(OperatingSystem.IsIOSVersionAtLeast(26) ? 1f : 0f, player.Rate);
 
 			// Act
 			mediaElement.Source = null;

@@ -263,6 +263,7 @@ public partial class MediaElementDuckOthersTests
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
 			await manager.UpdateSource();
+			UseLoadedItem(manager);
 			var player = manager.NativePlayer;
 			manager.NativePlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused };
 
@@ -284,8 +285,7 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
-	// A failed item can leave its player waiting for good, with no further change of the time control status
-	// Before iOS 26, such a player is reported as Paused all the time, which the product ignores: the real pause must still end the ducking
+	// Before iOS 26, the player is not told to play before the media has loaded, so it reports no pause that would end the ducking
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -344,7 +344,7 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
-	// Before iOS 26, the player is reported as Paused before the failure, so no change of its status tells of the end
+	// Before iOS 26, the player is not told to play before the media has loaded, so no change of its status tells of the end
 	[Fact]
 	public async Task NextSourceThatPlayStartedAndThatFailsEndsTheDucking()
 	{
@@ -373,6 +373,51 @@ public partial class MediaElementDuckOthersTests
 		});
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task LoadingTheNextSourceThatWasPausedMeanwhileDoesNotLowerOtherAppsAgain(bool isHeadphoneDisconnect)
+	{
+		// Arrange
+		await using var otherAppsAudio = (AudioSessionObserver)await ObserveOtherAppsAudioAsync();
+		using var server = await HeldMediaServer.StartAsync();
+		var mediaElement = await CreateDuckingMediaElementAsync(toneResource);
+
+		await RunConnectedAsync([mediaElement], async () =>
+		{
+			await PlayAsync(mediaElement);
+			await otherAppsAudio.WaitUntilLoweredAsync();
+			mediaElement.Source = MediaSource.FromUri(server.MediaUri);
+			mediaElement.Play();
+			await Task.Delay(500);
+
+			// Act
+			if (isHeadphoneDisconnect)
+			{
+				await MediaManagerAudioInterruptionAppleTests.PostRouteChangeAsync(AVAudioSessionRouteChangeReason.OldDeviceUnavailable);
+			}
+			else
+			{
+				mediaElement.Pause();
+			}
+
+			// Assert
+			await otherAppsAudio.WaitUntilRestoredAsync(isMediaStillPlaying: false);
+			Assert.Equal(MediaElementState.Paused, mediaElement.CurrentState);
+
+			// Act
+			var staysRestoredTask = otherAppsAudio.AssertStaysRestoredAsync(TimeSpan.FromSeconds(3));
+			server.Release();
+
+			// Assert
+			await WaitUntilShortToneOpenedAsync(mediaElement);
+			await staysRestoredTask;
+			Assert.Equal(AVPlayerTimeControlStatus.Paused, GetNativePlayer(mediaElement).TimeControlStatus);
+			Assert.Equal(MediaElementState.Paused, mediaElement.CurrentState);
+		});
+	}
+
+	// A failed item can leave its player waiting for good, with no further change of the time control status
 	[Fact]
 	public async Task MediaThatFailsWhileThePlayerWaitsEndsTheDucking()
 	{
@@ -878,6 +923,7 @@ public partial class MediaElementDuckOthersTests
 		// Arrange
 		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
 		using var manager = await CreateManagerWithMediaAsync(mode);
+		UseLoadedItem(manager);
 		StartTheDeactivation(ducking, delayedActions);
 		var callCount = recorder.Selectors.Count;
 		var player = manager.NativePlayer;
@@ -919,6 +965,7 @@ public partial class MediaElementDuckOthersTests
 		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
 		var mediaElement = CreateMediaElement();
 		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers, mediaElement);
+		UseLoadedItem(manager);
 		StartTheDeactivation(ducking, delayedActions);
 		var activationCount = recorder.Calls.Count(static call => call.Active);
 		var player = manager.NativePlayer;
@@ -1086,6 +1133,7 @@ public partial class MediaElementDuckOthersTests
 		// Arrange
 		using var ducking = CreateConnectedManager(AudioInterruptionMode.DuckOthers);
 		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers);
+		UseLoadedItem(manager);
 		recorder.NextDeactivationError = new NSError(new NSString("CommunityToolkit.Maui.DeviceTests"), 1);
 		StartTheDeactivation(ducking, delayedActions);
 		var player = manager.NativePlayer;
@@ -1187,7 +1235,9 @@ public partial class MediaElementDuckOthersTests
 		// Assert
 		AotSafeAssert.SequenceEqual([activation], recorder.Calls);
 		Assert.NotNull(manager.NativePlayer);
-		Assert.True(manager.NativePlayer.TimeControlStatus is not AVPlayerTimeControlStatus.Paused, "The player was not told to play.");
+
+		// Before iOS 26, the player is told to play only once the media has loaded
+		Assert.Equal(!OperatingSystem.IsIOSVersionAtLeast(26), manager.NativePlayer.TimeControlStatus is AVPlayerTimeControlStatus.Paused);
 
 		// Act
 		manager.Pause();
@@ -1362,6 +1412,7 @@ public partial class MediaElementDuckOthersTests
 		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
 		closed.Dispose();
 		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.MixWithOthers);
+		UseLoadedItem(manager);
 		delayedActions.HoldsDeactivation = true;
 		var player = manager.NativePlayer;
 		Assert.NotNull(player);
@@ -1402,6 +1453,7 @@ public partial class MediaElementDuckOthersTests
 		ReportTimeControlStatus(closed, AVPlayerTimeControlStatus.Playing);
 		closed.Dispose();
 		using var manager = await CreateManagerWithMediaAsync(AudioInterruptionMode.DuckOthers);
+		UseLoadedItem(manager);
 		var player = manager.NativePlayer;
 		Assert.NotNull(player);
 		var recordingPlayer = new AppleFakeAVPlayer { StatusOverride = AVPlayerStatus.ReadyToPlay, TimeControlStatusOverride = AVPlayerTimeControlStatus.Playing };
@@ -1688,6 +1740,16 @@ public partial class MediaElementDuckOthersTests
 			Assert.True(IsLowered, $"The audio session stopped ducking: {Describe()}.");
 			Assert.Equal(deactivationCount, recorder.Deactivations.Count());
 			Assert.True(recorder.CategoryCalls.Skip(categoryCallCount).All(static call => call.Options?.HasFlag(AVAudioSessionCategoryOptions.DuckOthers) is true), $"The ducking was interrupted: {Describe()}.");
+		}
+
+		public async Task AssertStaysRestoredAsync(TimeSpan duration)
+		{
+			var categoryCallCount = recorder.CategoryCalls.Count;
+			var activationCallCount = recorder.Calls.Count;
+
+			await Task.Delay(duration);
+
+			Assert.True(!HasDuckOthers && recorder.CategoryCalls.Count == categoryCallCount && recorder.Calls.Count == activationCallCount, $"The audio session changed after the ducking: {Describe()}.");
 		}
 
 		public async Task AssertStaysUntouchedAsync(TimeSpan duration)

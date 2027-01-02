@@ -39,6 +39,7 @@ sealed class Metadata : IDisposable
 
 	readonly PlatformMediaElement player;
 	readonly Action play;
+	readonly Func<bool>? tryWithdrawWaitingPlay;
 	readonly ILogger? logger;
 	readonly List<(MPRemoteCommand Command, NSObject Target)> remoteCommandTargets = [];
 
@@ -51,11 +52,13 @@ sealed class Metadata : IDisposable
 	/// <param name="player"></param>
 	/// <param name="play">Starts playback at the requested speed (<see cref="AVPlayer.Play"/> starts at <see cref="AVPlayer.DefaultRate"/>, which only exists from iOS 16 and Mac Catalyst 16).</param>
 	/// <param name="logger">Logs artwork that cannot be loaded.</param>
-	public Metadata(PlatformMediaElement player, Action play, ILogger? logger = null)
+	/// <param name="tryWithdrawWaitingPlay">Withdraws a play that the player has not been told yet, because its media still loads.</param>
+	public Metadata(PlatformMediaElement player, Action play, ILogger? logger = null, Func<bool>? tryWithdrawWaitingPlay = null)
 	{
 		this.player = player;
 		this.play = play;
 		this.logger = logger;
+		this.tryWithdrawWaitingPlay = tryWithdrawWaitingPlay;
 		MPNowPlayingInfoCenter.DefaultCenter.NowPlaying = nowPlayingInfoDefault;
 
 		var commandCenter = MPRemoteCommandCenter.Shared;
@@ -429,6 +432,7 @@ sealed class Metadata : IDisposable
 			return MPRemoteCommandHandlerStatus.CommandFailed;
 		}
 
+		tryWithdrawWaitingPlay?.Invoke();
 		player.Pause();
 		return MPRemoteCommandHandlerStatus.Success;
 	}
@@ -440,7 +444,7 @@ sealed class Metadata : IDisposable
 			return MPRemoteCommandHandlerStatus.CommandFailed;
 		}
 
-		if (player.Rate is 0)
+		if (tryWithdrawWaitingPlay?.Invoke() is not true && player.Rate is 0)
 		{
 			play();
 		}

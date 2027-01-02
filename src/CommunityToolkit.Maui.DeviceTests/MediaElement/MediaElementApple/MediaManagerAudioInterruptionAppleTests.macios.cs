@@ -318,6 +318,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
 			await manager.UpdateSource();
+			UseLoadedItem(manager);
 			Assert.Equal(ambient, session.Category.ToString());
 
 			// Act
@@ -346,6 +347,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			using var manager = CreateManager(mediaElement);
 			manager.CreatePlatformView();
 			await manager.UpdateSource();
+			UseLoadedItem(manager);
 			session.SetCategory(AVAudioSessionCategory.PlayAndRecord, 0);
 
 			// Act
@@ -1854,6 +1856,7 @@ public class MediaManagerAudioInterruptionAppleTests : AppleMediaElementTestBase
 			using var refused = CreateManager(mediaElement);
 			refused.CreatePlatformView();
 			await refused.UpdateSource();
+			UseLoadedItem(refused);
 			var player = refused.NativePlayer;
 			refused.NativePlayer = new AppleFakeAVPlayer { TimeControlStatusOverride = AVPlayerTimeControlStatus.Paused };
 

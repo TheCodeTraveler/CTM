@@ -31,16 +31,17 @@ public partial class MediaManager : IDisposable
 	bool hasMediaOpened;
 	bool hasMediaFailed;
 
-	// A play that waits for the audio session to be deactivated
+	// A play that waits for the audio session to be deactivated or for its media to load
 	bool isPlayPostponed;
 
 	// Opened media without a video track shows its artwork as the poster, so a change of the artwork replaces the poster
 	bool showsArtworkPoster;
 
-	// Before iOS 26, a player that is paused and told to play again at once, before its media has loaded, reports the pause once more afterwards,
-	// although it starts once the media has loaded. iOS 26 corrects that report itself, and can send it after a real pause too
-	bool IsReportedPauseOutdated => !OperatingSystem.IsIOSVersionAtLeast(26)
-		&& Player is { TimeControlStatus: AVPlayerTimeControlStatus.Paused, Rate: not 0, CurrentItem.Status: AVPlayerItemStatus.Unknown };
+	// Before iOS 26, a player that is told to play or pause while its media loads can report Paused all the time, and carries all of it out again once
+	// the media has loaded. So it is told to play only then
+	bool MustPlayWaitForMedia => !OperatingSystem.IsIOSVersionAtLeast(26) && PlayerItem?.Status is AVPlayerItemStatus.Unknown;
+
+	bool IsPlayWaitingForMedia => isPlayPostponed && MustPlayWaitForMedia;
 
 	// Null without a player: Dispose releases the session only when there is a player, so one taken without a player would be held for good
 	AudioSessionParticipant? audioSessionParticipant;
@@ -200,7 +201,7 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial void PlatformPause()
 	{
-		isPlayPostponed = false;
+		TryWithdrawPostponedPlay();
 		Player?.Pause();
 	}
 
@@ -238,7 +239,7 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial void PlatformStop()
 	{
-		isPlayPostponed = false;
+		TryWithdrawPostponedPlay();
 
 		// There's no Stop method so pause the video and reset its position
 		Player?.Seek(CMTime.Zero);
@@ -264,17 +265,19 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial ValueTask PlatformUpdateSource()
 	{
+		var mustPause = !MediaElement.ShouldAutoPlay && (Player?.Rate is not (null or 0) || IsPlayWaitingForMedia);
+
 		// A postponed play was for the previous media, and the new one mustn't be started before it has loaded
-		isPlayPostponed = false;
+		TryWithdrawPostponedPlay();
 
 		// First, because the Pause() below already reads the artwork of the new media: an artwork that cannot be loaded is logged once
 		metaData?.ForgetResolvedArtwork();
 
 		// AVPlayer keeps its rate when its media is replaced, and would start this source without ShouldAutoPlay. It is paused before Opening is raised,
 		// so that Paused is reported for the previous media
-		if (!MediaElement.ShouldAutoPlay && Player is not null && Player.Rate is not 0)
+		if (mustPause)
 		{
-			Player.Pause();
+			Player?.Pause();
 		}
 
 		MediaElement.CurrentStateChanged(MediaElementState.Opening);
@@ -301,7 +304,7 @@ public partial class MediaManager : IDisposable
 		// Metadata is retained for the app's lifetime by the shared MPRemoteCommandCenter, so pass a weak-reference
 		// playback callback. Passing PlayAtSpeed directly would give Metadata a strong reference to this MediaManager and,
 		// through it, its MediaElement and MauiContext, keeping them (and their managed view trees) alive after disposal.
-		metaData ??= new(Player, CreatePlaybackCallback(new WeakReference<MediaManager>(this)), Logger);
+		metaData ??= new(Player, CreatePlaybackCallback(new WeakReference<MediaManager>(this)), Logger, CreateWithdrawalCallback(new WeakReference<MediaManager>(this)));
 
 		static Action CreatePlaybackCallback(WeakReference<MediaManager> manager)
 		{
@@ -313,6 +316,10 @@ public partial class MediaManager : IDisposable
 				}
 			};
 		}
+
+		static Func<bool> CreateWithdrawalCallback(WeakReference<MediaManager> manager) =>
+			() => manager.TryGetTarget(out var target) && target.IsPlayWaitingForMedia && target.TryWithdrawPostponedPlay();
+
 		Metadata.ClearNowPlaying();
 		PlayerViewController?.ContentOverlayView?.Subviews.FirstOrDefault()?.RemoveFromSuperview();
 		showsArtworkPoster = false;
@@ -415,6 +422,12 @@ public partial class MediaManager : IDisposable
 		if (speed > 0 && OperatingSystem.IsIOSVersionAtLeast(16))
 		{
 			player.DefaultRate = speed;
+		}
+
+		// The player's rate is still 0 then, so a Speed of 0 would not pause the media below
+		if (speed is 0 && IsPlayWaitingForMedia)
+		{
+			PlatformPause();
 		}
 
 		// RateChanged copies the player's rate into Speed, so don't send it back: setting the rate again starts a new rate change, and when
@@ -687,7 +700,7 @@ public partial class MediaManager : IDisposable
 		}
 
 		// A player that buffers starts by itself, so it counts as playing; one whose media failed can keep waiting, and never will
-		var isPlaying = (Player.TimeControlStatus is not AVPlayerTimeControlStatus.Paused || IsReportedPauseOutdated) && !hasMediaFailed;
+		var isPlaying = (Player.TimeControlStatus is not AVPlayerTimeControlStatus.Paused || IsPlayWaitingForMedia) && !hasMediaFailed;
 
 		// A looping player reports Paused while it restarts, but keeps its rate: giving the session back then would switch the category twice per loop
 		var hasStopped = !isPlaying && (Player.Rate is 0 || hasMediaFailed);
@@ -1154,7 +1167,7 @@ public partial class MediaManager : IDisposable
 
 				// Start playback before raising MediaOpened so a Pause(), Stop() or SeekTo() from a MediaOpened handler isn't overridden. A Speed
 				// of 0 pauses the media (PlatformUpdateSpeed): Play() would start it at the default rate, which RateChanged would make the Speed
-				if (MediaElement.ShouldAutoPlay && MediaElement.Speed is not 0)
+				if ((MediaElement.ShouldAutoPlay && MediaElement.Speed is not 0) || isPlayPostponed)
 				{
 					// Start at the requested Speed with a single rate change. Play() followed by setting Rate changes the rate twice,
 					// and RateChanged, which copies the player's rate into Speed, then keeps switching Speed between 1 and the requested value
@@ -1212,6 +1225,7 @@ public partial class MediaManager : IDisposable
 	void ReportMediaFailure(string message, Exception? exception = null)
 	{
 		hasMediaFailed = true;
+		isPlayPostponed = false;
 		UpdateAudioSessionPlayback();
 
 		// Only media that opens gets a size: a failed source must not keep the size of the previous media
@@ -1250,11 +1264,14 @@ public partial class MediaManager : IDisposable
 
 	void TimeControlStatusChanged(NSObservedChange obj)
 	{
-		if (TryPostponeNativeStart() || IsReportedPauseOutdated)
+		if (!TryPostponeNativeStart())
 		{
-			return;
+			ReportPlaybackStatus();
 		}
+	}
 
+	void ReportPlaybackStatus()
+	{
 		// Before the early return, or a player that pauses because its item failed would still decide the audio session
 		UpdateAudioSessionPlayback();
 
@@ -1266,7 +1283,7 @@ public partial class MediaManager : IDisposable
 
 		var newState = Player.TimeControlStatus switch
 		{
-			AVPlayerTimeControlStatus.Paused => MediaElementState.Paused,
+			AVPlayerTimeControlStatus.Paused => IsPlayWaitingForMedia ? MediaElementState.Buffering : MediaElementState.Paused,
 			AVPlayerTimeControlStatus.Playing => MediaElementState.Playing,
 			AVPlayerTimeControlStatus.WaitingToPlayAtSpecifiedRate => MediaElementState.Buffering,
 			_ => MediaElement.CurrentState
@@ -1419,6 +1436,13 @@ public partial class MediaManager : IDisposable
 			return;
 		}
 
+		if (MustPlayWaitForMedia)
+		{
+			isPlayPostponed = true;
+			ReportPlaybackStatus();
+			return;
+		}
+
 		// AVPlayer can activate the audio session, with the category that is there, before its observer reports the start
 		if (audioSessionParticipant is AudioSessionParticipant participant && !hasMediaFailed)
 		{
@@ -1458,6 +1482,20 @@ public partial class MediaManager : IDisposable
 
 		isPlayPostponed = false;
 		return false;
+	}
+
+	bool TryWithdrawPostponedPlay()
+	{
+		if (!isPlayPostponed)
+		{
+			return false;
+		}
+
+		isPlayPostponed = false;
+
+		// The player was not told to play, so it doesn't always report the end
+		UpdateAudioSessionPlayback();
+		return true;
 	}
 
 	void PlayPostponedMedia()

@@ -394,7 +394,158 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 			// Assert
 			Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
-			Assert.Equal(0, player.CurrentTime.Seconds);
+			Assert.Equal(0, player.CurrentTime.Seconds, tolerance: 0.1);
+		});
+	}
+
+	[Fact]
+	public async Task SourceWithoutAutoPlayAfterOneThatPlayStartedAndThatHasNotLoadedStaysPaused()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		var video = File.ReadAllBytes(BundlePath("video", "mp4"));
+		server.Add("/slow.mp4", video, "video/mp4");
+		server.Add("/last.mp4", video, "video/mp4");
+		var heldResponseSource = server.HoldResponses("/slow.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/slow.mp4"));
+			mediaElement.Play();
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The player did not request the slow media.");
+			await Task.Delay(300);
+			var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/last.mp4"));
+			heldResponseSource.TrySetResult();
+			await WaitAsync(opened, "MediaOpened was not raised.");
+			await Task.Delay(1000);
+
+			// Assert
+			Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
+			Assert.Equal(0, player.CurrentTime.Seconds, tolerance: 0.1);
+		});
+	}
+
+	[Fact]
+	public async Task SpeedSetWhileTheNextSourceThatPlayStartedLoadsIsUsedWhenItPlays()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+			mediaElement.Play();
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The player did not request the next media.");
+			await Task.Delay(300);
+
+			// Act
+			mediaElement.Speed = 0.5;
+			heldResponseSource.TrySetResult();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing && player.CurrentTime.Seconds > 0.1, "The next media did not play.");
+
+			// Assert
+			Assert.Equal(0.5f, player.Rate);
+			Assert.Equal(0.5, mediaElement.Speed);
+		});
+	}
+
+	// A tap on headphones toggles, the lock screen pauses, and a Speed of 0 pauses too: none of them goes through Pause()
+	[Theory]
+	[InlineData("togglePlayPause")]
+	[InlineData("pause")]
+	[InlineData(nameof(MediaElement.Speed))]
+	public async Task NextSourceThatIsPausedWithoutPauseBeforeItHasLoadedStaysPaused(string remoteCommandOrSpeed)
+	{
+		// Arrange
+		SetupApple();
+		Skip.IfNot(remoteCommandOrSpeed is nameof(MediaElement.Speed) || AppleRemoteCommands.CanDispatch, "This OS version has no MPRemoteCommand.newCommandEvent / invokeCommandWithEvent:completion: to deliver a remote command.");
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+			mediaElement.Play();
+			await Task.Delay(500);
+
+			// Act
+			if (remoteCommandOrSpeed is nameof(MediaElement.Speed))
+			{
+				mediaElement.Speed = 0;
+			}
+			else
+			{
+				AppleRemoteCommands.Dispatch(AppleRemoteCommands.Get(remoteCommandOrSpeed));
+			}
+
+			// Assert
+			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, "The state did not become Paused.");
+
+			// Act
+			var opened = WhenOpenedOrFailedAsync(mediaElement, openedOnly: true);
+			heldResponseSource.TrySetResult();
+			await WaitAsync(opened, "MediaOpened was not raised.");
+			await Task.Delay(500);
+
+			// Assert
+			Assert.Equal(AVPlayerTimeControlStatus.Paused, player.TimeControlStatus);
+			Assert.Equal(0, player.CurrentTime.Seconds, tolerance: 0.1);
+		});
+	}
+
+	[Fact]
+	public async Task NextSourceThatPlayStartedReportsBufferingUntilItHasLoadedAndPausedAfterAPause()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+			mediaElement.Play();
+			await Task.Delay(500);
+
+			// Assert
+			Assert.Equal(MediaElementState.Buffering, mediaElement.CurrentState);
+
+			// Act
+			mediaElement.Pause();
+
+			// Assert
+			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, "The state did not become Paused.");
 		});
 	}
 

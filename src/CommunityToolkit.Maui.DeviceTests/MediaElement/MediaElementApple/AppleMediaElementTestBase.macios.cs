@@ -246,6 +246,10 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 		}
 	}
 
+	// Before iOS 26, the manager tells the player to play only once its media has loaded
+	internal static void UseLoadedItem(AppleMediaManager manager) =>
+		manager.NativePlayerItem = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("video", "mp4")))) { StatusOverride = AVPlayerItemStatus.ReadyToPlay };
+
 	// Runs the manager's own observer of the player's timeControlStatus, without loading media and waiting for it
 	internal static void ReportTimeControlStatus(AppleMediaManager manager, AVPlayerTimeControlStatus status) =>
 		Poke(manager, manager.NativePlayer!, new AppleFakeAVPlayer { StatusOverride = AVPlayerStatus.ReadyToPlay, TimeControlStatusOverride = status }, "timeControlStatus");
