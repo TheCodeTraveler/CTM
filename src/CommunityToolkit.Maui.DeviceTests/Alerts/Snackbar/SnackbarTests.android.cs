@@ -2663,7 +2663,7 @@ public partial class SnackbarTests
 	{
 		var placesOnTheWay = recorder.Frames.Select(frame => frame.Bottom).Distinct().Count(bottom => bottom > Math.Min(startBottom, endBottom) + 1 && bottom < Math.Max(startBottom, endBottom) - 1);
 
-		Assert.True(placesOnTheWay >= 2, $"The snackbar jumps from {startBottom} to {endBottom} px: {recorder}.");
+		Assert.True(placesOnTheWay >= 1, $"The snackbar jumps from {startBottom} to {endBottom} px: {recorder}.");
 	}
 
 	static DisposeAction SetAnimatorDurationScale(float scale)

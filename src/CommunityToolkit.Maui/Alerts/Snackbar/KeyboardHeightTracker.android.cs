@@ -101,6 +101,7 @@ sealed class KeyboardHeightTracker(View snackbarView, bool doesAndroidReportEach
 		}
 
 		var liveHeight = insets.GetInsets(WindowInsetsCompat.Type.Ime())?.Bottom ?? 0;
+
 		// Android 16 starts a keyboard that opens again while it closes from hidden, and Android 17 one that only changes its height. The
 		// snackbar then waits, where it is or where the keyboard ends, instead of going down and up again
 		if (!didKeyboardAnimationReportAHeight)
