@@ -141,7 +141,9 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 
 	internal static Task WaitUntilReadyAsync(AppleMediaElementHandler handler) =>
 		AssertionExtensions.AssertEventually(
-			() => handler.Manager!.NativePlayer is { Status: AVPlayerStatus.ReadyToPlay, CurrentItem: { Status: AVPlayerItemStatus.ReadyToPlay } item } && item.SeekableTimeRanges.Length > 0,
+			() => handler.Manager!.NativePlayer is { Status: AVPlayerStatus.ReadyToPlay, CurrentItem: { Status: AVPlayerItemStatus.ReadyToPlay } item }
+				&& ReferenceEquals(item, handler.Manager.NativePlayerItem)
+				&& item.SeekableTimeRanges.Length > 0,
 			timeout: 5000,
 			interval: 20,
 			message: "The media did not become ready to play.");

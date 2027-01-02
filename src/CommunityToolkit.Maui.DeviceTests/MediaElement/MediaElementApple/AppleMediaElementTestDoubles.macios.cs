@@ -234,6 +234,9 @@ sealed class AppleFakeAVPlayer : AVPlayer
 	public int PauseCount { get; private set; }
 	public List<AVPlayerItem?> ReplacedItems { get; } = [];
 
+	/// <summary>Simulates something that changes the player right before its item is replaced (runs every time).</summary>
+	public Action? BeforeReplace { get; set; }
+
 	/// <summary>Simulates an event handler that the replacement raises synchronously (runs once).</summary>
 	public Action? AfterNextReplace { get; set; }
 
@@ -304,6 +307,7 @@ sealed class AppleFakeAVPlayer : AVPlayer
 	public override void ReplaceCurrentItemWithPlayerItem(AVPlayerItem? item)
 	{
 		ReplacedItems.Add(item);
+		BeforeReplace?.Invoke();
 		base.ReplaceCurrentItemWithPlayerItem(item);
 		var afterReplace = AfterNextReplace;
 		AfterNextReplace = null;

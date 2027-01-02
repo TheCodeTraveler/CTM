@@ -25,6 +25,9 @@ public partial class MediaManager : IDisposable
 	StreamAssetResourceLoader? streamResourceLoader;
 	CancellationTokenSource? playerItemCancellationTokenSource;
 
+	// Completes once the player has PlayerItem, or another source has replaced it. Null unless PlayerItem waits for its asset to load
+	TaskCompletionSource? itemAttachedSource;
+
 	PlayerViewControllerDelegate? playerViewControllerDelegate;
 	float? previousSpeed;
 
@@ -38,10 +41,13 @@ public partial class MediaManager : IDisposable
 	bool showsArtworkPoster;
 
 	// Before iOS 26, a player that is told to play or pause while its media loads can report Paused all the time, and carries all of it out again once
-	// the media has loaded. So it is told to play only then
+	// the media has loaded, or still has the previous media (IsItemWaitingForItsAsset). So it is told to play only then
 	bool MustPlayWaitForMedia => !OperatingSystem.IsIOSVersionAtLeast(26) && PlayerItem?.Status is AVPlayerItemStatus.Unknown;
 
 	bool IsPlayWaitingForMedia => isPlayPostponed && MustPlayWaitForMedia;
+
+	// The player still has the previous media then, whose events and errors no longer count
+	bool IsItemWaitingForItsAsset => itemAttachedSource is not null;
 
 	// Null without a player: Dispose releases the session only when there is a player, so one taken without a player would be held for good
 	AudioSessionParticipant? audioSessionParticipant;
@@ -209,6 +215,18 @@ public partial class MediaManager : IDisposable
 	{
 		token.ThrowIfCancellationRequested();
 
+		// As on iOS 26, a seek right after the change of the source waits for the new media. The player would seek the previous one
+		if (itemAttachedSource is not null && Player?.Status is AVPlayerStatus.ReadyToPlay)
+		{
+			var playerItem = PlayerItem;
+			await itemAttachedSource.Task.WaitAsync(token);
+			if (!ReferenceEquals(Player?.CurrentItem, playerItem))
+			{
+				MediaElement.SeekCompleted();
+				return;
+			}
+		}
+
 		var seekTaskCompletionSource = new TaskCompletionSource();
 
 		if (Player?.CurrentItem is null)
@@ -346,7 +364,17 @@ public partial class MediaManager : IDisposable
 		hasMediaFailed = false;
 
 		var playerItem = PlayerItem;
-		Player.ReplaceCurrentItemWithPlayerItem(playerItem);
+		if (playerItem is not null && MustLoadAssetBeforeAttaching(playerItem.Asset))
+		{
+			itemAttachedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+			// The player reports its status whenever its item is replaced, which follows only once the asset has loaded
+			ReportPlaybackStatus();
+		}
+		else
+		{
+			Player.ReplaceCurrentItemWithPlayerItem(playerItem);
+		}
 
 		// A resting player doesn't call the position observer when its media is taken away
 		if (playerItem is null)
@@ -761,6 +789,11 @@ public partial class MediaManager : IDisposable
 		return ((int)width, (int)height);
 	}
 
+	// Before iOS 26, a player whose item still waits for its server loads no other item until that server answers, and AVFoundation can block the main
+	// thread until then (-[AVPlayer _hasCurrentInterstitialEvent], seen on iOS 17.5 and 18.6). Files load at once
+	static bool MustLoadAssetBeforeAttaching(AVAsset asset) =>
+		!OperatingSystem.IsIOSVersionAtLeast(26) && asset is not AVUrlAsset { Url.IsFileUrl: true };
+
 	static async Task<AVAssetTrack?> GetTrack(AVAsset asset, CancellationToken token)
 	{
 		var tracks = await asset.LoadTracksWithMediaTypeAsync(AVMediaTypes.Video.GetConstant() ?? "0").WaitAsync(token);
@@ -1098,6 +1131,8 @@ public partial class MediaManager : IDisposable
 		playerItemCancellationTokenSource?.Cancel();
 		playerItemCancellationTokenSource?.Dispose();
 		playerItemCancellationTokenSource = null;
+		itemAttachedSource?.TrySetResult();
+		itemAttachedSource = null;
 
 		CancelMetadataArtworkUpdate();
 	}
@@ -1215,6 +1250,14 @@ public partial class MediaManager : IDisposable
 				// would be neither opened nor failed. The tracks of media that cannot be read fail to load instead, and its item fails.
 				var hasNoTracks = await HasNoTracksToPlay(playerItem.Asset, token);
 
+				// An asset that failed to load is attached too: its item then fails as on iOS 26
+				if (!token.IsCancellationRequested && itemAttachedSource is TaskCompletionSource attachedSource)
+				{
+					itemAttachedSource = null;
+					Player?.ReplaceCurrentItemWithPlayerItem(playerItem);
+					attachedSource.TrySetResult();
+				}
+
 				if (!token.IsCancellationRequested && Player is not null && playerItem.Status is AVPlayerItemStatus.Unknown && hasNoTracks)
 				{
 					ReportMediaFailure(noTracksToPlayMessage);
@@ -1278,7 +1321,7 @@ public partial class MediaManager : IDisposable
 		UpdateAudioSessionPlayback();
 
 		if (Player is null || Player.Status is AVPlayerStatus.Unknown
-						   || Player.CurrentItem?.Error is not null)
+						   || (!IsItemWaitingForItsAsset && Player.CurrentItem?.Error is not null))
 		{
 			return;
 		}
@@ -1303,7 +1346,7 @@ public partial class MediaManager : IDisposable
 		string message;
 
 		// The observers receive the notifications of every AVPlayerItem in the app: those of another player's item are not this media's
-		if (args.Notification?.Object is AVPlayerItem notifiedItem && !notifiedItem.Equals(Player?.CurrentItem))
+		if (IsItemWaitingForItsAsset || (args.Notification?.Object is AVPlayerItem notifiedItem && !notifiedItem.Equals(Player?.CurrentItem)))
 		{
 			return;
 		}
@@ -1329,7 +1372,7 @@ public partial class MediaManager : IDisposable
 
 	void PlayedToEnd(object? sender, NSNotificationEventArgs args)
 	{
-		if (args.Notification.Object != PlayerViewController?.Player?.CurrentItem || Player is null)
+		if (args.Notification.Object != PlayerViewController?.Player?.CurrentItem || Player is null || IsItemWaitingForItsAsset)
 		{
 			return;
 		}
@@ -1520,12 +1563,16 @@ public partial class MediaManager : IDisposable
 			return false;
 		}
 
+		// Without ShouldAutoPlay, the previous media was paused: the button is meant for the new one
+		var isPreviousMediaStarting = IsItemWaitingForItsAsset && !MediaElement.ShouldAutoPlay;
+
 		EndDuckingBeforeNonDuckingPlayback();
-		if (!TryPostponePlay())
+		if (!TryPostponePlay() && !isPreviousMediaStarting)
 		{
 			return false;
 		}
 
+		isPlayPostponed = true;
 		Player.Pause();
 		return true;
 	}

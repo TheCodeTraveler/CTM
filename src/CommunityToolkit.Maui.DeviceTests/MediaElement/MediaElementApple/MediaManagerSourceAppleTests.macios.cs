@@ -365,6 +365,43 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 		});
 	}
 
+	// AVFoundation itself waits for the server on the main thread, when it handles a change of the previous media's rate only after the item was replaced.
+	// Without the change right before the replacement, that happens only now and then (iOS 17.5 and 18.6)
+	[Fact]
+	public async Task MainThreadKeepsAnsweringWhenTheRateChangesRightBeforeASourceThatWaitsForItsServer()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var mediaElement = CreateMediaElement();
+		mediaElement.ShouldAutoPlay = true;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var manager = handler.Manager ?? throw new InvalidOperationException("The handler has no MediaManager.");
+			var player = new AppleFakeAVPlayer { Volume = 0.05f };
+			manager.NativePlayer = player;
+			manager.NativePlayerViewController?.Player = player;
+
+			for (var attempt = 0; attempt < 3; attempt++)
+			{
+				var heldResponseSource = server.HoldResponses("/next.mp4");
+				player.BeforeReplace = null;
+				await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+				await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+				player.BeforeReplace = () => player.Rate = player.Rate is 1f ? 1.25f : 1f;
+				var mainThreadAnswersTask = AssertMainThreadAnswersWhileMediaLoadsAsync(heldResponseSource, TimeSpan.FromSeconds(1));
+
+				// Act
+				mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+
+				// Assert
+				await mainThreadAnswersTask;
+			}
+		});
+	}
+
 	[Fact]
 	public async Task NextSourceThatIsPlayedAndPausedBeforeItHasLoadedStaysPaused()
 	{
@@ -546,6 +583,245 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 
 			// Assert
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Paused, "The state did not become Paused.");
+		});
+	}
+
+	[Fact]
+	public async Task NextSourceOpensWhileThePreviousOneStillWaitsForItsServer()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/slow.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		server.HoldResponses("/slow.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/slow.mp4"));
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The slow media was not requested.");
+
+			// Act
+			await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+
+			// Assert
+			AotSafeAssert.Equal((160, 120), (mediaElement.MediaWidth, mediaElement.MediaHeight));
+		});
+	}
+
+	[Theory]
+	[InlineData("no source")]
+	[InlineData("another source")]
+	[InlineData("no handler")]
+	public async Task SourceThatIsReplacedBeforeItHasLoadedNeverOpens(string replacement)
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/slow.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/slow.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var manager = handler.Manager ?? throw new InvalidOperationException("The handler has no MediaManager.");
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			var events = new MediaElementEvents(mediaElement);
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/slow.mp4"));
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The slow media was not requested.");
+
+			// Act
+			switch (replacement)
+			{
+				case "no source":
+					mediaElement.Source = null;
+					break;
+				case "another source":
+					await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+					break;
+				default:
+					mediaElement.Handler?.DisconnectHandler();
+					break;
+			}
+
+			heldResponseSource.TrySetResult();
+			await Task.Delay(500);
+
+			// Assert
+			Assert.Equal(replacement is "another source" ? 1 : 0, events.Opened);
+			Assert.Empty(events.Failures);
+			if (replacement is "another source")
+			{
+				Assert.EndsWith(NtscVideoResource, AssetPath(manager.NativePlayer?.CurrentItem), StringComparison.Ordinal);
+			}
+			else
+			{
+				Assert.Null(manager.NativePlayer?.CurrentItem);
+			}
+		});
+	}
+
+	[Fact]
+	public async Task NextSourceThatTheServerDoesNotHaveRaisesMediaFailedOnce()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.ShouldAutoPlay = true;
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			var events = new MediaElementEvents(mediaElement);
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/missing.mp4"));
+			await WaitUntilAsync(() => events.Failures.Count > 0, "MediaFailed was not raised.");
+			await Task.Delay(500);
+
+			// Assert
+			Assert.Single(events.Failures);
+			Assert.Equal(0, events.Opened);
+			Assert.Equal(MediaElementState.Failed, mediaElement.CurrentState);
+			Assert.NotEqual(AVPlayerTimeControlStatus.Playing, player.TimeControlStatus);
+		});
+	}
+
+	[Fact]
+	public async Task SeekToBeforeTheNextSourceHasLoadedSeeksTheNextSource()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+			var events = new MediaElementEvents(mediaElement);
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+
+			// Act
+			var seekTask = mediaElement.SeekTo(TimeSpan.FromSeconds(1));
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The player did not request the next media.");
+			await Task.Delay(300);
+
+			// Assert
+			Assert.Equal(0, events.SeekCompleted);
+
+			// Act
+			heldResponseSource.TrySetResult();
+			await WaitAsync(seekTask, "SeekTo did not complete once the next media had loaded.");
+			await WaitUntilReadyAsync(handler);
+
+			// Assert
+			Assert.Equal(1, events.SeekCompleted);
+			Assert.Equal(1, player.CurrentTime.Seconds, tolerance: 0.1);
+		});
+	}
+
+	[Fact]
+	public async Task SeekToOfASourceThatIsReplacedBeforeItHasLoadedDoesNotSeekTheReplacement()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/slow.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		server.HoldResponses("/slow.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(VideoResource));
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/slow.mp4"));
+			var seekTask = mediaElement.SeekTo(TimeSpan.FromSeconds(1));
+
+			// Act
+			await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+
+			// Assert
+			await WaitAsync(seekTask, "SeekTo did not complete although its media was replaced.");
+			Assert.Equal(0, player.CurrentTime.Seconds, tolerance: 0.1);
+		});
+	}
+
+	[Fact]
+	public async Task PreviousMediaThatEndsWhileTheNextSourceLoadsDoesNotRaiseMediaEnded()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.ShouldAutoPlay = true;
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			var events = new MediaElementEvents(mediaElement);
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+
+			// Longer than the first media
+			await Task.Delay(1500);
+
+			// Assert
+			Assert.Equal(0, events.Ended);
+
+			// Act
+			heldResponseSource.TrySetResult();
+
+			// Assert
+			await WaitUntilAsync(() => events.Ended > 0, "The next media did not play to its end.");
+			Assert.Equal(1, events.Opened);
+		});
+	}
+
+	// The play button of the controls starts the player itself
+	[Fact]
+	public async Task PlayButtonPressedBeforeTheNextSourceHasLoadedStartsTheNextSourceAndNotThePreviousOne()
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(NtscVideoResource));
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The player did not request the next media.");
+
+			// Act
+			player.Play();
+			await Task.Delay(300);
+
+			// Assert
+			Assert.Equal(MediaElementState.Buffering, mediaElement.CurrentState);
+			Assert.NotEqual(AVPlayerTimeControlStatus.Playing, player.TimeControlStatus);
+
+			// Act
+			heldResponseSource.TrySetResult();
+
+			// Assert
+			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing && mediaElement.MediaWidth is 64, "The next media did not play.");
 		});
 	}
 

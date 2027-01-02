@@ -504,13 +504,6 @@ public partial class MediaElementDuckOthersTests :
 				case InsteadOfTheNextMedia.Failure:
 					// Android loads a source after its artwork, which is held
 					mediaElement.MetadataArtworkSource = null;
-
-					// Before iOS 26, AVPlayer loads no other media, so reports no failure, while the held media waits for its server
-					if (OperatingSystem.IsIOS() && !OperatingSystem.IsIOSVersionAtLeast(26))
-					{
-						server.Release();
-					}
-
 					await LoadFailingSourceAsync(mediaElement);
 					break;
 				case InsteadOfTheNextMedia.DisconnectedHandler:
