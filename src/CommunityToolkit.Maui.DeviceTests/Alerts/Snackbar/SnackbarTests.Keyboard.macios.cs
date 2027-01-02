@@ -181,6 +181,96 @@ public partial class SnackbarTests
 		});
 	}
 
+	// "Save" closes the keyboard, and the app focuses the next field and shows "Saved" while it still closes
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarShownWhenTheNextFieldGetsTheFocusWhileTheKeyboardClosesIsAboveTheKeyboard(bool isToast)
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+		var field = new Entry { Text = "Name" };
+		var nextField = new Entry { Text = "Next name" };
+
+		await RunAndEndEditingAsync(new VerticalStackLayout { Children = { field, nextField } }, async () =>
+		{
+			await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
+			var inputView = ((UITextField)field.Handler!.PlatformView!).InputView!;
+			await AlertsApple.CloseKeyboardHalfwayAsync(inputView, AlertsApple.KeyWindow);
+
+			// Act
+			var keyboardTopTask = AlertsApple.DockInputViewAsync(nextField, dockedInputViewHeight);
+			if (isToast)
+			{
+				await Toast.Make("Saved", ToastDuration.Long).Show();
+			}
+			else
+			{
+				await Snackbar.Make("Saved", duration: longDuration).Show();
+			}
+
+			// Assert
+			var keyboardTop = await keyboardTopTask;
+			await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), keyboardTop - spacingAroundTheSnackbar);
+		});
+	}
+
+	// UIKit sends a Picker no action without a target, because its text field allows none
+	[Fact]
+	public async Task SnackbarShownWhileAPickerIsOpenIsAboveIt()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+		var picker = new Picker { Title = "Color", ItemsSource = new List<string> { "Red", "Green", "Blue" } };
+
+		await RunAndEndEditingAsync(picker, async () =>
+		{
+			var pickerTop = await AlertsApple.FocusAndWaitForInputViewsAsync((UIView)picker.Handler!.PlatformView!);
+
+			// Act
+			await Snackbar.Make("Above the picker", duration: longDuration).Show();
+
+			// Assert
+			await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), pickerTop - spacingAroundTheSnackbar);
+		});
+	}
+
+	// Like the bar of a chat page. UIKit only reports it to a new Snackbar after a reload
+	[Fact]
+	public async Task SnackbarShownWhileOnlyAnInputAccessoryViewIsDockedIsAboveIt()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			using var accessoryView = new UIView(new CGRect(0, 0, 0, 200));
+			using var focusedView = new ViewWithInputAccessoryView(accessoryView) { Frame = new CGRect(20, 100, 200, 44) };
+			AlertsApple.KeyWindow.AddSubview(focusedView);
+			try
+			{
+				var accessoryTop = await AlertsApple.FocusAndWaitForInputViewsAsync(focusedView);
+
+				// Act
+				await Snackbar.Make("Above the bar", duration: longDuration).Show();
+
+				// Assert
+				await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), accessoryTop - spacingAroundTheSnackbar);
+			}
+			finally
+			{
+				await AlertsApple.UndockInputViewAsync(AlertsApple.KeyWindow);
+				focusedView.RemoveFromSuperview();
+			}
+		});
+	}
+
 	[Fact]
 	public async Task SnackbarOnAFullScreenModalPageIsAboveTheKeyboard()
 	{
@@ -706,12 +796,12 @@ public partial class SnackbarTests
 		await RunWithLongFormAsync(async (field, fieldView, scrollView) =>
 		{
 			ScrollFieldTo(scrollView, fieldView, GetMiddleOfTheSafeArea() - 100);
-			var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
 			await Snackbar.Make("Enter a name.", duration: longDuration, anchor: field).Show();
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			try
 			{
+				var keyboardTop = await AlertsApple.DockInputViewAsync(field, dockedInputViewHeight);
 				await alertView.LayOutAgainAsync();
 				AssertIsAbove(alertView, fieldView);
 				await ScrollUntilTheSnackbarStaysAsync(alertView, scrollView);
@@ -722,6 +812,9 @@ public partial class SnackbarTests
 
 				// Act
 				await Toast.Make("Saved.", ToastDuration.Long).Show();
+
+				// What the Toast itself does for the system keyboard, which UIKit then reports again
+				fieldView.ReloadInputViews();
 
 				// Assert
 				await AssertEventually(() => wasTheKeyboardReported && AlertsApple.KeyWindow.Subviews.OfType<AlertView>()
@@ -762,11 +855,44 @@ public partial class SnackbarTests
 		await AssertionExtensions.WaitForGC(alertViewReference);
 	}
 
+	// While an input view opens, a reload makes iOS 26 report that it closed
+	[Fact]
+	public async Task ShowingASnackbarDoesNotReloadTheInputViewOfTheFocusedField()
+	{
+		SkipWithoutASoftwareKeyboard();
+
+		// Arrange
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			using var textField = new ReloadCountingTextField { Frame = new CGRect(20, 100, 200, 44) };
+			AlertsApple.KeyWindow.AddSubview(textField);
+			try
+			{
+				var keyboardTop = await AlertsApple.DockInputViewAsync(textField, dockedInputViewHeight);
+				textField.ReloadCount = 0;
+
+				// Act
+				await Snackbar.Make("Enter a name.", duration: longDuration).Show();
+
+				// Assert
+				await AssertBottomBecomesAsync(AlertsApple.GetSingleAlertView(), keyboardTop - spacingAroundTheSnackbar);
+				Assert.Equal(0, textField.ReloadCount);
+			}
+			finally
+			{
+				await AlertsApple.EndEditingInEveryWindowAsync();
+				textField.RemoveFromSuperview();
+			}
+		});
+	}
+
 	// Mac Catalyst reports no keyboard, so a reload would only disturb the focused field
 	[Fact]
 	public async Task ShowingASnackbarDoesNotReloadTheFocusedField()
 	{
-		Skip.IfNot(OperatingSystem.IsMacCatalyst(), "iOS reloads the input views of the focused field, which makes UIKit report an open keyboard.");
+		Skip.IfNot(OperatingSystem.IsMacCatalyst(), "iOS reloads the input views of a field with the system keyboard, which makes UIKit report it.");
 
 		// Arrange
 		SetupBuilder();
@@ -917,22 +1043,24 @@ public partial class SnackbarTests
 		}
 	});
 
-	async Task RunWithFieldAsync(Func<Entry, Task> runTest)
+	Task RunWithFieldAsync(Func<Entry, Task> runTest)
 	{
 		var field = new Entry { Text = "Name", VerticalOptions = LayoutOptions.Start };
 
-		await AttachAndRun(field, async _ =>
-		{
-			try
-			{
-				await runTest(field);
-			}
-			finally
-			{
-				await AlertsApple.EndEditingInEveryWindowAsync();
-			}
-		});
+		return RunAndEndEditingAsync(field, () => runTest(field));
 	}
+
+	Task RunAndEndEditingAsync(View view, Func<Task> runTest) => AttachAndRun(view, async _ =>
+	{
+		try
+		{
+			await runTest();
+		}
+		finally
+		{
+			await AlertsApple.EndEditingInEveryWindowAsync();
+		}
+	});
 
 	async Task RunWithLongFormAsync(Func<Entry, UIView, UIScrollView, Task> runTest)
 	{
@@ -1063,6 +1191,7 @@ public partial class SnackbarInAMauiWindowTests
 		}
 	}
 }
+
 sealed class ReloadCountingTextField : UITextField
 {
 	public int ReloadCount { get; set; }
@@ -1072,4 +1201,11 @@ sealed class ReloadCountingTextField : UITextField
 		ReloadCount++;
 		base.ReloadInputViews();
 	}
+}
+
+sealed class ViewWithInputAccessoryView(UIView accessoryView) : UIView
+{
+	public override bool CanBecomeFirstResponder => true;
+
+	public override UIView InputAccessoryView => accessoryView;
 }

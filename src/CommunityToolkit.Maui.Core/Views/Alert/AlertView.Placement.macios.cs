@@ -84,6 +84,9 @@ public partial class AlertView
 	static double GetPageAnimationDuration(UIKeyboardEventArgs keyboard) =>
 		keyboard.AnimationDuration > 0 ? keyboard.AnimationDuration : defaultPageAnimationDurationInSeconds;
 
+	static UIView? FindFocusedView(UIView view) =>
+		view.IsFirstResponder ? view : view.Subviews.Select(FindFocusedView).FirstOrDefault(static focusedView => focusedView is not null);
+
 	// The two places are equalities that yield to the limits: together that is the higher of "above the anchor" and "at the bottom of the free area"
 	void SetVerticalConstraints()
 	{
@@ -263,9 +266,40 @@ public partial class AlertView
 			ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
 		});
 
-		// UIKit only reports a keyboard that changes. Reloading the input views of the focused view, which gets an action without a target, makes it report
-		// one that is already open, and keeps the focus, text and selection
+		StayAboveOpenKeyboard();
+	}
+
+	// UIKit only reports a keyboard that changes
+	void StayAboveOpenKeyboard()
+	{
+		var keyWindow = Microsoft.Maui.Platform.UIApplicationExtensions.GetKeyWindow(UIApplication.SharedApplication);
+
+		// Reloading a view of the app's own, such as the wheel of a Picker, while it opens makes iOS 26 report that it closed, although it stays on the screen
+		if (keyWindow is not null && FindFocusedView(keyWindow) is UIView { InputView: UIView inputView } focusedView)
+		{
+			StayAboveInputView(inputView, focusedView.InputAccessoryView);
+			return;
+		}
+
+		// Makes UIKit report the keyboard, and keeps the focus, text and selection. An action without a target goes to the focused view
 		UIApplication.SharedApplication.SendAction(new Selector("reloadInputViews"), null, this, null);
+	}
+
+	// UIKit gives an input view its final frame before it slides in. It is in no window, or below the screen, while UIKit has yet to report it
+	void StayAboveInputView(UIView inputView, UIView? accessoryView)
+	{
+		if (inputView.Window?.Screen is not UIScreen screen)
+		{
+			return;
+		}
+
+		var frameOnScreen = inputView.ConvertRectToCoordinateSpace(inputView.Bounds, screen.CoordinateSpace);
+		if (accessoryView?.Window is not null)
+		{
+			frameOnScreen = CGRect.Union(frameOnScreen, accessoryView.ConvertRectToCoordinateSpace(accessoryView.Bounds, screen.CoordinateSpace));
+		}
+
+		StayAboveKeyboard(frameOnScreen, animationDuration: 0, defaultPageAnimationDurationInSeconds, UIViewAnimationCurve.EaseInOut);
 	}
 
 	void StopFollowingKeyboard()
@@ -285,14 +319,17 @@ public partial class AlertView
 		openingKeyboardObserver = null;
 	}
 
-	void StayAboveKeyboard(UIKeyboardEventArgs keyboard, double animationDuration)
+	void StayAboveKeyboard(UIKeyboardEventArgs keyboard, double animationDuration) =>
+		StayAboveKeyboard(keyboard.FrameEnd, animationDuration, GetPageAnimationDuration(keyboard), keyboard.AnimationCurve);
+
+	void StayAboveKeyboard(CGRect frameOnScreen, double animationDuration, double pageAnimationDuration, UIViewAnimationCurve animationCurve)
 	{
 		if (Window?.Screen is not UIScreen screen)
 		{
 			return;
 		}
 
-		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(keyboard.FrameEnd, screen.CoordinateSpace);
+		var keyboardFrame = ParentView.ConvertRectFromCoordinateSpace(frameOnScreen, screen.CoordinateSpace);
 
 		// A floating or split keyboard on an iPad does not reach the bottom, and the user can move it
 		var isDocked = keyboardFrame.Bottom >= ParentView.Bounds.Bottom && keyboardFrame.Top < ParentView.Bounds.Bottom;
@@ -306,8 +343,8 @@ public partial class AlertView
 		isKeyboardHeightChanging = true;
 
 		// UIAnimationCurve values are the curve bits of UIViewAnimationOptions shifted by 16
-		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)keyboard.AnimationCurve << 16));
-		ReadAnchorForAWhile(GetPageAnimationDuration(keyboard));
+		PlaceAboveAnchorOrAtBottom(animationDuration, (UIViewAnimationOptions)((ulong)animationCurve << 16));
+		ReadAnchorForAWhile(pageAnimationDuration);
 	}
 
 	// For an anchor that gets its place later: .NET MAUI moves the page for the keyboard after UIKit announced it, and no event says where it ends up
