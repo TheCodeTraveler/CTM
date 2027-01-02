@@ -4,6 +4,7 @@ using CommunityToolkit.Maui.Core.Views;
 using CommunityToolkit.Maui.DeviceTests.Runners;
 using CommunityToolkit.Maui.Views;
 using Foundation;
+using MediaPlayer;
 using Microsoft.Extensions.Logging;
 using ObjCRuntime;
 
@@ -324,6 +325,43 @@ public class MediaManagerSourceAppleTests : AppleMediaElementTestBase
 			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The player did not start playing.");
 			Assert.Equal(1f, player.Rate);
 			await WaitUntilAsync(() => mediaElement.CurrentState is MediaElementState.Playing, "The state did not become Playing.");
+		});
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task MainThreadKeepsAnsweringWhileTheNextSourceThatPlaysWaitsForItsServer(bool shouldAutoPlay)
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.mp4", File.ReadAllBytes(BundlePath("video", "mp4")), "video/mp4");
+		var heldResponseSource = server.HoldResponses("/next.mp4");
+		var mediaElement = CreateMediaElement();
+		mediaElement.ShouldAutoPlay = shouldAutoPlay;
+
+		await HostAsync(mediaElement, async handler =>
+		{
+			var player = GetNativePlayer(handler);
+			await LoadAsync(mediaElement, handler, ResourceSource(AudioResource));
+			mediaElement.Play();
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			var mainThreadAnswersTask = AssertMainThreadAnswersWhileMediaLoadsAsync(heldResponseSource, TimeSpan.FromSeconds(4));
+
+			// Act
+			mediaElement.Source = MediaSource.FromUri(server.GetUri("/next.mp4"));
+			if (!shouldAutoPlay)
+			{
+				mediaElement.Play();
+			}
+
+			// Assert
+			await mainThreadAnswersTask;
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The next media did not play once its server answered.");
+			await WaitUntilAsync(
+				() => MPNowPlayingInfoCenter.DefaultCenter.NowPlaying?.PlaybackDuration is double duration && Math.Abs(duration - VideoDuration.TotalSeconds) < 0.1,
+				"Now Playing does not show the duration of the next media.");
 		});
 	}
 

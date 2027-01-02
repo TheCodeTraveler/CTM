@@ -137,7 +137,8 @@ public class MetadataAppleTests : AppleMediaElementTestBase
 			var item = new AppleFakeAVPlayerItem(AVAsset.FromUrl(NSUrl.FromFilename(BundlePath("audio", "m4a"))))
 			{
 				DurationOverride = CMTime.FromSeconds(200, 1000),
-				CurrentTimeOverride = CMTime.FromSeconds(42.5, 1000)
+				CurrentTimeOverride = CMTime.FromSeconds(42.5, 1000),
+				StatusOverride = AVPlayerItemStatus.ReadyToPlay
 			};
 
 			metadata.SetMetadata(item, mediaElement);
@@ -566,6 +567,39 @@ public class MetadataAppleTests : AppleMediaElementTestBase
 
 			Assert.Equal(MPRemoteCommandHandlerStatus.Success, status);
 			await WaitUntilAsync(() => Math.Abs(player.CurrentTime.Seconds - duration) < 0.1, "The player did not go to the end of the media.");
+		});
+	}
+
+	[Theory]
+	[InlineData("SeekBackwardCommand")]
+	[InlineData("SeekForwardCommand")]
+	public async Task SeekCommandWhileTheNextMediaWaitsForItsServerDoesNotBlockTheMainThread(string handlerName)
+	{
+		// Arrange
+		SetupApple();
+		using var server = new AppleLoopbackHttpServer();
+		server.Add("/next.m4a", File.ReadAllBytes(BundlePath("audio", "m4a")), "audio/mp4");
+		var heldResponseSource = server.HoldResponses("/next.m4a");
+
+		await WithPlayerAsync(async (player, metadata) =>
+		{
+			await InvokeOnMainThreadAsync(player.Play);
+			await WaitUntilAsync(() => player.TimeControlStatus is AVPlayerTimeControlStatus.Playing, "The first media did not play.");
+			using var nextItem = new AVPlayerItem(AVAsset.FromUrl(NSUrl.FromString(server.GetUri("/next.m4a").AbsoluteUri) ?? throw new InvalidOperationException("The address of the server is no URL.")));
+			await InvokeOnMainThreadAsync(() =>
+			{
+				player.ReplaceCurrentItemWithPlayerItem(nextItem);
+				player.Play();
+			});
+			await WaitUntilAsync(() => server.Requests.Count > 0, "The player did not request the next media.");
+			var mainThreadAnswersTask = AssertMainThreadAnswersWhileMediaLoadsAsync(heldResponseSource, TimeSpan.FromSeconds(3));
+
+			// Act
+			var status = await InvokeHandlerAsync(metadata, handlerName, new AppleRemoteCommandEvent());
+
+			// Assert
+			await mainThreadAnswersTask;
+			Assert.Equal(MPRemoteCommandHandlerStatus.Success, status);
 		});
 	}
 

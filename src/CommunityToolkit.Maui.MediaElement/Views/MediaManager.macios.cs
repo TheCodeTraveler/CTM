@@ -183,8 +183,9 @@ public partial class MediaManager : IDisposable
 
 	protected virtual partial void PlatformPlay()
 	{
-		// Media that played to its end has nothing left to play: Play() starts it again from its start, as on Android.
-		if (Player is not null && PlayerItem is not null && Player.CurrentTime == PlayerItem.Duration)
+		// Media that played to its end has nothing left to play: Play() starts it again from its start, as on Android. Only loaded media can have
+		// ended, and on iOS 17 and 18 the current time of media that still loads waits for the server, which would block the main thread
+		if (Player is not null && PlayerItem?.Status is AVPlayerItemStatus.ReadyToPlay && Player.CurrentTime == PlayerItem.Duration)
 		{
 			Player.Seek(CMTime.Zero);
 		}

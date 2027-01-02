@@ -117,6 +117,28 @@ public abstract class AppleMediaElementTestBase : MediaElementHandlerTestBase
 		return drained.Task;
 	}
 
+	/// <summary>
+	/// Start it before the change that could block the main thread. It runs off that thread, and lets the server answer even when the main thread
+	/// is blocked until then.
+	/// </summary>
+	internal static Task AssertMainThreadAnswersWhileMediaLoadsAsync(TaskCompletionSource heldResponseSource, TimeSpan loadDuration) =>
+		Task.Run(async () =>
+		{
+			try
+			{
+				var watch = System.Diagnostics.Stopwatch.StartNew();
+				while (watch.Elapsed < loadDuration)
+				{
+					await WaitAsync(DrainMainQueueAsync(), "The main thread did not answer within 2 s while the media was loading.", timeout: 2000);
+					await Task.Delay(20);
+				}
+			}
+			finally
+			{
+				heldResponseSource.TrySetResult();
+			}
+		});
+
 	internal static Task WaitUntilReadyAsync(AppleMediaElementHandler handler) =>
 		AssertionExtensions.AssertEventually(
 			() => handler.Manager!.NativePlayer is { Status: AVPlayerStatus.ReadyToPlay, CurrentItem: { Status: AVPlayerItemStatus.ReadyToPlay } item } && item.SeekableTimeRanges.Length > 0,

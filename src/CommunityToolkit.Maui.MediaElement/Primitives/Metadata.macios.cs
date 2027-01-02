@@ -300,6 +300,10 @@ sealed class Metadata : IDisposable
 	static MPMediaItemArtwork CreateArtwork(ResolvedArtwork? artwork, ILogger? logger) =>
 		new(boundsSize: new(320, 240), requestHandler: _ => (artwork is null ? null : LoadImage(artwork, logger, CancellationToken.None)) ?? defaultUIImage);
 
+	// On iOS 17 and 18, the current time of media that still loads waits for the server (up to its timeout), which would block the main thread
+	static CMTime GetCurrentTime(AVPlayerItem? playerItem) =>
+		playerItem is null || playerItem.Status is AVPlayerItemStatus.Unknown ? CMTime.Zero : playerItem.CurrentTime;
+
 	void RefreshNowPlayingInfo(AVPlayerItem? playerItem, IMediaElement mediaElement)
 	{
 		NowPlayingInfo.Title = mediaElement.MetadataTitle;
@@ -307,7 +311,7 @@ sealed class Metadata : IDisposable
 		NowPlayingInfo.PlaybackDuration = playerItem?.Duration.Seconds ?? 0;
 		NowPlayingInfo.IsLiveStream = false;
 		NowPlayingInfo.PlaybackRate = GetPlaybackRate(mediaElement.Speed);
-		NowPlayingInfo.ElapsedPlaybackTime = playerItem?.CurrentTime.Seconds ?? 0;
+		NowPlayingInfo.ElapsedPlaybackTime = GetCurrentTime(playerItem).Seconds;
 
 		NowPlayingInfo.Artwork = CreateArtwork(ResolveArtwork(mediaElement), logger);
 	}
@@ -390,7 +394,7 @@ sealed class Metadata : IDisposable
 			return MPRemoteCommandHandlerStatus.CommandFailed;
 		}
 
-		var seekTime = player.CurrentTime - CMTime.FromSeconds(10, 1);
+		var seekTime = GetCurrentTime(player.CurrentItem) - CMTime.FromSeconds(10, 1);
 		player.Seek(seekTime);
 		return MPRemoteCommandHandlerStatus.Success;
 	}
@@ -402,7 +406,7 @@ sealed class Metadata : IDisposable
 			return MPRemoteCommandHandlerStatus.CommandFailed;
 		}
 
-		var seekTime = player.CurrentTime + CMTime.FromSeconds(10, 1);
+		var seekTime = GetCurrentTime(player.CurrentItem) + CMTime.FromSeconds(10, 1);
 		player.Seek(seekTime);
 		return MPRemoteCommandHandlerStatus.Success;
 	}
