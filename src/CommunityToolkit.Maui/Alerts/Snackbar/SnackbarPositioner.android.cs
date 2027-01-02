@@ -113,7 +113,8 @@ sealed class SnackbarPositioner : Object, View.IOnAttachStateChangeListener, Vie
 		return doesMessageFit;
 	}
 
-	// Android slides the window for the focused field between PreDraw and Draw. Android's documentation does not allow a layout request here
+	// Android slides the window for the focused field between PreDraw and Draw. Its documentation allows no change of a view here, but a move of
+	// the bounds is still part of this frame; a layout request would not be
 	public void OnDraw() => Place();
 
 	static WindowLayout ReadWindowLayout(View rootView)

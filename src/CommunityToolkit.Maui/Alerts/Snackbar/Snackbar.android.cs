@@ -21,6 +21,9 @@ public partial class Snackbar
 {
 	TaskCompletionSource<bool>? dismissedTCS;
 
+	// PlatformSnackbar is shared by every Snackbar, so another instance may have replaced the one that this instance showed
+	Google.Android.Material.Snackbar.Snackbar? shownPlatformSnackbar;
+
 	static Google.Android.Material.Snackbar.Snackbar? PlatformSnackbar { get; set; }
 
 	/// <summary>
@@ -33,18 +36,23 @@ public partial class Snackbar
 			return;
 		}
 
-		if (isDisposing)
+		if (isDisposing && shownPlatformSnackbar is not null)
 		{
-			PlatformSnackbar?.Dispose();
+			// A later Show or Dismiss must not reach the disposed Java peer, and the snackbar that another instance showed must stay dismissable
+			if (PlatformSnackbar == shownPlatformSnackbar)
+			{
+				PlatformSnackbar = null;
+			}
+
+			shownPlatformSnackbar.Dispose();
+			shownPlatformSnackbar = null;
 		}
 
 		isDisposed = true;
 	}
 
-	// Material adds the window insets that the snackbar receives to its margins, which keeps it beside a navigation bar or a cutout at the side:
-	// SnackbarPositioner takes care of the bottom. Before Android 11, a view that consumes the insets also hides them from the views after it in
-	// the same parent, as the root view of .NET MAUI does, so the snackbar gets them here: when it is attached, and again after every layout
-	// pass, because a rotation changes them.
+	// Material stays beside a bar or cutout at the side with the insets the snackbar receives. Before Android 11 the root view of .NET MAUI hides
+	// them from it, so pass them on when it is attached, and after every layout pass because a rotation changes them
 	static void PassWindowInsetsBeforeAndroid11(View snackbarView)
 	{
 		if (OperatingSystem.IsAndroidVersionAtLeast(30))
@@ -149,7 +157,7 @@ public partial class Snackbar
 		token.ThrowIfCancellationRequested();
 
 		var parentView = GetParentView();
-		PlatformSnackbar = Google.Android.Material.Snackbar.Snackbar.Make(parentView, Text, GetMaterialDuration(Duration));
+		PlatformSnackbar = shownPlatformSnackbar = Google.Android.Material.Snackbar.Snackbar.Make(parentView, Text, GetMaterialDuration(Duration));
 		var snackbarView = PlatformSnackbar.View;
 		var messageView = snackbarView.FindViewById<TextView>(Resource.Id.snackbar_text) ?? throw new InvalidOperationException("Unable to find Snackbar text view");
 
@@ -238,7 +246,12 @@ public partial class Snackbar
 
 		snackActionButtonView.SetTypeface(fontManager.GetTypeface(VisualOptions.ActionButtonFont), TypefaceStyle.Normal);
 
-		platformSnackbar.SetAction(ActionButtonText, _ => Action?.Invoke());
+		platformSnackbar.SetAction(ActionButtonText, actionView =>
+		{
+			// Material runs the action again for a second tap while the snackbar animates out
+			actionView.Clickable = false;
+			Action?.Invoke();
+		});
 
 		platformSnackbar.AddCallback(new SnackbarCallback(this, dismissedTCS = new()));
 	}
