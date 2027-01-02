@@ -26,7 +26,9 @@ public class PlatformToast : Alert, IDisposable
 	/// <param name="font">Toast Font</param>
 	/// <param name="characterSpacing">Toast Message Character Spacing, in the unit of <see cref="CharacterSpacing"/></param>
 	/// <param name="padding">Toast Padding</param>
-	/// <param name="shouldFillAndExpandHorizontally">Should stretch container horizontally to fit the screen</param>
+	/// <param name="shouldFillAndExpandHorizontally">
+	/// Should stretch container horizontally to fit the screen. When false, the toast shows the app icon and at most two lines, and lets taps through.
+	/// </param>
 	public PlatformToast(
 		string message,
 		UIColor backgroundColor,

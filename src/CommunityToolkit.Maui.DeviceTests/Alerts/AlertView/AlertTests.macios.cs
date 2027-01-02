@@ -62,6 +62,7 @@ public class AlertTests : AlertsTestBase
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var anchor = new UIView();
 			var shownCount = 0;
 			var alert = new TestAlert
@@ -73,8 +74,10 @@ public class AlertTests : AlertsTestBase
 			Assert.Null(alert.View.AnchorView);
 			Assert.Empty(alert.View.Subviews);
 
+			// Act
 			alert.Show();
 
+			// Assert
 			Assert.Equal(0, shownCount);
 			await AssertEventually(() => shownCount is 1, timeout: 10000, message: "OnShown was never invoked.");
 			Assert.Same(anchor, alert.View.AnchorView);
@@ -194,12 +197,15 @@ public class AlertTests : AlertsTestBase
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var dismissedCount = 0;
 			var alert = new TestAlert { Duration = TimeSpan.FromMilliseconds(250), OnDismissed = () => dismissedCount++ };
 			alert.Show();
 
+			// Act
 			alert.Dismiss();
 
+			// Assert
 			Assert.Null(AlertsApple.GetTimer(alert));
 			await AssertEventually(() => dismissedCount is 1, timeout: 10000, message: "OnDismissed was never invoked.");
 			Assert.Null(alert.View.Superview);

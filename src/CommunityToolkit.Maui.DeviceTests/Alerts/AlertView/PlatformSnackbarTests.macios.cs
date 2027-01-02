@@ -36,12 +36,32 @@ public class PlatformSnackbarTests : AlertsTestBase
 
 			var button = snackbar.View.GetActionButton()!;
 			Assert.Equal("Retry", snackbar.ActionButtonText);
-			Assert.Equal("Retry", button.Title(UIControlState.Normal));
+			Assert.Equal("Retry", button.GetDrawnText());
 			AlertsApple.AssertColor(0, 1, 0, 1, snackbar.ActionTextColor);
-			AlertsApple.AssertColor(0, 1, 0, 1, button.TitleColor(UIControlState.Normal));
+			AlertsApple.AssertColor(0, 1, 0, 1, button.GetDrawnTextColor());
 			Assert.Equal(22, (double)snackbar.ActionButtonFont.PointSize);
-			Assert.Equal(22, (double)button.TitleLabel.Font.PointSize);
+			Assert.Equal(22, (double)button.GetDrawnFont().PointSize);
 			Assert.Equal(UIFont.BoldSystemFontOfSize(22)!.Name, button.TitleLabel.Font.Name);
+		});
+	}
+
+	[Fact]
+	public async Task ActionTextHasNoLetterSpacingAfterItsLastLetter()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(() =>
+		{
+			// Arrange
+			const string actionText = "undo";
+
+			// Act
+			var snackbar = CreateSnackbar("message", actionText);
+
+			// Assert
+			var button = snackbar.View.GetActionButton()!;
+			Assert.True(button.GetLetterSpacing(0) > 0 && button.GetLetterSpacing(2) > 0, "The letters are not spaced.");
+			Assert.Equal(0, button.GetLetterSpacing(3));
 		});
 	}
 
@@ -65,8 +85,11 @@ public class PlatformSnackbarTests : AlertsTestBase
 
 		await InvokeOnMainThreadAsync(() =>
 		{
-			// Arrange & Act
-			var snackbar = CreateSnackbar("message", "Undo", padding: 6);
+			// Arrange
+			const int padding = 6;
+
+			// Act
+			var snackbar = CreateSnackbar("message", "Undo", padding: padding);
 
 			// Assert
 			var button = snackbar.View.GetActionButton()!;

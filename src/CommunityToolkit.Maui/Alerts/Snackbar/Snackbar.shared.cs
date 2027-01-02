@@ -63,7 +63,7 @@ public partial class Snackbar : ISnackbar
 	}
 
 	/// <summary>
-	/// Occurs when <see cref="IsShown"/> changes.
+	/// Occurs when the Snackbar is shown. On Android, iOS and Mac Catalyst, that is when it has fully appeared.
 	/// </summary>
 	public static event EventHandler Shown
 	{
@@ -83,6 +83,10 @@ public partial class Snackbar : ISnackbar
 	/// <summary>
 	/// Returns <see langword="true"/> if the <see cref="Snackbar"/> is currently visible.
 	/// </summary>
+	/// <remarks>
+	/// On Android, iOS and Mac Catalyst, it is still <see langword="false"/> when <c>Show</c> returns, becomes <see langword="true"/> when the
+	/// Snackbar has fully appeared, and stays <see langword="true"/> until the Snackbar is gone.
+	/// </remarks>
 	public static bool IsShown { get; private set; }
 
 	/// <inheritdoc/>

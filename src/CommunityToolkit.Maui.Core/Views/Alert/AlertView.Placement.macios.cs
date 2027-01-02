@@ -169,11 +169,15 @@ public partial class AlertView
 		if (animationDuration is 0)
 		{
 			UIView.PerformWithoutAnimation(ParentView.LayoutIfNeeded);
+
+			// UIKit does not lay out a view again that only moves
+			UpdateShadowOffset();
 			return;
 		}
 
 		// UIKit ignores taps on a view that it animates, and the action must work while the alert slides
 		UIView.Animate(animationDuration, 0, curve | UIViewAnimationOptions.AllowUserInteraction, ParentView.LayoutIfNeeded, static () => { });
+		UpdateShadowOffset();
 	}
 
 	void UpdateAnchorConstraint()

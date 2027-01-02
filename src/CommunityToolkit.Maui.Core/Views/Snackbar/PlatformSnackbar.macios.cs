@@ -74,17 +74,9 @@ public class PlatformSnackbar : PlatformToast
 		minimumHeightConstraint.Priority = priorityOfMinimumHeight;
 		minimumHeightConstraint.Active = true;
 
-		// The title and its color, which the public properties return. The attributed title adds the letter spacing
-		actionButton.SetTitle(actionButtonText, UIControlState.Normal);
-		actionButton.SetTitleColor(actionTextColor, UIControlState.Normal);
 		actionButton.TitleLabel.Font = actionButtonFont;
 		actionButton.TitleLabel.LineBreakMode = UILineBreakMode.TailTruncation;
-		actionButton.SetAttributedTitle(new NSAttributedString(actionButtonText, new UIStringAttributes
-		{
-			Font = actionButtonFont,
-			ForegroundColor = actionTextColor,
-			KerningAdjustment = (float)(actionLetterSpacingPerPointOfFont * actionButtonFont.PointSize)
-		}), UIControlState.Normal);
+		actionButton.SetAttributedTitle(CreateActionTitle(actionButtonText, actionTextColor, actionButtonFont), UIControlState.Normal);
 
 		actionButton.TouchUpInside += ActionButton_TouchUpInside;
 		AlertView.AddChild(actionButton);
@@ -140,6 +132,24 @@ public class PlatformSnackbar : PlatformToast
 		(nfloat)messageVerticalPadding + padding,
 		(nfloat)messageSidePadding + padding);
 
+	static NSAttributedString CreateActionTitle(string text, UIColor color, UIFont font)
+	{
+		var title = new NSMutableAttributedString(text, new UIStringAttributes
+		{
+			Font = font,
+			ForegroundColor = color
+		});
+
+		// Not after the last letter, where it would move the text away from the edge of the button
+		if (title.Length > 1)
+		{
+			var spacing = new UIStringAttributes { KerningAdjustment = (float)(actionLetterSpacingPerPointOfFont * font.PointSize) };
+			title.AddAttributes(spacing, new NSRange(0, title.Length - 1));
+		}
+
+		return title;
+	}
+
 	// Material moves a wide action below a message that does not fit on one line beside it
 	void PlaceLongActionBelowMessage(string message, nfloat actionWidth)
 	{
@@ -153,6 +163,12 @@ public class PlatformSnackbar : PlatformToast
 
 	void ActionButton_TouchUpInside(object? sender, EventArgs e)
 	{
+		// The second tap of a double tap then ends on the snackbar: neither the action nor the page gets it
+		if (sender is UIButton button)
+		{
+			button.UserInteractionEnabled = false;
+		}
+
 		Action?.Invoke();
 
 		// Does nothing when the Action has dismissed the alert already

@@ -11,6 +11,7 @@ sealed record AlertViewStyle
 	public nfloat? MinimumWidthInWideWindow { get; init; }
 	public nfloat? MaximumWidthInWideWindow { get; init; }
 	public required AlertShadow Shadow { get; init; }
+	public AlertShadowByHeight? ShadowByHeight { get; init; }
 	public required AlertAnimation Appearing { get; init; }
 	public required AlertAnimation Disappearing { get; init; }
 	public double SecondsBeforeDurationStarts { get; init; }
@@ -30,6 +31,7 @@ sealed record AlertViewStyle
 		MinimumWidthInWideWindow = 320,
 		MaximumWidthInWideWindow = 576,
 		Shadow = new AlertShadow(0.23f, new CGSize(0, 8), 5.5f),
+		ShadowByHeight = new AlertShadowByHeight(0.0123, -2.6, 8.4),
 		Appearing = new AlertAnimation(
 			new AlertFade(0, 0.35),
 			Scale: new AlertScale(0.8f, 0.35, new CGPoint(0, 0), new CGPoint(0.2, 1))),
@@ -62,6 +64,9 @@ sealed record AlertViewStyle
 }
 
 readonly record struct AlertShadow(float Opacity, CGSize Offset, nfloat Radius);
+
+// The shadow falls PerPointFromTheTop * (bottom edge in the window) + AtTheTop points down, but at most Largest
+readonly record struct AlertShadowByHeight(double PerPointFromTheTop, double AtTheTop, double Largest);
 
 sealed record AlertAnimation(AlertFade Fade, AlertFade? TextFade = null, AlertScale? Scale = null);
 

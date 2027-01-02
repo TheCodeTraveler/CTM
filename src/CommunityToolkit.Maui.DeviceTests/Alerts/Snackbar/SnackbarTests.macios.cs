@@ -31,7 +31,7 @@ public partial class SnackbarTests
 			Assert.IsType<PaddedLabel>(alertView.Children[0]);
 			Assert.IsType<PaddedButton>(alertView.Children[1]);
 			Assert.Equal("Structure", alertView.GetLabel().Text);
-			Assert.Equal("Undo", alertView.GetActionButton()!.Title(UIControlState.Normal));
+			Assert.Equal("Undo", alertView.GetActionButton()!.GetDrawnText());
 			Assert.Equal(new UIView[] { alertView.Children[0], alertView.Children[1] }, alertView.GetContainer().ArrangedSubviews);
 		});
 	}
@@ -82,9 +82,10 @@ public partial class SnackbarTests
 			var attributes = label.AttributedText!.GetCoreTextAttributes(0, out _);
 			Assert.True(attributes!.KerningAdjustment > 0, $"The message is not spaced: KerningAdjustment is {attributes.KerningAdjustment}.");
 			var button = alertView.GetActionButton()!;
-			AlertsApple.AssertColor(30 / 255d, 200 / 255d, 40 / 255d, 1, button.TitleColor(UIControlState.Normal));
-			Assert.Equal("Georgia", button.TitleLabel.Font.FamilyName);
-			Assert.Equal(18, (double)button.TitleLabel.Font.PointSize);
+			AlertsApple.AssertColor(30 / 255d, 200 / 255d, 40 / 255d, 1, button.GetDrawnTextColor());
+			Assert.Equal("Georgia", button.GetDrawnFont().FamilyName);
+			Assert.Equal(18, (double)button.GetDrawnFont().PointSize);
+			Assert.Equal(0.0893 * 18, button.GetLetterSpacing(0), 3);
 		});
 	}
 
@@ -123,7 +124,7 @@ public partial class SnackbarTests
 			AlertsApple.AssertColor(211 / 255d, 211 / 255d, 211 / 255d, 1, alertView.GetBackground().BackgroundColor);
 			AlertsApple.AssertColor(0, 0, 0, 1, alertView.GetLabel().TextColor);
 			Assert.Equal(14, (double)alertView.GetLabel().Font.PointSize);
-			AlertsApple.AssertColor(0, 0, 0, 1, alertView.GetActionButton()!.TitleColor(UIControlState.Normal));
+			AlertsApple.AssertColor(0, 0, 0, 1, alertView.GetActionButton()!.GetDrawnTextColor());
 			Assert.Equal(14, (double)alertView.GetActionButton()!.TitleLabel.Font.PointSize);
 			var attributes = alertView.GetLabel().AttributedText!.GetCoreTextAttributes(0, out _);
 			Assert.Equal(0, attributes!.KerningAdjustment!.Value, 3);
@@ -173,6 +174,31 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
+	public async Task SnackbarWithADurationOfTimeSpanMaxValueStaysUntilItIsDismissed()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var snackbar = Snackbar.Make("No internet connection", duration: TimeSpan.MaxValue);
+
+			// Act
+			await snackbar.Show();
+
+			// Assert
+			await AssertEventually(() => Snackbar.IsShown, timeout: 10000, message: "Snackbar.IsShown never became true.");
+
+			// Act
+			await snackbar.Dismiss().WaitAsync(dismissTimeout);
+
+			// Assert
+			Assert.False(Snackbar.IsShown);
+			Assert.Empty(AlertsApple.GetAlertViews());
+		});
+	}
+
+	[Fact]
 	public async Task SnackbarFillsTheSafeAreaWidth()
 	{
 		Skip.If(AlertsApple.IsKeyWindowWide, "In a wide window, a snackbar fits its text.");
@@ -180,8 +206,13 @@ public partial class SnackbarTests
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			await Snackbar.Make("Full width", () => { }, "Undo", longDuration).Show();
+			// Arrange
+			var snackbar = Snackbar.Make("Full width", () => { }, "Undo", longDuration);
 
+			// Act
+			await snackbar.Show();
+
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var safeArea = AlertsApple.KeyWindow.SafeAreaLayoutGuide.LayoutFrame;
@@ -397,8 +428,8 @@ public partial class SnackbarTests
 			var alertView = AlertsApple.GetSingleAlertView();
 			AlertsApple.AssertColor(200 / 255d, 10 / 255d, 20 / 255d, 1, alertView.GetBackground().BackgroundColor);
 			AlertsApple.AssertColor(10 / 255d, 20 / 255d, 200 / 255d, 1, alertView.GetLabel().TextColor);
-			AlertsApple.AssertColor(30 / 255d, 200 / 255d, 40 / 255d, 1, alertView.GetActionButton()!.TitleColor(UIControlState.Normal));
-			Assert.Equal("Act", alertView.GetActionButton()!.Title(UIControlState.Normal));
+			AlertsApple.AssertColor(30 / 255d, 200 / 255d, 40 / 255d, 1, alertView.GetActionButton()!.GetDrawnTextColor());
+			Assert.Equal("Act", alertView.GetActionButton()!.GetDrawnText());
 			var platformSnackbar = Assert.IsType<PlatformSnackbar>(GetPlatformSnackbar(), exactMatch: false);
 			Assert.Equal(TimeSpan.FromMilliseconds(12345), platformSnackbar.Duration);
 			AlertsApple.AssertTimerFiresAfterTheDuration(platformSnackbar, TimeSpan.FromMilliseconds(12345), before, after, AlertAnimations.SecondsASnackbarTakesToAppear);
@@ -548,7 +579,7 @@ public partial class SnackbarTests
 		Task.FromResult<IReadOnlyList<string>>([.. GetSnackbarAlertViews().Select(alertView => alertView.GetLabel().Text ?? string.Empty)]);
 
 	static Task<IReadOnlyList<string>> GetVisibleActionTextsAsync() =>
-		Task.FromResult<IReadOnlyList<string>>([.. GetSnackbarAlertViews().Select(alertView => alertView.GetActionButton()!.Title(UIControlState.Normal) ?? string.Empty)]);
+		Task.FromResult<IReadOnlyList<string>>([.. GetSnackbarAlertViews().Select(alertView => alertView.GetActionButton()!.GetDrawnText())]);
 
 	static Task<bool> ClickVisibleActionAsync()
 	{

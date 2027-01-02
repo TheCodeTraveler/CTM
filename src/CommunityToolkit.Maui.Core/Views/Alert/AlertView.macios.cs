@@ -64,6 +64,8 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 	internal Func<bool> IsScreenReaderRunning { get; set; } = static () => UIAccessibility.IsVoiceOverRunning;
 
+	internal Func<bool> IsReduceMotionEnabled { get; set; } = static () => UIAccessibility.IsReduceMotionEnabled;
+
 	internal bool IsShownWithoutAnimation => Style.SkipsAnimationWithScreenReader && IsScreenReaderRunning();
 
 	/// <summary>
@@ -101,6 +103,20 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		PlaceAction();
 		base.LayoutSubviews();
 		PlaceAgainIfTheSafeAreaChanged();
+		UpdateShadowOffset();
+	}
+
+	// Android's light is above the screen: the lower a snackbar is, the further its shadow falls. Measured on Android 16
+	internal void UpdateShadowOffset()
+	{
+		if (Style.ShadowByHeight is not AlertShadowByHeight shadow)
+		{
+			return;
+		}
+
+		// Not Frame, which is the drawn box while the view grows
+		var bottom = Center.Y + (Bounds.Height / 2);
+		Layer.ShadowOffset = new CGSize(0, Math.Min(shadow.Largest, (shadow.PerPointFromTheTop * bottom) + shadow.AtTheTop));
 	}
 
 	// Changes only alpha and transform, so it needs no layout: Show can run while UIKit lays out the page
@@ -118,7 +134,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 			Container.Alpha = 0;
 		}
 
-		if (Style.Appearing.Scale is AlertScale scale && !UIAccessibility.IsReduceMotionEnabled)
+		if (Style.Appearing.Scale is AlertScale scale && !IsReduceMotionEnabled())
 		{
 			Transform = CGAffineTransform.MakeScale(scale.Smallest, scale.Smallest);
 		}
@@ -128,9 +144,6 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 	internal void Disappear(Action handleDisappeared)
 	{
-		// Not on this view: the second tap of a double tap on the action would reach the page behind it
-		Container.UserInteractionEnabled = false;
-
 		// Without a window there is nothing to see, and UIKit must not keep the caller waiting
 		if (Window is null || IsShownWithoutAnimation)
 		{
@@ -160,7 +173,7 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 
 		UIView.Animate(animation.Fade.Duration, animation.Fade.Delay, options, () => Alpha = alpha, handleEnded);
 
-		if (animation.Scale is not AlertScale scale || UIAccessibility.IsReduceMotionEnabled)
+		if (animation.Scale is not AlertScale scale || IsReduceMotionEnabled())
 		{
 			return;
 		}
@@ -173,6 +186,12 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 	// Only changes Container: Snackbar.Dispose disposes the message label, also while the snackbar is shown
 	void PlaceAction()
 	{
+		// An alert that waits for another one is in the window without its content, and Setup would undo part of this
+		if (Container.Superview is null)
+		{
+			return;
+		}
+
 		var axis = !isWideWindow && Bounds.Width < MinimumWidthForActionBesideMessage
 			? UILayoutConstraintAxis.Vertical
 			: UILayoutConstraintAxis.Horizontal;
@@ -194,6 +213,12 @@ public partial class AlertView(bool shouldFillAndExpandHorizontally) : UIView
 		isWideWindow = ParentView.Bounds.Width >= 600 && ParentView.TraitCollection.VerticalSizeClass is not UIUserInterfaceSizeClass.Compact;
 		var maximumWidth = isWideWindow ? Style.MaximumWidthInWideWindow ?? Style.MaximumWidth : Style.MaximumWidth;
 		var fitsItsText = !shouldFillAndExpandHorizontally || (isWideWindow && Style.MaximumWidthInWideWindow is not null);
+
+		// Material pads several lines more than one line only on a phone
+		if (isWideWindow && children.OfType<PaddedLabel>().FirstOrDefault() is PaddedLabel messageLabel)
+		{
+			messageLabel.ExtraVerticalPaddingForSeveralLines = 0;
+		}
 
 		if (fitsItsText)
 		{

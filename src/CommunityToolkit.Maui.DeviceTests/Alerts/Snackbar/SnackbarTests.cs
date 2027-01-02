@@ -189,8 +189,8 @@ public partial class SnackbarTests : AlertsTestBase
 	}
 
 	// The only path on which Show waits for a dismissal: a second Show of the instance that shows the snackbar dismisses it first and,
-	// on Android, waits for the dismissal that Material reports to that instance before it shows the new snackbar. A new instance never
-	// waits (see the replacing tests above).
+	// on Android, iOS and Mac Catalyst, waits until it is gone before it shows the new snackbar. A new instance never waits (see the
+	// replacing tests above).
 	[Fact]
 	public async Task ShowTwiceOnTheSameInstanceRaisesDismissedOnceBetweenTheShows()
 	{

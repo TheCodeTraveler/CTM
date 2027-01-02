@@ -107,10 +107,42 @@ public partial class ToastTests
 			var alertView = AlertsApple.GetSingleAlertView();
 			await AlertsApple.WaitForLayoutAsync(alertView);
 			var label = alertView.GetLabel();
-			Assert.True(alertView.Frame.Width <= (AlertsApple.IsKeyWindowWide ? 580.5 : 320.5), $"The toast is {alertView.Frame.Width} wide.");
+			AlertsApple.AssertClose(AlertsApple.IsKeyWindowWide ? 580 : 320, alertView.Frame.Width);
 			Assert.InRange((double)alertView.Frame.Height, 59, 61);
 			Assert.Equal(longToastText, label.Text);
 			Assert.Equal(UILineBreakMode.TailTruncation, label.LineBreakMode);
+		});
+	}
+
+	[Fact]
+	public async Task LongToastInAWideWindowIs580Wide()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowThatIsNotKey();
+			window.Frame = new CGRect(0, 0, 700, 700);
+			var toast = new TestPlatformToast(longToastText, UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 6)
+			{
+				Duration = TimeSpan.FromSeconds(30),
+				ParentWindow = window
+			};
+			try
+			{
+				// Act
+				toast.Show();
+
+				// Assert
+				await AlertsApple.WaitForLayoutAsync(toast.View);
+				AlertsApple.AssertClose(580, toast.View.Frame.Width);
+			}
+			finally
+			{
+				toast.Dismiss();
+				window.Hidden = true;
+			}
 		});
 	}
 
@@ -275,21 +307,24 @@ public partial class ToastTests
 		});
 	}
 
-	[Fact]
-	public async Task ToastAppearsAndDisappearsWithAndroidsAnimations()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ToastAppearsAndDisappearsWithAndroidsAnimations(bool isReduceMotionEnabled)
 	{
 		SetupBuilder();
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
 			// Arrange
-			var toast = Toast.Make("Animated", ToastDuration.Long);
+			var toast = new TestPlatformToast("Animated", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 6) { Duration = TimeSpan.FromSeconds(30) };
+			var alertView = toast.View;
+			alertView.IsReduceMotionEnabled = () => isReduceMotionEnabled;
 
 			// Act
-			await toast.Show();
+			toast.Show();
 
 			// Assert
-			var alertView = AlertsApple.GetSingleAlertView();
 			var container = alertView.GetContainer();
 			AlertsApple.AssertClose(0.066, alertView.GetAnimation("opacity").Duration, 0.001);
 			AlertsApple.AssertClose(0.283, container.GetAnimation("opacity").Duration, 0.001);
@@ -297,7 +332,7 @@ public partial class ToastTests
 
 			// Act
 			await AssertEventually(() => alertView.Layer.AnimationKeys is null or [] && container.Layer.AnimationKeys is null or [], timeout: 10000, message: "The toast did not finish appearing.");
-			await toast.Dismiss();
+			toast.Dismiss();
 
 			// Assert
 			AlertsApple.AssertClose(0.1, alertView.GetAnimation("opacity").Duration, 0.001);
@@ -306,9 +341,9 @@ public partial class ToastTests
 			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 
-		static void AssertScales(AlertView alertView, double duration)
+		void AssertScales(AlertView alertView, double duration)
 		{
-			if (UIAccessibility.IsReduceMotionEnabled)
+			if (isReduceMotionEnabled)
 			{
 				Assert.Null(alertView.Layer.AnimationForKey("transform"));
 				return;

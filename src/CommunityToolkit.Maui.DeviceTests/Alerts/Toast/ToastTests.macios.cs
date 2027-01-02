@@ -36,8 +36,13 @@ public partial class ToastTests
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
-			await Toast.Make("Defaults").Show();
+			// Arrange
+			var toast = Toast.Make("Defaults");
 
+			// Act
+			await toast.Show();
+
+			// Assert
 			var alertView = AlertsApple.GetSingleAlertView();
 			var label = alertView.GetLabel();
 			AlertsApple.AssertColor(238 / 255d, 237 / 255d, 244 / 255d, 1, alertView.GetBackground().BackgroundColor);
@@ -230,23 +235,25 @@ public partial class ToastTests
 	}
 
 	[Fact]
-	public async Task ToastDoesNotLeakOnceAnotherToastHasReplacedIt()
+	public async Task DismissedToastIsCollected()
 	{
 		SetupBuilder();
 		WeakReference toastReference = null!, platformReference = null!, alertViewReference = null!;
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var toast = new Toast { Text = "Leak", Duration = ToastDuration.Long };
 			await toast.Show();
 			toastReference = new WeakReference(toast);
 			platformReference = new WeakReference(GetPlatformToast());
 			alertViewReference = new WeakReference(AlertsApple.GetSingleAlertView());
 
+			// Act
 			await toast.Dismiss();
 
-			// The last toast stays referenced by the static platform toast, so show another one.
-			await ShowAndWaitForDisplayAsync(Toast.Make("Replacement", ToastDuration.Long));
+			// Assert
+			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 
 		await AssertionExtensions.WaitForGC(toastReference, platformReference, alertViewReference);

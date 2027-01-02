@@ -182,14 +182,10 @@ sealed class StubView : IView
 
 // The toolkit keeps the handlers of the static Snackbar.Shown and Snackbar.Dismissed events in a WeakEventManager, so they are instance
 // methods of this object, and the test keeps the recorder alive until it is disposed.
-// afterDismissed runs inside the Dismissed handler, for example to cancel a token while Show is dismissing the snackbar that is shown.
 sealed class SnackbarEventRecorder : IDisposable
 {
-	readonly Action? afterDismissed;
-
-	public SnackbarEventRecorder(Action? afterDismissed = null)
+	public SnackbarEventRecorder()
 	{
-		this.afterDismissed = afterDismissed;
 		Snackbar.Shown += OnShown;
 		Snackbar.Dismissed += OnDismissed;
 	}
@@ -216,6 +212,5 @@ sealed class SnackbarEventRecorder : IDisposable
 	{
 		DismissedCount++;
 		Sequence.Add(nameof(Snackbar.Dismissed));
-		afterDismissed?.Invoke();
 	}
 }

@@ -52,6 +52,12 @@ public partial class Snackbar
 	/// </summary>
 	async Task ShowPlatform(CancellationToken token)
 	{
+		// A pushed or modal page that appears for the first time gives its views their handlers right after OnAppearing
+		if (Anchor is IView { Handler: null })
+		{
+			await Task.Yield();
+		}
+
 		await DismissPlatform(token);
 		token.ThrowIfCancellationRequested();
 

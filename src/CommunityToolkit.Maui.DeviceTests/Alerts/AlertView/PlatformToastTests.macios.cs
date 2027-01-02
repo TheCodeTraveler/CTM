@@ -148,13 +148,20 @@ public class PlatformToastTests : AlertsTestBase
 
 		await InvokeOnMainThreadAsync(async () =>
 		{
+			// Arrange
 			var toast = new TestPlatformToast("show", UIColor.White, CGRect.Empty, UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, 0) { Duration = TimeSpan.FromSeconds(30) };
 			Assert.Same(AlertsApple.KeyWindow, toast.View.Superview);
 
+			// Act
 			toast.Show();
+
+			// Assert
 			Assert.Same(toast.View, AlertsApple.GetSingleAlertView());
 
+			// Act
 			toast.Dismiss();
+
+			// Assert
 			await AlertsApple.WaitForNoAlertViewAsync();
 		});
 	}

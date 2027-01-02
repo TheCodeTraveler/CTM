@@ -36,16 +36,17 @@ public abstract partial class AlertsTestBase
 
 			// Dismissed is raised when a fade ends: without this wait it would be raised in a later test
 			await AssertHelpers.AssertEventually(() => GetPlatformSnackbar() is null && GetPlatformToast() is null, timeout: 10000, message: "A Snackbar or a Toast was never dismissed.");
-
+		}
+		finally
+		{
+			// One alert that is stuck must not fail the tests that follow
 			foreach (var alertView in AlertsApple.GetAlertViews())
 			{
 				alertView.RemoveFromSuperview();
 			}
 
 			ResetToolkitAlertState();
-		}
-		finally
-		{
+
 			// A failure above must not leave the stub handler installed: later tests would resolve IFontManager from its disposed MauiContext.
 			if (applicationWithTestHandler is not null)
 			{

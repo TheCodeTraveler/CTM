@@ -26,7 +26,7 @@ public class Alert
 	}
 
 	/// <summary>
-	/// Duration of time before <see cref="Alert"/> disappears
+	/// How long the alert stays on the screen. For a snackbar, the time counts from when it has fully appeared.
 	/// </summary>
 	public TimeSpan Duration { get; set; }
 
@@ -123,7 +123,8 @@ public class Alert
 
 		// As on Android, the duration counts from the moment the alert is fully visible
 		var secondsBeforeDurationStarts = AlertView.IsShownWithoutAnimation ? 0 : AlertView.Style.SecondsBeforeDurationStarts;
-		timer = NSTimer.CreateTimer(Duration + TimeSpan.FromSeconds(secondsBeforeDurationStarts), t => Dismiss());
+		// In seconds: adding to TimeSpan.MaxValue, for an alert that stays until it is dismissed, would overflow
+		timer = NSTimer.CreateTimer(Duration.TotalSeconds + secondsBeforeDurationStarts, t => Dismiss());
 
 		// The common modes: a timer of the default mode does not fire while a finger scrolls
 		NSRunLoop.Main.AddTimer(timer, NSRunLoopMode.Common);

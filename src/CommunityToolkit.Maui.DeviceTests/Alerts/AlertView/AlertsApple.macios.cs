@@ -36,6 +36,20 @@ static class AlertsApple
 
 	public static PaddedButton? GetActionButton(this AlertView alertView) => alertView.Children.OfType<PaddedButton>().SingleOrDefault();
 
+	// The attributed title is what the button draws
+	public static string GetDrawnText(this UIButton button) => GetDrawnTitle(button).Value;
+
+	public static UIColor? GetDrawnTextColor(this UIButton button) => GetDrawnTitle(button).GetAttribute(UIStringAttributeKey.ForegroundColor, 0, out _) as UIColor;
+
+	public static UIFont GetDrawnFont(this UIButton button) =>
+		GetDrawnTitle(button).GetAttribute(UIStringAttributeKey.Font, 0, out _) as UIFont ?? throw new XunitException("The title has no font.");
+
+	public static double GetLetterSpacing(this UIButton button, int letterIndex) =>
+		(GetDrawnTitle(button).GetAttribute(UIStringAttributeKey.KerningAdjustment, letterIndex, out _) as NSNumber)?.DoubleValue ?? 0;
+
+	static NSAttributedString GetDrawnTitle(UIButton button) =>
+		button.GetAttributedTitle(UIControlState.Normal) ?? throw new XunitException("The button has no attributed title.");
+
 	// PaddedButton pads its title with UIButton.ContentEdgeInsets, which UIKit marks obsolete from iOS 15 on (a button without a
 	// UIButtonConfiguration still honors it): the tests read what the toolkit wrote.
 #pragma warning disable CA1422

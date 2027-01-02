@@ -29,7 +29,15 @@ public class PaddedLabel(nfloat leftPadding, nfloat topPadding, nfloat rightPadd
 	public nfloat BottomPadding { get; } = bottomPadding;
 
 	// Android's snackbar pads a message of several lines more than one of a single line
-	internal nfloat ExtraVerticalPaddingForSeveralLines { get; init; }
+	internal nfloat ExtraVerticalPaddingForSeveralLines
+	{
+		get;
+		set
+		{
+			field = value;
+			InvalidateIntrinsicContentSize();
+		}
+	}
 
 	/// <inheritdoc/>
 	public override CGSize IntrinsicContentSize

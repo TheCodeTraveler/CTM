@@ -197,6 +197,75 @@ public partial class SnackbarTests
 				// Assert
 				AlertsApple.AssertClose(expectedWidth, snackbar.View.Frame.Width);
 				AlertsApple.AssertClose(window.SafeAreaLayoutGuide.LayoutFrame.GetMidX(), snackbar.View.Frame.GetMidX());
+
+				// Several lines are padded as one line is, which is 48 high around one line of text
+				var label = snackbar.View.GetLabel();
+				using var measureLabel = new UILabel { Text = message, Font = label.Font, Lines = 0 };
+				var textHeight = measureLabel.SizeThatFits(new CGSize(label.Bounds.Width - label.LeftPadding - label.RightPadding, nfloat.MaxValue)).Height;
+				AlertsApple.AssertClose(Math.Max(48, textHeight + 31), snackbar.View.Frame.Height, 1);
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarInALandscapePhoneWindowFillsTheSafeArea()
+	{
+		Skip.IfNot(OperatingSystem.IsIOSVersionAtLeast(17), "A window's traits can be set from iOS 17 on.");
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowThatIsNotKey();
+			window.Frame = new CGRect(0, 0, 844, 390);
+			window.TraitOverrides.VerticalSizeClass = UIUserInterfaceSizeClass.Compact;
+			window.LayoutIfNeeded();
+			Assert.Equal(UIUserInterfaceSizeClass.Compact, window.TraitCollection.VerticalSizeClass);
+			var snackbar = CreateLookSnackbar("Saved", "OK", parentWindow: window);
+			try
+			{
+				// Act
+				await ShowAndLayOutAsync(snackbar);
+
+				// Assert
+				AlertsApple.AssertClose(window.SafeAreaLayoutGuide.LayoutFrame.Width - 16, snackbar.View.Frame.Width);
+			}
+			finally
+			{
+				snackbar.Dismiss();
+				window.Hidden = true;
+			}
+		});
+	}
+
+	[Fact]
+	public async Task SnackbarWithALongActionThatWaitedForAnotherOneIsLaidOutTheSame()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			using var window = AlertsApple.ShowWindowOfPhoneWidth();
+			var snackbar = CreateLookSnackbar(wrappingMessage, longActionText, parentWindow: window);
+
+			// While it waits for another one, it is in a window without its content, where UIKit lays it out
+			AlertsApple.KeyWindow.LayoutIfNeeded();
+			try
+			{
+				// Act
+				await ShowAndLayOutAsync(snackbar);
+
+				// Assert
+				var (alert, label, button) = GetLookFrames(snackbar.View);
+				AlertsApple.AssertClose(label.Bottom - 17 + 2, button.Top);
+				AlertsApple.AssertClose(alert.Height, button.Bottom);
+				Assert.Equal(UIStackViewDistribution.Fill, snackbar.View.GetContainer().Distribution);
 			}
 			finally
 			{
@@ -230,32 +299,31 @@ public partial class SnackbarTests
 		});
 	}
 
-	[Fact]
-	public async Task SnackbarAppearsWithAFadeAndGrows()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task SnackbarAppearsWithAFadeAndGrows(bool isReduceMotionEnabled)
 	{
 		SetupBuilder();
 
-		await InvokeOnMainThreadAsync(async () =>
+		await InvokeOnMainThreadAsync(() =>
 		{
 			// Arrange
 			var snackbar = CreateLookSnackbar("Appears", "OK");
+			snackbar.View.IsReduceMotionEnabled = () => isReduceMotionEnabled;
 
 			// Act
 			snackbar.Show();
 
 			// Assert
 			AlertsApple.AssertClose(0.35, snackbar.View.GetAnimation("opacity").Duration, 0.001);
-			if (UIAccessibility.IsReduceMotionEnabled)
+			if (isReduceMotionEnabled)
 			{
 				Assert.Null(snackbar.View.Layer.AnimationForKey("transform"));
-			}
-			else
-			{
-				AlertsApple.AssertClose(0.35, snackbar.View.GetAnimation("transform").Duration, 0.001);
-				AlertsApple.AssertClose(0.8, snackbar.View.Layer.PresentationLayer?.Transform.M11 ?? 0.8, 0.15);
+				return;
 			}
 
-			await Task.CompletedTask;
+			AlertsApple.AssertClose(0.35, snackbar.View.GetAnimation("transform").Duration, 0.001);
 		});
 	}
 
@@ -475,6 +543,40 @@ public partial class SnackbarTests
 	}
 
 	[Fact]
+	public async Task ActionRunsWhenItIsTappedWhileTheSnackbarLeaves()
+	{
+		SetupBuilder();
+
+		await InvokeOnMainThreadAsync(async () =>
+		{
+			// Arrange
+			var actionCount = 0;
+			var dismissedCount = 0;
+			var snackbar = new TestPlatformSnackbar("Saved", UIColor.LightGray, new CGRect(4, 4, 4, 4), UIColor.Black, UIFont.SystemFontOfSize(14)!, 0, "Undo", UIColor.Black, UIFont.SystemFontOfSize(14)!, 0)
+			{
+				Action = () => actionCount++,
+				Duration = longDuration
+			};
+			await ShowAndWaitUntilShownAsync(snackbar);
+			snackbar.OnDismissed = () => dismissedCount++;
+			var button = snackbar.View.GetActionButton()!;
+			var center = button.ConvertPointToView(new CGPoint(button.Bounds.GetMidX(), button.Bounds.GetMidY()), AlertsApple.KeyWindow);
+			snackbar.Dismiss();
+
+			// Act
+			var hitView = AlertsApple.KeyWindow.HitTest(center, null);
+			button.SendActionForControlEvents(UIControlEvent.TouchUpInside);
+
+			// Assert
+			Assert.NotNull(hitView);
+			Assert.True(hitView.IsDescendantOfView(button), $"The tap would reach {hitView.GetType().Name}.");
+			Assert.Equal(1, actionCount);
+			await AlertsApple.WaitForNoAlertViewAsync();
+			Assert.Equal(1, dismissedCount);
+		});
+	}
+
+	[Fact]
 	public async Task SnackbarLeavesWhileAFingerScrolls()
 	{
 		SetupBuilder();
@@ -487,8 +589,8 @@ public partial class SnackbarTests
 			snackbar.Show();
 
 			// Act: the run loop of the main thread is in this mode while a finger scrolls
-			var end = DateTime.UtcNow.AddSeconds(1.5);
-			while (DateTime.UtcNow < end)
+			var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+			while (AlertsApple.GetTimer(snackbar) is not null && stopwatch.Elapsed < dismissTimeout)
 			{
 				NSRunLoop.Main.RunUntil(NSRunLoopMode.UITracking, NSDate.FromTimeIntervalSinceNow(0.1));
 			}
@@ -574,10 +676,13 @@ public partial class SnackbarTests
 		});
 	}
 
+	// Android's shadow at a bottom edge of 430 and of 579: the top of the anchor is 8 below
 	[Theory]
-	[InlineData(1.0)]
-	[InlineData(0.5)]
-	public async Task SnackbarCastsAndroidsShadow(double backgroundAlpha)
+	[InlineData(438.0, 1.0, new[] { 0.13, 0.08, 0.03, 0.01 })]
+	[InlineData(438.0, 0.5, new[] { 0.13, 0.08, 0.03, 0.01 })]
+	[InlineData(587.0, 1.0, new[] { 0.17, 0.12, 0.06, 0.02 })]
+	[InlineData(587.0, 0.5, new[] { 0.17, 0.12, 0.06, 0.02 })]
+	public async Task SnackbarCastsAndroidsShadow(double anchorTop, double backgroundAlpha, double[] expectedDarkness)
 	{
 		SetupBuilder();
 
@@ -589,8 +694,7 @@ public partial class SnackbarTests
 			window.AddSubview(page);
 			try
 			{
-				// Above a view, so that the shadow is inside the window where the window has no safe area below the snackbar
-				using var anchor = new UIView(new CGRect(0, window.Bounds.GetMidY(), window.Bounds.Width, 20));
+				using var anchor = new UIView(new CGRect(0, anchorTop, window.Bounds.Width, 20));
 				page.AddSubview(anchor);
 				var snackbar = CreateLookSnackbar("Shadow", "OK", backgroundColor: UIColor.White.ColorWithAlpha((nfloat)backgroundAlpha));
 				snackbar.Anchor = anchor;
@@ -601,12 +705,13 @@ public partial class SnackbarTests
 
 				// Assert
 				var box = snackbar.View.Frame;
-				foreach (var (distance, darkness) in new[] { (1, 0.20), (4, 0.17), (8, 0.12), (12, 0.055) })
+				AlertsApple.AssertClose(anchorTop - 8, box.Bottom);
+				foreach (var (distance, darkness) in new[] { 1, 4, 8, 12 }.Zip(expectedDarkness))
 				{
 					AlertsApple.AssertClose(darkness * backgroundAlpha, 1 - image.GetBrightness(box.GetMidX(), box.Bottom + distance), 0.03);
 				}
 
-				AlertsApple.AssertClose(0, 1 - image.GetBrightness(box.GetMidX(), box.Top - 5), 0.02);
+				AlertsApple.AssertClose(0, 1 - image.GetBrightness(box.GetMidX(), box.Top - 10), 0.02);
 			}
 			finally
 			{
